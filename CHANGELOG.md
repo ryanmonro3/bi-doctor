@@ -68,6 +68,15 @@ All notable changes to this project are documented here. The format follows
 - Blue Iris 5 registry differences (synthetic data), HTTP-only, disabled,
   local and address-less cameras in the network test.
 
+- Command line: exit codes for every command (0, 1, 2, 130), one-line errors
+  instead of tracebacks, the administrator hint, a damaged config left untouched,
+  and the `--pause` / `--pause-on-error` behaviour of the Start menu shortcuts.
+- Performance budget: a scan of 16 cameras with 30 days of logs (144,000 lines)
+  must finish within 2 minutes and use under 300 MB (measured: 28 s, 32 MB peak,
+  with coverage and memory tracing on).
+- Coverage is measured in CI (`pytest-cov`, hash-pinned) with a floor of 85%
+  (currently 86%).
+
 ### Changed
 - README: Blue Iris 5 is described as tested with synthetic data only.
 
