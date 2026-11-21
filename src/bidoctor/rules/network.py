@@ -65,9 +65,14 @@ def daylight_losses(ctx: Context):
         aware = [ctx.aware(t) for t in losses]
         day = sum(1 for t in aware if sun.is_daylight(t, lat, lon))
         share = day / len(aware)
-        fixed = timezone(aware[0].utcoffset() or timedelta(0))
-        days = sorted({t.date() for t in aware})
-        expected = sum(sun.daylight_fraction(d, lat, lon, fixed) for d in days) / len(days)
+        # Each day uses its own UTC offset, so a daylight-saving change in the window
+        # does not shift the expected daylight share.
+        offsets: dict = {}
+        for t in aware:
+            offsets.setdefault(t.date(), timezone(t.utcoffset() or timedelta(0)))
+        expected = sum(sun.daylight_fraction(d, lat, lon, off) for d, off in offsets.items()) / len(
+            offsets
+        )
         if share < 0.75 or share < expected + 0.25:
             continue
         cam = ctx.camera_for_log_name(log_name)

@@ -82,6 +82,10 @@ jobs:
           if ($machinePath -notlike "*bi-doctor\bin*") { throw 'bin not on PATH' }
           Set-Content "$env:ProgramData\bi-doctor\config\marker.txt" 'keep me'
 
+      - name: Saved password is readable by SYSTEM (the monitor's account)
+        shell: powershell
+        run: .\tests\ci\system-credentials.ps1 -Phase Save
+
       - name: Upgrade (re-run install)
         shell: powershell
         run: |
@@ -90,6 +94,10 @@ jobs:
           if (-not (Test-Path "$env:ProgramData\bi-doctor\config\marker.txt")) { throw 'config lost on upgrade' }
           $count = @(([Environment]::GetEnvironmentVariable('Path', 'Machine')) -split ';' | Where-Object { $_ -like '*bi-doctor\bin*' }).Count
           if ($count -ne 1) { throw "PATH entry duplicated ($count)" }
+
+      - name: Saved password survives the upgrade
+        shell: powershell
+        run: .\tests\ci\system-credentials.ps1 -Phase Verify
 
       - name: Uninstall keeps data, then remove data
         shell: powershell
@@ -103,3 +111,4 @@ jobs:
           $folder = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Directory | Select-Object -First 1
           & "$($folder.FullName)\uninstall.ps1" -RemoveData
           if (Test-Path "$env:ProgramData\bi-doctor") { throw 'data folder still present' }
+          if (Test-Path "$env:ProgramData\bi-doctor\secret\bi-credentials.bin") { throw 'saved password still present' }

@@ -41,9 +41,21 @@ def drive_of(path: str | None) -> str | None:
     return path[0].upper() + ":"
 
 
+LIST_SECTIONS = {"firewall_rules", "listening", "volumes", "physical_disks", "adapters", "gpus"}
+
+
 def sysinfo_section(ctx: Context, name: str):
-    """A sysinfo section, or None if it is missing or failed."""
-    v = ctx.sysinfo.get(name)
+    """A sysinfo section in the expected shape, or None.
+
+    Missing, failed (``{"error": ...}``) and wrongly shaped sections all give None, so
+    rules never crash on odd data from an unusual Windows install. List sections only
+    keep their dict items.
+    """
+    v = ctx.sysinfo.get(name) if isinstance(ctx.sysinfo, dict) else None
     if isinstance(v, dict) and "error" in v:
         return None
-    return v
+    if name in LIST_SECTIONS:
+        if not isinstance(v, list):
+            return None
+        return [item for item in v if isinstance(item, dict)]
+    return v if isinstance(v, dict) else None

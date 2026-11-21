@@ -51,8 +51,14 @@ class LoginGuard:
 
     def _read(self) -> dict[str, Any]:
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        try:  # a damaged file must not block logins forever or crash the monitor
+            return {"failures": int(data.get("failures", 0)), "last": float(data.get("last", 0))}
+        except (TypeError, ValueError):
             return {}
 
     def _write(self, data: dict[str, Any]) -> None:
@@ -81,6 +87,12 @@ class LoginGuard:
 
     def reset(self) -> None:
         self.path.unlink(missing_ok=True)
+
+
+def _session_problem(reason: Any) -> bool:
+    """Blue Iris says "Invalid session", "Session expired" or similar."""
+    text = str(reason or "").lower()
+    return "session" in text or "login" in text
 
 
 def login_response(username: str, session: str, password: str) -> str:
@@ -159,22 +171,35 @@ class BlueIrisApi:
         if answer.get("result") != "success":
             if self.guard:
                 self.guard.failed()
-            reason = (answer.get("data") or {}).get("reason") or "user name or password rejected"
+            data = answer.get("data")
+            reason = (data.get("reason") if isinstance(data, dict) else None) or (
+                "user name or password rejected"
+            )
             raise LoginRefused(f"Blue Iris refused the login: {reason}.")
         if self.guard:
             self.guard.succeeded()
-        data = answer.get("data") or {}
+        data = answer.get("data")
+        data = data if isinstance(data, dict) else {}
         self.session = Session(str(answer.get("session") or sid), bool(data.get("admin")), data)
         return self.session
 
     def call(self, cmd: str, **params: Any) -> Any:
-        session = self.session or self.login()
-        body = {"cmd": cmd, "session": session.session, **params}
-        answer = self._post(body)
-        if answer.get("result") != "success":
-            reason = (answer.get("data") or {}).get("reason") or answer.get("result")
+        for attempt in (1, 2):
+            session = self.session or self.login()
+            answer = self._post({"cmd": cmd, "session": session.session, **params})
+            if answer.get("result") == "success":
+                return answer.get("data")
+            data = answer.get("data")
+            reason = (data.get("reason") if isinstance(data, dict) else None) or answer.get(
+                "result"
+            )
+            # Sessions expire (Blue Iris restart, idle timeout). Log in again once; a
+            # long-running monitor would otherwise fail every call until restarted.
+            if attempt == 1 and _session_problem(reason):
+                self.session = None
+                continue
             raise ApiError(f"Blue Iris command '{cmd}' failed: {reason}.")
-        return answer.get("data")
+        raise ApiError(f"Blue Iris command '{cmd}' failed.")  # pragma: no cover
 
     def logout(self) -> None:
         if self.session:

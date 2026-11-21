@@ -27,3 +27,24 @@ def test_port_check_falls_back_to_http_port():
     assert a.port_ok == 3
     assert b.port == 554
     assert b.port_ok == 0
+
+
+def test_ping_handles_are_always_closed():
+    opened, closed = [], []
+
+    class Counting(FakePinger):
+        def __init__(self):
+            opened.append(self)
+
+        def ping(self, address, timeout_ms=1000):
+            if address.startswith("no-such"):
+                raise OSError("name not resolved")
+            return super().ping(address, timeout_ms)
+
+        def close(self):
+            closed.append(self)
+
+    targets = [Target("ok", "192.0.2.1"), Target("bad", "no-such-host")]
+    results = probe(targets, seconds=2, pinger_factory=Counting, connect=lambda a, p: None)
+    assert len(opened) == 2 and len(closed) == 2
+    assert results[1].error == "name not resolved"

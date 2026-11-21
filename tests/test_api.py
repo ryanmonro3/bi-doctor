@@ -7,6 +7,7 @@ import sys
 import pytest
 
 from bidoctor.api.client import (
+    ApiError,
     BlueIrisApi,
     LoginGuard,
     LoginPaused,
@@ -216,3 +217,97 @@ def test_set_credentials_cli(tmp_path, monkeypatch, capsys):
     assert secrets.load(Paths(tmp_path)) == CREDS
     assert main(["set-credentials", "--remove"]) == 0
     assert secrets.load(Paths(tmp_path)) is None
+
+
+# --- long-running behaviour (the 0.2 monitor keeps one client for days) ---------------
+
+
+class ExpiringServer(FakeServer):
+    """Accepts one command per session, then says the session is invalid."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.logins = 0
+        self.used = set()
+
+    def __call__(self, req, timeout=None):
+        body = json.loads(req.data)
+        if body["cmd"] == "login" and "response" in body:
+            self.logins += 1
+            sid = f"s{self.logins}"
+            out = {"result": "success", "session": sid, "data": {"admin": False}}
+            return io.BytesIO(json.dumps(out).encode())
+        if body["cmd"] == "login":
+            return io.BytesIO(json.dumps({"result": "fail", "session": "abc123"}).encode())
+        sid = body.get("session")
+        if sid in self.used:
+            out = {"result": "fail", "data": {"reason": "Invalid session"}}
+        else:
+            self.used.add(sid)
+            out = {"result": "success", "data": []}
+        return io.BytesIO(json.dumps(out).encode())
+
+
+def test_expired_session_logs_in_again_once():
+    server = ExpiringServer()
+    api = BlueIrisApi("http://x", CREDS, opener=server)
+    for _ in range(5):
+        assert api.call("camlist") == []
+    assert server.logins == 5  # one fresh login per expired session, never a loop
+
+
+def test_other_command_failures_do_not_relogin():
+    class Refusing(FakeServer):
+        def __call__(self, req, timeout=None):
+            body = json.loads(req.data)
+            if body["cmd"] == "camconfig":
+                return io.BytesIO(json.dumps({"result": "fail", "data": "nope"}).encode())
+            return super().__call__(req, timeout)
+
+    server = Refusing()
+    api = BlueIrisApi("http://x", CREDS, opener=server)
+    with pytest.raises(ApiError, match="camconfig"):
+        api.call("camconfig")
+    assert sum(1 for c in server.calls if c.get("response")) == 1
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["timeout", "refused", "http503", "not json", "json list", "data not a dict"],
+)
+def test_transport_failures_become_api_errors(failure):
+    import urllib.error
+
+    def opener(req, timeout=None):
+        if failure == "timeout":
+            raise TimeoutError("timed out")
+        if failure == "refused":
+            raise urllib.error.URLError(ConnectionRefusedError("refused"))
+        if failure == "http503":
+            raise urllib.error.HTTPError(req.full_url, 503, "busy", {}, None)
+        if failure == "not json":
+            return io.BytesIO(b"<html>Blue Iris</html>")
+        if failure == "json list":
+            return io.BytesIO(b"[1, 2]")
+        return io.BytesIO(json.dumps({"result": "fail", "session": "s", "data": [1]}).encode())
+
+    api = BlueIrisApi("http://x", CREDS, opener=opener)
+    with pytest.raises(ApiError):
+        api.login()
+    snap = take_snapshot(BlueIrisApi("http://x", CREDS, opener=opener))
+    assert not snap.ok and snap.error
+
+
+@pytest.mark.parametrize("content", ["{not json", "[1, 2]", '{"failures": "x"}', ""])
+def test_damaged_guard_file_is_ignored(tmp_path, content):
+    path = tmp_path / "g.json"
+    path.write_text(content, "utf-8")
+    guard = LoginGuard(path)
+    guard.check()  # must not raise or block
+    BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer()).login()
+
+
+def test_snapshot_always_logs_out():
+    server = FakeServer(cams=[{"optionValue": "a", "isEnabled": True}])
+    take_snapshot(BlueIrisApi("http://x", CREDS, opener=server))
+    assert server.calls[-1]["cmd"] == "logout"

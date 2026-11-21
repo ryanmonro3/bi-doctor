@@ -47,7 +47,24 @@ All notable changes to this project are documented here. The format follows
 - A damaged `config.json` now stops with a message instead of being replaced with
   defaults. A file from a newer bi-doctor is never overwritten.
 
+### Tests
+- Every check runs against 16 kinds of missing, failed or oddly shaped data, and
+  must report no rule errors.
+- Daylight saving: log times on both sides of a clock change land on the right side
+  of dawn and dusk; crash times stay in UTC.
+- API client: an expired session triggers exactly one new login; timeouts, HTTP
+  errors, non-JSON answers and a damaged login-guard file are handled; snapshots
+  always log out. Ping handles are always closed.
+- CI: a password saved by an administrator is read back by a scheduled task running
+  as SYSTEM, still loads after an upgrade, and is removed by `-RemoveData`.
+
 ### Fixed
+- The Blue Iris API client now logs in again once when its session expires,
+  instead of failing every call until restarted.
+- Windows data in an unexpected shape (for example a list where a section is
+  expected) is ignored instead of making a check fail.
+- NET-002 uses each day's own UTC offset when working out the expected daylight
+  share, so a daylight-saving change in the window does not skew it.
 - The router address came from a stale default route on a disconnected adapter.
   bi-doctor now uses only connected adapters with a real IPv4 address.
 - A router that ignores pings while the internet answers is reported as info,
