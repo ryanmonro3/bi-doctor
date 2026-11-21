@@ -8,6 +8,8 @@ from bidoctor.analysis.logsummary import CameraSignal
 from bidoctor.rules.engine import Context
 
 WINDOW_DAYS = 30
+# NET-001 reports a camera from this many stream losses a day; other rules refer to it.
+FREQUENT_LOSSES_PER_DAY = 5
 
 
 def recent_losses(ctx: Context, sig: CameraSignal, days: int = WINDOW_DAYS) -> list[datetime]:

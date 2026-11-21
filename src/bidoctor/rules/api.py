@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import per_day, recent_losses, window_days
+from bidoctor.rules.helpers import (
+    FREQUENT_LOSSES_PER_DAY,
+    per_day,
+    recent_losses,
+    window_days,
+)
 
 CAT = "Live status"
 
@@ -139,7 +144,8 @@ def _history_note(ctx: Context, cam) -> list[str]:
     rate = _recent_loss_rate(ctx, cam)
     if rate < 1:
         return []
-    return [f"Also lost its stream {rate:.0f} times a day over the last 30 days (see NET-001)"]
+    see = " (see NET-001)" if rate >= FREQUENT_LOSSES_PER_DAY else ""
+    return [f"Also lost its stream {rate:.0f} times a day over the last 30 days{see}"]
 
 
 @rule("API-003", "bi-doctor is using a Blue Iris administrator account", CAT)

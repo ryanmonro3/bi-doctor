@@ -6,7 +6,13 @@ from datetime import timedelta, timezone
 
 from bidoctor.core import sun
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import fmt_rate, per_day, recent_losses, window_days
+from bidoctor.rules.helpers import (
+    FREQUENT_LOSSES_PER_DAY,
+    fmt_rate,
+    per_day,
+    recent_losses,
+    window_days,
+)
 
 CAT = "Network"
 
@@ -31,7 +37,7 @@ def frequent_loss(ctx: Context):
     for log_name, sig in sorted(ctx.logs.signal.items()):
         losses = recent_losses(ctx, sig)
         rate = per_day(len(losses), days)
-        if rate < 5:
+        if rate < FREQUENT_LOSSES_PER_DAY:
             continue
         cam = ctx.camera_for_log_name(log_name)
         name = cam.name if cam else log_name
@@ -167,7 +173,7 @@ def unstable_wired(ctx: Context):
             continue
         losses = recent_losses(ctx, sig)
         rate = per_day(len(losses), days)
-        if rate < 1 or rate >= 5:  # 5+ per day is already reported by NET-001
+        if rate < 1 or rate >= FREQUENT_LOSSES_PER_DAY:  # those are reported by NET-001
             continue
         yield make(
             "NET-005",

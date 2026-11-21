@@ -349,3 +349,36 @@ def test_snapshot_always_logs_out():
     server = FakeServer(cams=[{"optionValue": "a", "isEnabled": True}])
     take_snapshot(BlueIrisApi("http://x", CREDS, opener=server))
     assert server.calls[-1]["cmd"] == "logout"
+
+
+def test_api002_points_to_net001_only_when_net001_reports_it():
+    # Seen live: Sidedoor lost its stream 3 times a day, below NET-001's threshold,
+    # yet the evidence said "see NET-001" for a finding that did not exist.
+    from datetime import datetime, timedelta
+
+    from bidoctor.analysis.logsummary import summarize
+    from bidoctor.discovery import model
+    from bidoctor.discovery.bilog import LogEntry
+    from bidoctor.rules.helpers import FREQUENT_LOSSES_PER_DAY
+
+    cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 333334}, "keys": {}}
+    bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
+    steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.0)])
+    t0 = datetime(2026, 11, 1)
+
+    def run_with(per_day):
+        entries = [LogEntry(0, t0, "App", "a"), LogEntry(0, t0 + timedelta(days=20), "App", "b")]
+        step = 24 // per_day
+        entries += [
+            LogEntry(0, t0 + timedelta(hours=h), "cam1", "Signal: main stream loss")
+            for h in range(0, 20 * 24, step)
+        ]
+        ctx = Context(bi=bi, logs=summarize(entries), api=steady)
+        api002 = run_rules(ctx, only=["API-002"])[0]
+        net001 = run_rules(ctx, only=["NET-001"])[0]
+        return " ".join(api002[0].evidence), bool(net001)
+
+    text, reported = run_with(3)
+    assert "3 times a day" in text and "NET-001" not in text and not reported
+    text, reported = run_with(FREQUENT_LOSSES_PER_DAY + 1)
+    assert "(see NET-001)" in text and reported
