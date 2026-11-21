@@ -1,0 +1,232 @@
+{
+ "os": {
+  "caption": "Microsoft Windows 11 Pro",
+  "version": "10.0.26200",
+  "build": "26200",
+  "last_boot": "2026-11-18T16:22:39.4218160Z",
+  "ram_gb": 15.8,
+  "commit_limit_gb": 16.8
+ },
+ "hotfixes": [
+  {
+   "id": "KB5132061",
+   "installed": "2026-11-18"
+  },
+  {
+   "id": "KB5132688",
+   "installed": "2026-11-11"
+  },
+  {
+   "id": "KB5127690",
+   "installed": "2026-11-03"
+  },
+  {
+   "id": "KB5054156",
+   "installed": "2026-07-23"
+  }
+ ],
+ "cpu": {
+  "name": "Intel(R) Core(TM) i5-9500 CPU @ 3.00GHz",
+  "cores": 6,
+  "threads": 6
+ },
+ "gpus": {
+  "name": "Intel(R) UHD Graphics 630",
+  "driver": "31.0.101.2140",
+  "date": "2025-11-04"
+ },
+ "pagefile": {
+  "automatic": true,
+  "files": [
+   {
+    "path": "C:\\pagefile.sys",
+    "allocated_mb": 1024,
+    "peak_mb": 706
+   }
+  ],
+  "settings": []
+ },
+ "power": {
+  "scheme_guid": "026e8c2a-3cb9-405e-a465-21e7b1de41c0",
+  "scheme_name": "Ultimate Performance",
+  "sleep_after_ac_seconds": 0
+ },
+ "physical_disks": [
+  {
+   "name": "PVC10 SK hynix 256GB",
+   "media": "SSD",
+   "bus": "NVMe",
+   "health": "Healthy",
+   "size_gb": 238
+  },
+  {
+   "name": "ST31000528AS",
+   "media": "HDD",
+   "bus": "SATA",
+   "health": "Healthy",
+   "size_gb": 932
+  }
+ ],
+ "volumes": [
+  {
+   "drive": "C:",
+   "label": "",
+   "size_gb": 237.1,
+   "free_gb": 156.8
+  },
+  {
+   "drive": "E:",
+   "label": "data",
+   "size_gb": 931.5,
+   "free_gb": 32.2
+  }
+ ],
+ "system_drive": "C:",
+ "defender": {
+  "exclusion_paths": [
+   "C:\\BlueIris",
+   "C:\\Program Files\\Blue Iris",
+   "C:\\ProgramData\\Blue Iris",
+   "E:\\"
+  ],
+  "exclusion_processes": [
+   "BlueIris.exe"
+  ]
+ },
+ "firewall_rules": [
+  {
+   "name": "Blue Iris Video Security and WebCam Software",
+   "action": "Allow",
+   "profile": "Public",
+   "program": "C:\\program files\\blue iris\\blueiris.exe",
+   "local_port": "Any"
+  },
+  {
+   "name": "Blue Iris Video Security and WebCam Software",
+   "action": "Allow",
+   "profile": "Public",
+   "program": "C:\\program files\\blue iris\\blueiris.exe",
+   "local_port": "Any"
+  },
+  {
+   "name": "Blue Iris 6 HTTP 81",
+   "action": "Allow",
+   "profile": "Private",
+   "program": "C:\\Program Files\\Blue Iris\\BlueIris.exe",
+   "local_port": "81"
+  }
+ ],
+ "firewall_profiles": [
+  {
+   "name": "Domain",
+   "enabled": true
+  },
+  {
+   "name": "Private",
+   "enabled": true
+  },
+  {
+   "name": "Public",
+   "enabled": true
+  }
+ ],
+ "listening": [
+  {
+   "port": 22,
+   "process": "sshd"
+  },
+  {
+   "port": 81,
+   "process": "BlueIris"
+  },
+  {
+   "port": 135,
+   "process": "svchost"
+  },
+  {
+   "port": 445,
+   "process": "System"
+  },
+  {
+   "port": 623,
+   "process": "LMS"
+  },
+  {
+   "port": 3389,
+   "process": "svchost"
+  },
+  {
+   "port": 5040,
+   "process": "svchost"
+  },
+  {
+   "port": 7680,
+   "process": "svchost"
+  },
+  {
+   "port": 16992,
+   "process": "LMS"
+  },
+  {
+   "port": 49664,
+   "process": "lsass"
+  },
+  {
+   "port": 49665,
+   "process": "wininit"
+  },
+  {
+   "port": 49666,
+   "process": "svchost"
+  },
+  {
+   "port": 49667,
+   "process": "svchost"
+  },
+  {
+   "port": 49668,
+   "process": "svchost"
+  },
+  {
+   "port": 49669,
+   "process": "spoolsv"
+  },
+  {
+   "port": 49676,
+   "process": "services"
+  }
+ ],
+ "adapters": [
+  {
+   "name": "Ethernet",
+   "description": "Intel(R) Ethernet Connection (7) I219-LM",
+   "status": "Up",
+   "link_speed": "1 Gbps",
+   "media": "802.3"
+  },
+  {
+   "name": "Wi-Fi",
+   "description": "Intel(R) Dual Band Wireless-AC 8260",
+   "status": "Disconnected",
+   "link_speed": "6 Mbps",
+   "media": "Native 802.11"
+  }
+ ],
+ "timezone": {
+  "id": "Eastern Standard Time",
+  "utc_offset_minutes": -300,
+  "supports_dst": true
+ },
+ "service": {
+  "name": "BlueIris",
+  "state": "Running",
+  "start": "Auto",
+  "account": ".\\redacted-12"
+ },
+ "local_dumps": {
+  "folder": "C:\\CrashEvidence\\BlueIris",
+  "type": 2,
+  "count": 3
+ },
+ "elevated": true
+}

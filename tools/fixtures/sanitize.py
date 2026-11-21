@@ -192,6 +192,11 @@ def main(argv: list[str] | None = None) -> int:
     body = "\n".join(COMPUTER.sub("<Computer>NVR-HOST</Computer>", s.text(e)) for e in items)
     (args.out / "events.xml").write_text(f"<Events>\n{body}\n</Events>\n", encoding="utf-8")
 
+    sysinfo = args.capture / "sysinfo.json"
+    if sysinfo.is_file():
+        data = json.loads(sysinfo.read_text(encoding="utf-8-sig"))
+        (args.out / "sysinfo.json").write_text(json.dumps(s.value(data), indent=1) + "\n", "utf-8")
+
     version = json.loads((args.capture / "version.json").read_text(encoding="utf-8-sig"))
     (args.out / "version.json").write_text(json.dumps(s.value(version), indent=1) + "\n", "utf-8")
 

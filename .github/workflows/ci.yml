@@ -100,6 +100,6 @@ jobs:
           if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\bi-doctor") { throw 'shortcuts still present' }
           if ([Environment]::GetEnvironmentVariable('Path', 'Machine') -like '*bi-doctor\bin*') { throw 'PATH entry still present' }
           if (-not (Test-Path "$env:ProgramData\bi-doctor\config\marker.txt")) { throw 'data removed without -RemoveData' }
-          $folder = Get-ChildItem dist -Directory | Select-Object -First 1
+          $folder = Get-ChildItem "$env:GITHUB_WORKSPACE\dist" -Directory | Select-Object -First 1
           & "$($folder.FullName)\uninstall.ps1" -RemoveData
           if (Test-Path "$env:ProgramData\bi-doctor") { throw 'data folder still present' }

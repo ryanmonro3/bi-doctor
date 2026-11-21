@@ -65,3 +65,43 @@ def discover(
         for _ in bilog.read_logs(files, stats):
             pass
     return Discovery(bi, files, stats)
+
+
+@dataclass
+class SystemReport:
+    history: Any  # bidoctor.discovery.events.History
+    sysinfo: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        h = self.history
+        return {
+            "crashes": [
+                {
+                    "time": c.time.isoformat(),
+                    "version": c.app_version,
+                    "signature": c.signature,
+                    "uptime_minutes": round(c.uptime.total_seconds() / 60) if c.uptime else None,
+                    "planned": c.planned,
+                }
+                for c in h.crashes
+            ],
+            "crash_signatures": dict(h.by_signature().most_common()),
+            "service_restarts": [t.isoformat() for t in h.service_restarts],
+            "shutdowns": [
+                {"time": s.time.isoformat(), "kind": s.kind, "detail": s.detail}
+                for s in h.shutdowns
+            ],
+            "low_memory_events": [t.isoformat() for t in h.low_memory],
+            "events_from": h.first_event.isoformat() if h.first_event else None,
+            "events_to": h.last_event.isoformat() if h.last_event else None,
+            "system": self.sysinfo,
+        }
+
+
+def gather_system(events_xml: Path | None = None, sysinfo_json: Path | None = None) -> SystemReport:
+    """Crash/event history and Windows facts (from files when given, else this PC)."""
+    from bidoctor.discovery import events, sysinfo
+
+    history = events.load_history(events_xml)
+    info = sysinfo.load(sysinfo_json) if sysinfo_json else sysinfo.collect()
+    return SystemReport(history, info)

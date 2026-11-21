@@ -12,7 +12,7 @@ Field mapping notes (verified on Blue Iris 6.0.9.17, compatible with 5.x):
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from bidoctor.discovery.registry import Tree, subtree, value
@@ -281,7 +281,7 @@ def from_tree(
         cam = camera_from_tree(name, cam_tree)
         conn = connections.get(cam.name) or connections.get(cam.short_name)
         if conn:
-            cam = Camera(**{**cam.__dict__, "connection": conn})
+            cam = replace(cam, connection=conn)
         cameras.append(cam)
     cameras.sort(key=lambda c: c.name.lower())
     return BlueIris(

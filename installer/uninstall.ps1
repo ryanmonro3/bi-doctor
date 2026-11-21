@@ -41,8 +41,10 @@ Step 'PATH'
 
 Step "Program folder $InstallDir"
 if (Test-Path -LiteralPath $InstallDir) {
+    $here = (Get-Location).Path
     Set-Location -LiteralPath ([IO.Path]::GetTempPath())
     Remove-Item -LiteralPath $InstallDir -Recurse -Force
+    if (Test-Path -LiteralPath $here) { Set-Location -LiteralPath $here }
 }
 
 if ($RemoveData) {

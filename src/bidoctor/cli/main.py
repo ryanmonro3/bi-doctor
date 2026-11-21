@@ -47,6 +47,15 @@ def _cmd_discover(args: argparse.Namespace) -> int:
     from bidoctor.core.discover import discover
     from bidoctor.discovery.registry import RegistryNotFound, load_tree
 
+    if args.system:
+        from bidoctor.core.discover import gather_system
+
+        rep = gather_system(args.events, args.sysinfo)
+        if args.json:
+            print(json.dumps(rep.to_dict(), indent=2, default=str))
+        else:
+            print(format_system(rep))
+        return 0
     try:
         tree = load_tree(args.registry) if args.registry else None
         d = discover(tree, scan_logs=not args.no_logs, log_dir=args.log_dir)
@@ -58,6 +67,53 @@ def _cmd_discover(args: argparse.Namespace) -> int:
         return 0
     print(format_discovery(d))
     return 0
+
+
+def format_system(rep) -> str:
+    from collections import Counter
+
+    h = rep.history
+    unplanned = h.unplanned()
+    lines = ["Blue Iris crashes (Windows Application log)"]
+    if h.first_event:
+        lines.append(f"  Events cover {h.first_event:%Y-%m-%d} to {h.last_event:%Y-%m-%d} (UTC)")
+    lines.append(
+        f"  {len(unplanned)} crashes, {len(h.crashes) - len(unplanned)} during a Windows shutdown"
+    )
+    for sig, n in h.by_signature().most_common(5):
+        lines.append(f"    {n:5d}  {sig}")
+    if unplanned:
+        per_day = Counter(c.time.date() for c in unplanned)
+        recent = sorted(per_day.items())[-14:]
+        lines.append("  Crashes per day (last 14 days with crashes):")
+        lines.append("    " + "  ".join(f"{d:%m-%d}:{n}" for d, n in recent))
+        ups = sorted(c.uptime.total_seconds() / 60 for c in unplanned if c.uptime)
+        if ups:
+            lines.append(
+                f"  Blue Iris had been running {ups[0]:.0f} to {ups[-1]:.0f} minutes "
+                f"(median {ups[len(ups) // 2]:.0f}) when it crashed"
+            )
+    lines.append(f"  Service restarts by Windows: {len(h.service_restarts)}")
+    unexpected = [s for s in h.shutdowns if s.kind == "unexpected"]
+    lines.append(f"  Unexpected Windows shutdowns: {len(unexpected)}")
+    lines.append(f"  Low virtual memory warnings: {len(h.low_memory)}")
+    s = rep.sysinfo or {}
+    os_ = s.get("os") or {}
+    if os_ and "error" not in os_:
+        lines += [
+            "",
+            f"Windows {os_.get('caption', '')} build {os_.get('build', '')}, "
+            f"{os_.get('ram_gb')} GB RAM",
+        ]
+    for g in s.get("gpus") or []:
+        lines.append(f"  GPU: {g.get('name')} driver {g.get('driver')}")
+    pf = s.get("pagefile") or {}
+    if pf and "error" not in pf:
+        sizes = ", ".join(f"{f.get('allocated_mb')} MB" for f in pf.get("files", []))
+        lines.append(f"  Page file: {'automatic' if pf.get('automatic') else 'fixed'} {sizes}")
+    for v in s.get("volumes") or []:
+        lines.append(f"  Drive {v.get('drive')} {v.get('free_gb')} of {v.get('size_gb')} GB free")
+    return "\n".join(lines)
 
 
 def format_discovery(d) -> str:
@@ -148,6 +204,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-logs", action="store_true", help="do not read the Blue Iris log files")
     p.add_argument("--registry", type=Path, help=argparse.SUPPRESS)  # saved tree (testing)
     p.add_argument("--log-dir", type=Path, help=argparse.SUPPRESS)
+    p.add_argument("--system", action="store_true", help="crash history and Windows information")
+    p.add_argument("--events", type=Path, help=argparse.SUPPRESS)  # saved wevtutil XML
+    p.add_argument("--sysinfo", type=Path, help=argparse.SUPPRESS)  # saved sysinfo JSON
     p.set_defaults(handler=_cmd_discover)
 
     for name, (help_text, version) in PLANNED.items():
