@@ -55,7 +55,10 @@ _ACL_SCRIPT = (
 
 def read_acl_windows(path: Path) -> AclInfo:
     """Read a folder's ACL via PowerShell (SIDs, so it works in any Windows language)."""
-    env = {**os.environ, "BIDOCTOR_ACL_PATH": str(path)}
+    # Drop PSModulePath: when started from PowerShell 7, Windows PowerShell 5.1 would
+    # otherwise load PowerShell 7's modules and return incomplete ACLs.
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    env["BIDOCTOR_ACL_PATH"] = str(path)
     out = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _ACL_SCRIPT],
         capture_output=True,
