@@ -12,6 +12,7 @@ import contextlib
 import json
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from bidoctor import __version__
 from bidoctor.core import selftest
@@ -42,6 +43,77 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
     return 1 if result == selftest.FAIL else 0
 
 
+def _cmd_discover(args: argparse.Namespace) -> int:
+    from bidoctor.core.discover import discover
+    from bidoctor.discovery.registry import RegistryNotFound, load_tree
+
+    try:
+        tree = load_tree(args.registry) if args.registry else None
+        d = discover(tree, scan_logs=not args.no_logs, log_dir=args.log_dir)
+    except RegistryNotFound as exc:
+        print(f"Blue Iris was not found: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(d.to_dict(), indent=2, default=str))
+        return 0
+    print(format_discovery(d))
+    return 0
+
+
+def format_discovery(d) -> str:
+    bi = d.bi
+    lines = [
+        f"Blue Iris {bi.version or 'unknown version'}"
+        + (" (service)" if bi.runs_as_service else ""),
+        f"  Program:   {bi.exe_path or '-'}",
+        f"  Web server: {'on' if bi.web.enabled else 'off'}, port {bi.web.port}, "
+        f"HTTPS {'on' if bi.web.https_enabled else 'off'}",
+        f"  Location:  {bi.location.latitude}, {bi.location.longitude}",
+        f"  Log files: {len(d.log_files)}",
+    ]
+    if d.log_stats:
+        s = d.log_stats
+        lines.append(
+            f"             {s.parsed} lines read, {s.errors} unreadable, "
+            f"{s.first:%Y-%m-%d} to {s.last:%Y-%m-%d}"
+            if s.first and s.last
+            else f"             {s.parsed} lines read, {s.errors} unreadable"
+        )
+    lines.append("")
+    lines.append(f"Cameras ({len(bi.cameras)}):")
+    header = ("Name", "Enabled", "IP", "Main", "Sub", "Main path", "Sub path", "FPS", "Link")
+    rows = [header]
+    for c in bi.cameras:
+        rows.append(
+            (
+                c.name,
+                "yes" if c.enabled else "no",
+                c.ip or "-",
+                str(c.main_resolution or "-"),
+                str(c.sub_resolution or "-"),
+                c.main_path or "-",
+                c.sub_path or "-",
+                f"{c.expected_fps:g}" if c.expected_fps else "-",
+                c.connection or "?",
+            )
+        )
+    widths = [min(max(len(r[i]) for r in rows), 40) for i in range(len(header))]
+    for r in rows:
+        lines.append("  " + "  ".join(v[:40].ljust(w) for v, w in zip(r, widths, strict=True)))
+    lines.append("")
+    lines.append("Storage folders:")
+    for f in bi.storage:
+        if not f.path:
+            continue
+        limits = []
+        if f.limit_by_size and f.size_limit_gb:
+            limits.append(f"{f.size_limit_gb:g} GB")
+        if f.limit_by_age and f.age_limit_hours:
+            limits.append(f"{f.age_limit_hours / 24:g} days")
+        lines.append(f"  {f.name:<10} {f.path:<30} {' / '.join(limits) or 'no limit'}")
+    return "\n".join(lines)
+
+
 def _planned(name: str) -> Handler:
     def handler(args: argparse.Namespace) -> int:
         version = PLANNED[name][1]
@@ -70,6 +142,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("selftest", help="check that bi-doctor is installed correctly")
     p.add_argument("--json", action="store_true", help="print results as JSON")
     p.set_defaults(handler=_cmd_selftest)
+
+    p = sub.add_parser("discover", help="show what bi-doctor finds about this Blue Iris install")
+    p.add_argument("--json", action="store_true", help="print results as JSON")
+    p.add_argument("--no-logs", action="store_true", help="do not read the Blue Iris log files")
+    p.add_argument("--registry", type=Path, help=argparse.SUPPRESS)  # saved tree (testing)
+    p.add_argument("--log-dir", type=Path, help=argparse.SUPPRESS)
+    p.set_defaults(handler=_cmd_discover)
 
     for name, (help_text, version) in PLANNED.items():
         p = sub.add_parser(name, help=f"{help_text} (planned for v{version})")

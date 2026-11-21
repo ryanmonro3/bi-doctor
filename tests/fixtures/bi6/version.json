@@ -1,0 +1,9 @@
+{
+ "exe": "C:\\Program Files\\Blue Iris\\BlueIris.exe",
+ "file_version": "6.0.9.17",
+ "service": {
+  "name": "BlueIris",
+  "state": "Running",
+  "start": "Auto"
+ }
+}
