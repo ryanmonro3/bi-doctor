@@ -7,6 +7,9 @@ private-blocklist.txt
 /secret/
 *.dmp
 
+# Raw captures from real systems (contain personal data)
+/local/
+
 # Local environments
 .python/
 .venv/

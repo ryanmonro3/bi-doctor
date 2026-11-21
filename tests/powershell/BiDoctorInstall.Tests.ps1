@@ -50,7 +50,8 @@ Describe 'Shortcuts' {
 }
 
 Describe 'Set-PrivateAcl' {
-    It 'restricts a folder to SYSTEM and Administrators' -Skip:(-not (Test-IsAdmin)) {
+    It 'restricts a folder to SYSTEM and Administrators' {
+        if (-not (Test-IsAdmin)) { Set-ItResult -Skipped -Because 'requires an elevated session'; return }
         $d = Join-Path $TestDrive 'private'
         New-Item -ItemType Directory $d | Out-Null
         Get-PrivateAclProblem -Path $d | Should -Not -BeNullOrEmpty

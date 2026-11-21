@@ -37,7 +37,8 @@ jobs:
       - name: PowerShell tests (Pester 5)
         shell: pwsh
         run: |
-          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99 -Force -SkipPublisherCheck -Scope CurrentUser
+          Import-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99
           $r = Invoke-Pester -Path tests/powershell -Output Detailed -PassThru
           if ($r.FailedCount -gt 0) { exit 1 }
 
