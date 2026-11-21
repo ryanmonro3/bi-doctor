@@ -1,0 +1,4 @@
+#
+# Hash-pinned runtime dependencies, generated from requirements.in.
+# Empty for v0.1: bi-doctor uses only the Python standard library.
+#

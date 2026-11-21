@@ -33,3 +33,72 @@ jobs:
 
       - name: Tests
         run: python -m pytest
+
+      - name: PowerShell tests (Pester 5)
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          $r = Invoke-Pester -Path tests/powershell -Output Detailed -PassThru
+          if ($r.FailedCount -gt 0) { exit 1 }
+
+  install:
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Build release
+        shell: powershell
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes -r requirements-dev.txt
+          .\scripts\build-release.ps1 -Python python
+
+      - name: Clean install
+        shell: powershell
+        run: |
+          $folder = Get-ChildItem dist -Directory | Select-Object -First 1
+          & "$($folder.FullName)\install.ps1"
+
+      - name: Verify install
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmd = "$env:ProgramFiles\bi-doctor\bin\bidoctor.cmd"
+          & $cmd --version
+          & $cmd selftest
+          if ($LASTEXITCODE -ne 0) { throw 'selftest failed' }
+          Import-Module .\installer\BiDoctorInstall.psm1 -DisableNameChecking
+          $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\bi-doctor"
+          $links = Get-ChildItem $menu -Filter *.lnk
+          $links.Name
+          if ($links.Count -ne 6) { throw "expected 6 shortcuts, found $($links.Count)" }
+          if (-not (Test-ShortcutRunAsAdmin -Path "$menu\Run scan.lnk")) { throw 'Run scan is not elevated' }
+          $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          if ($machinePath -notlike "*bi-doctor\bin*") { throw 'bin not on PATH' }
+          Set-Content "$env:ProgramData\bi-doctor\config\marker.txt" 'keep me'
+
+      - name: Upgrade (re-run install)
+        shell: powershell
+        run: |
+          $folder = Get-ChildItem dist -Directory | Select-Object -First 1
+          & "$($folder.FullName)\install.ps1"
+          if (-not (Test-Path "$env:ProgramData\bi-doctor\config\marker.txt")) { throw 'config lost on upgrade' }
+          $count = @(([Environment]::GetEnvironmentVariable('Path', 'Machine')) -split ';' | Where-Object { $_ -like '*bi-doctor\bin*' }).Count
+          if ($count -ne 1) { throw "PATH entry duplicated ($count)" }
+
+      - name: Uninstall keeps data, then remove data
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:ProgramFiles\bi-doctor\installer\uninstall.ps1"
+          if (Test-Path "$env:ProgramFiles\bi-doctor") { throw 'program folder still present' }
+          if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\bi-doctor") { throw 'shortcuts still present' }
+          if ([Environment]::GetEnvironmentVariable('Path', 'Machine') -like '*bi-doctor\bin*') { throw 'PATH entry still present' }
+          if (-not (Test-Path "$env:ProgramData\bi-doctor\config\marker.txt")) { throw 'data removed without -RemoveData' }
+          $folder = Get-ChildItem dist -Directory | Select-Object -First 1
+          & "$($folder.FullName)\uninstall.ps1" -RemoveData
+          if (Test-Path "$env:ProgramData\bi-doctor") { throw 'data folder still present' }

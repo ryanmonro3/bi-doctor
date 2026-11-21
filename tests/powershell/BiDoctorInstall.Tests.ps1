@@ -1,0 +1,73 @@
+# Pester 5 tests for installer\BiDoctorInstall.psm1
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..\..\installer\BiDoctorInstall.psm1') -Force -DisableNameChecking
+}
+
+Describe 'Add-PathEntry / Remove-PathEntry' {
+    It 'appends a new entry' {
+        Add-PathEntry -PathValue 'C:\A;C:\B' -Entry 'C:\Tool\bin' | Should -Be 'C:\A;C:\B;C:\Tool\bin'
+    }
+    It 'is idempotent and case-insensitive, ignoring a trailing slash' {
+        $once = Add-PathEntry -PathValue 'C:\A' -Entry 'C:\Tool\bin'
+        Add-PathEntry -PathValue $once -Entry 'c:\tool\BIN\' | Should -Be 'C:\A;C:\Tool\bin'
+    }
+    It 'handles an empty PATH and drops empty segments' {
+        Add-PathEntry -PathValue '' -Entry 'C:\X' | Should -Be 'C:\X'
+        Add-PathEntry -PathValue 'C:\A;;C:\B;' -Entry 'C:\X' | Should -Be 'C:\A;C:\B;C:\X'
+    }
+    It 'keeps unexpanded variables' {
+        Add-PathEntry -PathValue '%SystemRoot%\system32' -Entry 'C:\X' | Should -Be '%SystemRoot%\system32;C:\X'
+    }
+    It 'removes every matching entry' {
+        Remove-PathEntry -PathValue 'C:\A;C:\Tool\bin;C:\B;c:\tool\bin\' -Entry 'C:\Tool\bin' | Should -Be 'C:\A;C:\B'
+    }
+    It 'leaves PATH unchanged when the entry is absent' {
+        Remove-PathEntry -PathValue 'C:\A;C:\B' -Entry 'C:\Z' | Should -Be 'C:\A;C:\B'
+    }
+}
+
+Describe 'Shortcuts' {
+    BeforeAll { $dir = Join-Path $TestDrive 'lnk'; New-Item -ItemType Directory $dir | Out-Null }
+
+    It 'creates a shortcut with arguments' {
+        $p = Join-Path $dir 'plain.lnk'
+        New-BiDoctorShortcut -Path $p -Target "$env:SystemRoot\System32\cmd.exe" -Arguments '/c echo hi'
+        Test-Path $p | Should -BeTrue
+        Test-ShortcutRunAsAdmin -Path $p | Should -BeFalse
+        $sh = New-Object -ComObject WScript.Shell
+        $sh.CreateShortcut($p).Arguments | Should -Be '/c echo hi'
+    }
+    It 'sets the Run as administrator flag' {
+        $p = Join-Path $dir 'admin.lnk'
+        New-BiDoctorShortcut -Path $p -Target "$env:SystemRoot\System32\cmd.exe" -RunAsAdmin
+        Test-ShortcutRunAsAdmin -Path $p | Should -BeTrue
+    }
+    It 'defines the five planned shortcuts' {
+        $names = (Get-ShortcutDefinition).Name
+        $names | Should -Be @('Run scan', 'Open latest report', 'Run setup', 'Monitor status', 'Add note')
+    }
+}
+
+Describe 'Set-PrivateAcl' {
+    It 'restricts a folder to SYSTEM and Administrators' -Skip:(-not (Test-IsAdmin)) {
+        $d = Join-Path $TestDrive 'private'
+        New-Item -ItemType Directory $d | Out-Null
+        Get-PrivateAclProblem -Path $d | Should -Not -BeNullOrEmpty
+        Set-PrivateAcl -Path $d
+        Get-PrivateAclProblem -Path $d | Should -BeNullOrEmpty
+        $acl = Get-Acl -LiteralPath $d
+        $acl.AreAccessRulesProtected | Should -BeTrue
+    }
+}
+
+Describe 'Assert-PsfSignature' {
+    It 'rejects an unsigned file' {
+        $f = Join-Path $TestDrive 'unsigned.exe'
+        Set-Content -LiteralPath $f -Value 'not a program'
+        { Assert-PsfSignature -Path $f } | Should -Throw
+    }
+    It 'rejects a file signed by someone else' {
+        { Assert-PsfSignature -Path "$env:SystemRoot\System32\notepad.exe" } | Should -Throw
+    }
+}

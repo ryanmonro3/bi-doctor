@@ -1,0 +1,3 @@
+# Runtime dependencies of bi-doctor (installed by install.ps1 with --require-hashes).
+# v0.1 needs none: discovery, rules and scan use the Python standard library only.
+# Compile with: .\scripts\lock-deps.ps1 -Files requirements
