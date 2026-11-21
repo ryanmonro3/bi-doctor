@@ -56,9 +56,9 @@ def low_fps(ctx: Context):
                 "API-002",
                 Severity.MEDIUM,
                 f"{cam.name} delivers {live.fps:g} frames per second, but Blue Iris is set "
-                f"for {cam.expected_fps:g}, and the camera's link is unstable. Frames are "
-                "probably being lost on the way.",
-                evidence=evidence + _trouble_evidence(ctx, cam, live),
+                f"for {cam.expected_fps:g}, and the camera's link is unstable right now. "
+                "Frames are probably being lost on the way.",
+                evidence=evidence + _trouble_evidence(ctx, cam, live) + _history_note(ctx, cam),
                 fix=[
                     "Improve the camera's network link (Wi-Fi signal, cable, switch port).",
                     "Lower the camera's bitrate or frame rate in its own web page, then set "
@@ -71,9 +71,9 @@ def low_fps(ctx: Context):
                 "API-002",
                 Severity.LOW,
                 f"{cam.name} delivers a steady {live.fps:g} frames per second, but Blue Iris "
-                f"is set for {cam.expected_fps:g}. The link looks healthy, so the camera is "
-                "most likely configured for a lower frame rate than Blue Iris expects.",
-                evidence=evidence + ["No sign of an unstable link"],
+                f"is set for {cam.expected_fps:g}. The link is fine right now, so the camera "
+                "is most likely configured for a lower frame rate than Blue Iris expects.",
+                evidence=evidence + [_live_ok_line(ctx, cam, live)] + _history_note(ctx, cam),
                 fix=[
                     "Set the same frame rate in the camera's own web page and in Blue Iris "
                     "(camera settings, Video tab). A mismatch can upset motion detection "
@@ -88,6 +88,17 @@ def _probe_for(ctx: Context, cam):
     return next((p for p in ctx.probes if p.name == cam.name), None)
 
 
+def _live_ok_line(ctx: Context, cam, live) -> str:
+    p = _probe_for(ctx, cam)
+    parts = ["no no-signal events since Blue Iris started"]
+    if p and p.sent:
+        p95 = p.percentile(95) or 0
+        parts.append(f"ping test {p.loss_pct:.0f}% loss, 95th percentile {p95:.0f} ms")
+    else:
+        parts.append("no network test in this scan")
+    return "Link now: " + "; ".join(parts)
+
+
 def _recent_loss_rate(ctx: Context, cam) -> float:
     if not ctx.logs:
         return 0.0
@@ -98,13 +109,17 @@ def _recent_loss_rate(ctx: Context, cam) -> float:
 
 
 def _link_trouble(ctx: Context, cam, live) -> bool:
-    """Signs that frames are being lost rather than never sent."""
+    """Live signs that frames are being lost right now, rather than never sent.
+
+    Only current evidence counts: no-signal events since Blue Iris last started, and
+    the scan's ping test. The 30-day log history is deliberately not used here. A
+    camera that dropped often last week but delivers a steady, low frame rate now is
+    a settings mismatch today (NET-001 already reports the history).
+    """
     if (live.no_signal_count or 0) > 0:
         return True
     p = _probe_for(ctx, cam)
-    if p and p.sent and (p.loss_pct >= 5 or (p.percentile(95) or 0) >= 300):
-        return True
-    return _recent_loss_rate(ctx, cam) >= 5
+    return bool(p and p.sent and (p.loss_pct >= 5 or (p.percentile(95) or 0) >= 300))
 
 
 def _trouble_evidence(ctx: Context, cam, live) -> list[str]:
@@ -116,10 +131,15 @@ def _trouble_evidence(ctx: Context, cam, live) -> list[str]:
         out.append(
             f"Ping test: {p.loss_pct:.0f}% loss, 95th percentile {p.percentile(95) or 0:.0f} ms"
         )
-    rate = _recent_loss_rate(ctx, cam)
-    if rate >= 1:
-        out.append(f"Stream losses: {rate:.0f} per day (Blue Iris log)")
     return out
+
+
+def _history_note(ctx: Context, cam) -> list[str]:
+    """Context only: past stream losses do not decide which form of API-002 applies."""
+    rate = _recent_loss_rate(ctx, cam)
+    if rate < 1:
+        return []
+    return [f"Also lost its stream {rate:.0f} times a day over the last 30 days (see NET-001)"]
 
 
 @rule("API-003", "bi-doctor is using a Blue Iris administrator account", CAT)

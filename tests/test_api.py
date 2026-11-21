@@ -203,6 +203,44 @@ def test_api002_low_fps_against_registry_setting():
     assert api002(ctx) == [("medium", "Camera is losing frames")]
 
 
+def test_api002_log_history_alone_does_not_mean_losing_frames():
+    # Seen live: a Wi-Fi camera with many stream losses over the last month now
+    # delivers a steady 15 of 30 fps, with a clean ping test and no no-signal events.
+    # That is a settings mismatch today; NET-001 already reports the history.
+    from datetime import datetime, timedelta
+
+    from bidoctor.analysis.logsummary import summarize
+    from bidoctor.core.probe import ProbeResult
+    from bidoctor.discovery import model
+    from bidoctor.discovery.bilog import LogEntry
+
+    cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 333334}, "keys": {}}
+    bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
+    t0 = datetime(2026, 11, 1)
+    entries = [LogEntry(0, t0, "App", "start"), LogEntry(0, t0 + timedelta(days=20), "App", "end")]
+    entries += [
+        LogEntry(0, t0 + timedelta(hours=h), "cam1", "Signal: main stream loss")
+        for h in range(0, 20 * 24, 2)
+    ]  # 12 losses a day
+    logs = summarize(entries)
+    clean_ping = ProbeResult("cam1", "192.0.2.10", 554, 60, 58, [20.0] * 58)  # 3% loss
+    steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.1)])
+
+    (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=steady), only=["API-002"])[
+        0
+    ]
+    assert f.severity.label == "low"
+    assert "does not match" in f.title
+    text = " ".join(f.evidence)
+    assert "Link now:" in text and "3% loss" in text
+    assert "12 times a day over the last 30 days" in text  # history kept as context
+
+    # The same camera with no-signal events since Blue Iris started is losing frames.
+    flaky = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.1, no_signal_count=15)])
+    (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=flaky), only=["API-002"])[0]
+    assert f.severity.label == "medium"
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
 def test_set_credentials_cli(tmp_path, monkeypatch, capsys):
     import getpass

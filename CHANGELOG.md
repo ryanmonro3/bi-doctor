@@ -31,7 +31,9 @@ All notable changes to this project are documented here. The format follows
   after two failures and wait 15 minutes to avoid a Blue Iris ban.
 - Start menu shortcut "Set Blue Iris user".
 - API-002 separates frames lost on an unstable link (medium) from a camera that
-  steadily sends fewer frames than Blue Iris is set for (low).
+  steadily sends fewer frames than Blue Iris is set for (low). Only live evidence
+  (no-signal events since Blue Iris started, the scan's ping test) decides; the
+  30-day log history is shown as context only.
 
 - `docs/formats.md`: the stable formats and how they are versioned.
 - `docs/design/0.2-monitor.md`: draft design for the 0.2 monitor.
