@@ -83,8 +83,13 @@ possible.
 | `location` | `latitude`, `longitude`, `source` (`"user"` or `"blue-iris"`), or `null` |
 | `scan_ping_seconds` | Length of the scan's network test (default 60) |
 | `internet_target` | Address pinged as "Internet" (default `1.1.1.1`) |
-| `monitor_enabled`, `retention_days` | Reserved for the 0.2 monitor |
+| `monitor_enabled` | Reserved for the 0.2 monitor |
+| `monitor_ping_seconds` | Monitor: seconds between pings to each device, 1–60 (default 1) |
+| `retention_days` | Monitor: days of per-minute data to keep, 7–365 (default 30). Hourly summaries are kept for a year |
 | `setup_done` | `true` after `bidoctor setup` has run |
+
+Number settings outside their range are clamped to the nearest limit. Unreadable
+values use the default.
 
 A damaged `config.json` stops bi-doctor with a message. It is never replaced with
 defaults, because that would lose your settings.

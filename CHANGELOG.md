@@ -35,6 +35,8 @@ All notable changes to this project are documented here. The format follows
 
 - `docs/formats.md`: the stable formats and how they are versioned.
 - `docs/design/0.2-monitor.md`: draft design for the 0.2 monitor.
+- Monitor settings in `config.json`: `monitor_ping_seconds` (default 1, range
+  1–60) and `retention_days` (default 30, range 7–365; it was 90 before and unused).
 
 ### Changed formats
 - `findings.json` now has `schema` and `schema_version` (1), and every finding has a

@@ -84,6 +84,19 @@ def test_config_versions(tmp_path):
         config.save(newer, paths)
 
 
+def test_monitor_settings_defaults_and_limits():
+    cfg = config.Config()
+    assert cfg.monitor_ping_seconds == 1 and cfg.retention_days == 30
+    assert config.Config.from_dict({}).retention_days == 30
+    odd = config.Config.from_dict(
+        {"monitor_ping_seconds": 0, "retention_days": 5000, "config_version": 1}
+    )
+    assert odd.monitor_ping_seconds == 1 and odd.retention_days == 365  # clamped
+    junk = config.Config.from_dict({"monitor_ping_seconds": "fast", "retention_days": True})
+    assert junk.monitor_ping_seconds == 1 and junk.retention_days == 30
+    assert config.Config.from_dict({"monitor_ping_seconds": 5}).monitor_ping_seconds == 5
+
+
 def test_setup_moves_old_display_name_tags(tmp_path):
     import json
 

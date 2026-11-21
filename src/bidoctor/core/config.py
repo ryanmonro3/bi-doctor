@@ -23,8 +23,25 @@ CONNECTIONS = ("wifi", "wired")
 CONFIG_VERSION = 1
 
 
+DEFAULT_PING_SECONDS = 1
+PING_SECONDS_RANGE = (1, 60)
+DEFAULT_RETENTION_DAYS = 30
+RETENTION_DAYS_RANGE = (7, 365)
+
+
 class ConfigError(Exception):
     pass
+
+
+def _bounded(value: Any, default: int, low: int, high: int) -> int:
+    """An integer setting: missing or unreadable gives the default; out of range is clamped."""
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, n))
 
 
 @dataclass
@@ -41,7 +58,10 @@ class Config:
     scan_ping_seconds: int = 60
     internet_target: str = "1.1.1.1"
     monitor_enabled: bool = False
-    retention_days: int = 90
+    # Monitor: seconds between pings to each device (summarised per minute before saving).
+    monitor_ping_seconds: int = DEFAULT_PING_SECONDS
+    # Monitor: days of per-minute data to keep (hourly summaries are kept for a year).
+    retention_days: int = DEFAULT_RETENTION_DAYS
     setup_done: bool = False
     config_version: int = CONFIG_VERSION  # version of the file this was read from
 
@@ -59,7 +79,12 @@ class Config:
             scan_ping_seconds=int(data.get("scan_ping_seconds", 60)),
             internet_target=str(data.get("internet_target", "1.1.1.1")),
             monitor_enabled=bool(data.get("monitor_enabled", False)),
-            retention_days=int(data.get("retention_days", 90)),
+            monitor_ping_seconds=_bounded(
+                data.get("monitor_ping_seconds"), DEFAULT_PING_SECONDS, *PING_SECONDS_RANGE
+            ),
+            retention_days=_bounded(
+                data.get("retention_days"), DEFAULT_RETENTION_DAYS, *RETENTION_DAYS_RANGE
+            ),
             setup_done=bool(data.get("setup_done", False)),
             config_version=int(data.get("config_version", 0)),
         )
