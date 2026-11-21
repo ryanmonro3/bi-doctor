@@ -1,0 +1,36 @@
+name: Wrong or misleading finding
+description: A check reported something that is not true for your system, or missed something.
+labels: ["finding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Please do not paste camera names, IP addresses, hostnames,
+        user names or passwords.** Replace them with placeholders such as `cam-1` or `192.0.2.10`.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule ID
+      description: For example NET-001 or API-002 (shown next to each finding).
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: What bi-doctor reported
+      description: The finding's summary and evidence lines, with personal details replaced.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What is actually the case
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: bi-doctor version (`bidoctor --version`), Blue Iris version, Windows version.
+    validations:
+      required: true

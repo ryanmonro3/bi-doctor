@@ -2,8 +2,10 @@
 
 ## v0.1 — Scan and findings
 - Installer with a private, signature-checked Python; upgrade and uninstall
-- Start menu shortcuts: Run scan, Open latest report, Run setup, Monitor status, Add note
-- Blue Iris discovery (versions 5 and 6), log reading in any regional date format
+- Start menu shortcuts: Run scan, Open latest report, Run setup, Set Blue Iris user,
+  Monitor status, Add note
+- Blue Iris discovery (version 6; version 5 tested with synthetic data only), log
+  reading in any regional date format
 - Crash, event and system history
 - Rules engine and first rule set; `bidoctor scan` and `bidoctor setup`
 - Optional Blue Iris API login for live stream health

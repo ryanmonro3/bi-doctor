@@ -93,6 +93,16 @@ def test_every_rule_has_docs():
     assert not missing, missing
 
 
+def test_rule_docs_are_written_and_titled():
+    docs = Path(__file__).parents[1] / "docs" / "rules"
+    for r in iter_rules():
+        text = (docs / f"{r.rule_id}.md").read_text("utf-8")
+        assert "To be written" not in text, r.rule_id
+        assert text.startswith(f"# {r.rule_id}: "), r.rule_id
+        for heading in ("## What it checks", "## Why it matters", "## How to fix it"):
+            assert heading in text, (r.rule_id, heading)
+
+
 # --- synthetic helpers ---------------------------------------------------------------
 
 

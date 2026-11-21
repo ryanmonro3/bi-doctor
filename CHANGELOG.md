@@ -36,6 +36,14 @@ All notable changes to this project are documented here. The format follows
   30-day log history is shown as context only.
 
 - `docs/formats.md`: the stable formats and how they are versioned.
+- A documentation page for every check (`docs/rules/`), with what it checks and the
+  exact thresholds, why it matters and how to fix it; a test keeps them complete.
+- README rewritten around installing and using the Start menu shortcuts;
+  `docs/privacy.md` describes what bi-doctor reads and stores.
+- Release workflow: a version tag builds the zip and `SHA256SUMS` (checked for
+  personal data) and creates a draft GitHub release for review.
+- Issue templates for bugs and wrong findings, reminding reporters not to paste
+  personal details.
 - `docs/design/0.2-monitor.md`: draft design for the 0.2 monitor.
 - Monitor settings in `config.json`: `monitor_ping_seconds` (default 1, range
   1–60) and `retention_days` (default 30, range 7–365; it was 90 before and unused).

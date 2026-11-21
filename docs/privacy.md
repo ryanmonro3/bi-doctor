@@ -1,0 +1,53 @@
+# Privacy
+
+bi-doctor runs only on your PC. It has no telemetry, no update check and no cloud
+service. Nothing it reads or writes is sent anywhere.
+
+## What it reads
+
+* **Blue Iris settings** from the Windows registry: cameras, streams, storage
+  folders, web server settings, location. Camera passwords and other secrets are
+  dropped as they are read and never stored.
+* **Blue Iris log files**, for stream losses, reconnects and restarts.
+* **Windows event logs**, for Blue Iris crashes, unexpected shutdowns and memory
+  warnings.
+* **Windows settings**: power plan, page file, disks, firewall rules for Blue Iris,
+  listening ports, network adapters, Defender exclusions, time zone.
+* **The network**: it pings each camera, the router and one internet address
+  (`1.1.1.1` by default; change `internet_target` in `config.json`), and checks
+  that each camera's stream port accepts a connection.
+* **The Blue Iris web API**, only if you save a Blue Iris user. It sends read-only
+  commands (`login`, `status`, `camlist`, `logout`) to Blue Iris on this PC.
+
+## What it stores
+
+Everything lives in `%ProgramData%\bi-doctor`, readable only by SYSTEM and
+Administrators:
+
+| Folder | Contents |
+|---|---|
+| `config` | Your answers to `bidoctor setup` (camera tags, location) |
+| `reports` | Scan reports (`findings.html`, `findings.json`) |
+| `data` | API login state (failure count and time only) |
+| `secret` | The Blue Iris user's password, encrypted with Windows DPAPI |
+
+Reports contain your camera names, addresses and Blue Iris details, because that is
+what they are about. Treat them like your Blue Iris settings: do not post them
+publicly as they are.
+
+## Removing it
+
+`Uninstall bi-doctor` removes the program and keeps your data. To remove the data
+too, run this in an administrator PowerShell window:
+
+```
+& "C:\Program Files\bi-doctor\installer\uninstall.ps1" -RemoveData
+```
+
+Or, after uninstalling, delete `C:\ProgramData\bi-doctor`.
+
+## Sharing a report
+
+A share-safe export that removes addresses, names and other details is planned. Until
+then, if you post a finding for help, copy the text of the finding and replace
+camera names, IP addresses and hostnames by hand.

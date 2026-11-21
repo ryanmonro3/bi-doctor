@@ -1,0 +1,32 @@
+name: Bug
+description: bi-doctor failed, crashed or behaved unexpectedly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please do not paste camera names, IP addresses, hostnames, user names or passwords.**
+        Replace them with placeholders such as `cam-1` or `192.0.2.10`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or shortcut you ran, and what you saw (error messages are most useful).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: selftest
+    attributes:
+      label: Output of `bidoctor selftest`
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: bi-doctor version (`bidoctor --version`), Blue Iris version, Windows version.
+    validations:
+      required: true
