@@ -1,0 +1,8 @@
+# Exact tokens that look like personal data but are not.
+# Typically Blue Iris version numbers, which have the same shape as IPv4 addresses.
+# Never add real addresses, emails or names here.
+5.5.0.12
+6.0.1.22
+6.0.9.9
+6.0.9.17
+6.1.6.1

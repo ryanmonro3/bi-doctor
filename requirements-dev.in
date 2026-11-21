@@ -1,0 +1,5 @@
+# Development dependencies. Compile to requirements-dev.txt with hashes:
+#   python -m piptools compile --generate-hashes --allow-unsafe requirements-dev.in -o requirements-dev.txt
+pytest
+ruff
+setuptools>=77

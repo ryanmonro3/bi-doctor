@@ -1,0 +1,30 @@
+# Private, never commit
+private-blocklist.txt
+*.local.toml
+/config/
+/data/
+/reports/
+/secret/
+*.dmp
+
+# Local environments
+.python/
+.venv/
+dev-setup.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks commit messages that contain personal data or secrets.
+root="$(git rev-parse --show-toplevel)"
+py="$root/.venv/Scripts/python.exe"
+[ -x "$py" ] || py="$root/.venv/bin/python"
+[ -x "$py" ] || py="$(command -v python3 || command -v python)"
+if [ -z "$py" ]; then
+  echo "commit-msg: Python not found; run scripts/dev-setup.ps1" >&2
+  exit 1
+fi
+exec "$py" "$root/tools/pii_scan.py" --message "$1"
