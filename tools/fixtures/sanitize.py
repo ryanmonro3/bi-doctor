@@ -64,6 +64,10 @@ class Sanitizer:
         text = m.group()
         if text in self.allow or text in KEEP_IPS:
             return text
+        before = m.string[max(0, m.start() - 9) : m.start()].lower()
+        after = m.string[m.end() : m.end() + 1]
+        if "version" in before or before.endswith("(") or after == "/":
+            return text  # a Blue Iris version number such as "Version 6.1.5.5"
         try:
             ip = ipaddress.ip_address(text)
         except ValueError:

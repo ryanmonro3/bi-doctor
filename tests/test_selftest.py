@@ -123,14 +123,14 @@ def test_cli_selftest_json(monkeypatch, tmp_path, capsys):
 
 
 def test_cli_planned_command(capsys):
-    assert main(["scan"]) == 2
-    assert "planned for version 0.1" in capsys.readouterr().out
+    assert main(["note"]) == 2
+    assert "planned for version 0.2" in capsys.readouterr().out
 
 
 def test_cli_pause_on_error(monkeypatch, capsys):
     prompts = []
     monkeypatch.setattr("builtins.input", lambda msg="": prompts.append(msg) or "")
-    main(["--pause-on-error", "scan"])
+    main(["--pause-on-error", "note"])
     assert prompts
     prompts.clear()
     main(["--pause-on-error"])

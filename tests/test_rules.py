@@ -1,0 +1,402 @@
+"""Rules: a known-answer test on the sanitised real system plus pass/fail cases per rule."""
+
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from bidoctor.analysis.logsummary import CameraSignal, LogSummary, summarize
+from bidoctor.core.config import Config
+from bidoctor.core.probe import ProbeResult
+from bidoctor.core.scan import ScanInputs, run_scan
+from bidoctor.discovery import events, model
+from bidoctor.discovery.bilog import LogEntry
+from bidoctor.rules.engine import REGISTRY, Context, iter_rules, run_rules
+
+FIX = Path(__file__).parent / "fixtures" / "bi6"
+EST = timezone(timedelta(hours=-5))
+
+
+# --- known answer ------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def scan(tmp_path_factory):
+    from bidoctor.discovery.registry import load_tree
+
+    out = tmp_path_factory.mktemp("scan")
+    return run_scan(
+        ScanInputs(
+            tree=load_tree(FIX / "registry.json"),
+            log_files=[FIX / "log" / "202611.txt"],
+            events_xml=FIX / "events.xml",
+            sysinfo_json=FIX / "sysinfo.json",
+            ping_seconds=0,
+            tz=EST,
+        ),
+        out_dir=out,
+    )
+
+
+def ids(findings, subject=None):
+    return {(f.rule_id, f.subject) if subject else f.rule_id for f in findings}
+
+
+def test_known_answers(scan):
+    found = ids(scan.findings)
+    for rule_id in ("STB-001", "STB-002", "SEC-001", "SEC-002", "SEC-003", "SEC-004", "SYS-001"):
+        assert rule_id in found, rule_id
+    subj = ids(scan.findings, subject=True)
+    assert ("CAM-003", "cam-5") in subj  # Front Gate: watchdog 10 and frequent losses
+    assert ("NET-002", "cam-5") in subj  # daylight-concentrated losses
+    assert ("NET-002", "cam-6") in subj
+    assert ("SEC-003", "Remote Desktop") in subj and ("SEC-003", "Intel AMT") in subj
+    assert not scan.errors
+
+
+def test_known_answer_details(scan):
+    by = {f.rule_id: f for f in scan.findings}
+    assert "0xd36ab2" in " ".join(by["STB-002"].evidence)
+    assert "6.1" in by["SEC-004"].summary and "security" in by["SEC-004"].summary
+    assert "default point" in by["SYS-001"].summary
+
+
+def test_report_files(scan):
+    import json
+
+    data = json.loads((scan.report_dir / "findings.json").read_text("utf-8"))
+    assert data["counts"]["high"] >= 4
+    html = (scan.report_dir / "findings.html").read_text("utf-8")
+    assert "Blue Iris keeps crashing at the same place" in html
+    assert "http://" not in html.replace("https://github.com", "")  # no external resources
+
+
+def test_every_rule_has_docs():
+    docs = Path(__file__).parents[1] / "docs" / "rules"
+    missing = [r.rule_id for r in iter_rules() if not (docs / f"{r.rule_id}.md").is_file()]
+    assert not missing, missing
+
+
+# --- synthetic helpers ---------------------------------------------------------------
+
+
+def camera(name, **values):
+    base = {"shortname": name, "enabled": 1, "ip": "192.0.2.10", "ip_port": 80}
+    base.update(values)
+    keys = {}
+    if "watchdog" in base:
+        keys["Watchdog"] = {"values": base.pop("watchdog"), "keys": {}}
+    return name, {"values": base, "keys": keys}
+
+
+def bi_with(*cams, options=None, server=None, folders=None):
+    tree = {
+        "values": {"version": 100665617},
+        "keys": {
+            "Cameras": {"values": {}, "keys": dict(cams)},
+            "Options": {"values": options or {}, "keys": {}},
+            "server": {"values": server or {}, "keys": {}},
+            "clips": {"values": {}, "keys": {"folders": {"values": {}, "keys": folders or {}}}},
+        },
+    }
+    return model.from_tree(tree)
+
+
+T0 = datetime(2026, 11, 1, 0, 0)
+
+
+def logs_with(cam, losses_per_day=0, days=20, hours=(12,), **extra):
+    entries = [
+        LogEntry(0, T0, "App", "start"),
+        LogEntry(0, T0 + timedelta(days=days), "App", "end"),
+    ]
+    for d in range(days):
+        for i in range(losses_per_day):
+            h = hours[i % len(hours)]
+            entries.append(
+                LogEntry(
+                    0,
+                    T0 + timedelta(days=d, hours=h, minutes=i % 60),
+                    cam,
+                    "Signal: main stream loss",
+                )
+            )
+    for msg, when in extra.get("messages", []):
+        entries.append(LogEntry(0, when, "App", msg))
+    return summarize(entries)
+
+
+def run(ctx, rule_id):
+    return [f for f in run_rules(ctx, only=[rule_id])[0]]
+
+
+def crash_xml(n, start=datetime(2026, 11, 10, tzinfo=UTC), offset="0000000000d36ab2"):
+    ns = "http://schemas.microsoft.com/win/2004/08/events/event"
+    out = []
+    for i in range(n):
+        t = (start + timedelta(hours=7 * i)).strftime("%Y-%m-%dT%H:%M:%S.0Z")
+        out.append(
+            f"<Event xmlns='{ns}'><System><Provider Name='Application Error'/>"
+            f"<EventID>1000</EventID><TimeCreated SystemTime='{t}'/><EventRecordID>{i}"
+            "</EventRecordID><Channel>Application</Channel></System><EventData>"
+            "<Data Name='AppName'>BlueIris.exe</Data><Data Name='AppVersion'>6.0.9.17</Data>"
+            "<Data Name='ModuleName'>BlueIris.exe</Data><Data Name='ExceptionCode'>c0000005"
+            f"</Data><Data Name='FaultingOffset'>{offset}</Data></EventData></Event>"
+        )
+    return events.interpret(events.parse_events("".join(out)))
+
+
+# --- camera rules ----------------------------------------------------------------------
+
+
+def test_cam001_same_main_and_sub():
+    bad = bi_with(camera("a", ip_path="/s2", ip_subpath="/s2"))
+    good = bi_with(camera("a", ip_path="/s1", ip_subpath="/s2"))
+    assert run(Context(bi=bad), "CAM-001") and not run(Context(bi=good), "CAM-001")
+
+
+def test_cam002_no_sub_stream():
+    bad = bi_with(camera("a", mainxres=2560, mainyres=1440))
+    good = bi_with(camera("a", mainxres=2560, mainyres=1440, ip_subpath="/s2"))
+    small = bi_with(camera("a", mainxres=640, mainyres=360))
+    assert run(Context(bi=bad), "CAM-002")
+    assert not run(Context(bi=good), "CAM-002") and not run(Context(bi=small), "CAM-002")
+
+
+def test_cam003_short_watchdog():
+    wd = {"enabled": 1, "timeout": 10}
+    bi = bi_with(camera("a", watchdog=wd))
+    assert run(Context(bi=bi, logs=logs_with("a", 5)), "CAM-003")
+    assert not run(Context(bi=bi, logs=logs_with("a", 1)), "CAM-003")
+    long = bi_with(camera("a", watchdog={"enabled": 1, "timeout": 30}))
+    assert not run(Context(bi=long, logs=logs_with("a", 5)), "CAM-003")
+
+
+def test_cam004_duplicates():
+    dup = bi_with(camera("a", ip_path="/x"), camera("b", ip_path="/x"))
+    ok = bi_with(camera("a", ip_path="/x"), camera("b", ip_path="/y"))
+    assert run(Context(bi=dup), "CAM-004") and not run(Context(bi=ok), "CAM-004")
+
+
+# --- network rules ----------------------------------------------------------------------
+
+
+def test_net001_frequent_loss():
+    bi = bi_with(camera("a"))
+    assert run(Context(bi=bi, logs=logs_with("a", 10)), "NET-001")
+    assert not run(Context(bi=bi, logs=logs_with("a", 2)), "NET-001")
+    high = run(Context(bi=bi, logs=logs_with("a", 60)), "NET-001")
+    assert high[0].severity.label == "high"
+
+
+def test_net002_daylight():
+    bi = bi_with(camera("a"), options={"latitude": 40.7, "longitude": -74.0})
+    day = logs_with("a", 5, hours=(11, 13, 15))
+    night = logs_with("a", 5, hours=(1, 3, 22))
+    assert run(Context(bi=bi, logs=day, tz=EST), "NET-002")
+    assert not run(Context(bi=bi, logs=night, tz=EST), "NET-002")
+    no_loc = bi_with(camera("a"))
+    assert not run(Context(bi=no_loc, logs=day, tz=EST), "NET-002")
+
+
+def probe_result(name, received, sent=60, rtt=10.0, port_ok=3):
+    return ProbeResult(name, "192.0.2.10", 554, sent, received, [rtt] * received, port_ok, 3)
+
+
+def test_net003_and_net004_probes():
+    assert run(Context(probes=[probe_result("a", 50)]), "NET-003")
+    assert run(Context(probes=[probe_result("a", 60, rtt=800)]), "NET-003")
+    assert not run(Context(probes=[probe_result("a", 60)]), "NET-003")
+    dead = probe_result("a", 0, port_ok=0)
+    assert run(Context(probes=[dead]), "NET-004")
+    assert not run(Context(probes=[dead]), "NET-003")
+    assert not run(Context(probes=[probe_result("a", 0, port_ok=3)]), "NET-004")
+
+
+def test_net005_and_net006_wired_vs_wifi():
+    bi = bi_with(camera("w"), camera("f"))
+    cfg = Config(connections={"w": "wired", "f": "wifi"})
+    entries = logs_with("w", 2)
+    entries.signal["f"] = CameraSignal("f", losses=[T0 + timedelta(hours=i) for i in range(400)])
+    ctx = Context(bi=bi, logs=entries, config=cfg)
+    assert run(ctx, "NET-005")
+    assert run(ctx, "NET-006")
+    assert not run(Context(bi=bi, logs=logs_with("w", 0), config=cfg), "NET-005")
+
+
+# --- stability rules --------------------------------------------------------------------
+
+
+def test_stb001_and_stb002():
+    h = crash_xml(20)
+    ctx = Context(history=h)
+    assert run(ctx, "STB-001") and run(ctx, "STB-002")
+    assert not run(Context(history=crash_xml(3)), "STB-002")
+    spread = [crash_xml(4, offset=o).crashes for o in ("d36ab2", "1f4ee", "d0bf50")]
+    mixed = events.History(sum(spread, []), [], [], [], None, None)
+    assert not run(Context(history=mixed), "STB-002")
+    assert not run(Context(history=crash_xml(0)), "STB-001")
+
+
+def test_stb001_falls_back_to_blue_iris_log():
+    logs = logs_with(
+        "a",
+        0,
+        messages=[
+            ("Restarted after unexpected shutdown (6.0.9.17/1)", T0 + timedelta(days=d))
+            for d in range(10)
+        ],
+    )
+    assert run(Context(logs=logs), "STB-001")
+
+
+def test_stb003_stb004_stb005():
+    now = datetime(2026, 11, 20, tzinfo=UTC)
+    h = events.History(
+        [],
+        [],
+        [events.Shutdown(now - timedelta(days=2), "unexpected")],
+        [now - timedelta(days=1)],
+        None,
+        None,
+    )
+    ctx = Context(history=h, now=now)
+    assert run(ctx, "STB-003") and run(ctx, "STB-004")
+    assert not run(Context(history=events.History([], [], [], [], None, None), now=now), "STB-003")
+    crashes = crash_xml(5)
+    assert run(Context(history=crashes, sysinfo={"local_dumps": None}), "STB-005")
+    assert not run(
+        Context(history=crashes, sysinfo={"local_dumps": {"folder": "C:\\D"}}), "STB-005"
+    )
+
+
+# --- storage rules ----------------------------------------------------------------------
+
+
+def folders(*specs):
+    return {
+        str(i): {
+            "values": {"name": n, "path": p, "limitsize": 1, "archmb": int(gb * 1024)},
+            "keys": {},
+        }
+        for i, (n, p, gb) in enumerate(specs)
+    }
+
+
+def test_sto001_caps():
+    vol = {"volumes": [{"drive": "E:", "size_gb": 1000, "free_gb": 100}]}
+    over = bi_with(folders=folders(("New", "E:\\New", 900), ("Stored", "E:\\S", 200)))
+    tight = bi_with(folders=folders(("New", "E:\\New", 960)))
+    fine = bi_with(folders=folders(("New", "E:\\New", 800)))
+    assert run(Context(bi=over, sysinfo=vol), "STO-001")[0].severity.label == "high"
+    assert run(Context(bi=tight, sysinfo=vol), "STO-001")[0].severity.label == "low"
+    assert not run(Context(bi=fine, sysinfo=vol), "STO-001")
+
+
+def test_sto002_to_sto004():
+    on_c = bi_with(folders=folders(("New", "C:\\BI\\New", 100)))
+    on_e = bi_with(folders=folders(("New", "E:\\New", 100)))
+    assert run(Context(bi=on_c, sysinfo={"system_drive": "C:"}), "STO-002")
+    assert not run(Context(bi=on_e, sysinfo={"system_drive": "C:"}), "STO-002")
+    bad = {"physical_disks": [{"name": "Disk", "health": "Warning"}]}
+    assert run(Context(sysinfo=bad), "STO-003")
+    assert not run(Context(sysinfo={"physical_disks": [{"health": "Healthy"}]}), "STO-003")
+    nolimit = bi_with(folders={"0": {"values": {"name": "New", "path": "E:\\New"}, "keys": {}}})
+    full = {"volumes": [{"drive": "E:", "size_gb": 1000, "free_gb": 10}]}
+    assert run(Context(bi=nolimit, sysinfo=full), "STO-004")
+    assert not run(Context(bi=on_e, sysinfo=full), "STO-004")
+
+
+# --- security rules ----------------------------------------------------------------------
+
+
+def test_sec001_and_sec005():
+    exposed = bi_with(
+        server={"enable": 1, "port": 81, "ip": "203.0.113.5:81", "https": 0, "authenticate": 1}
+    )
+    https = bi_with(server={"enable": 1, "port": 81, "ip": "203.0.113.5:81", "https": 1})
+    noauth = bi_with(server={"enable": 1, "port": 81, "authenticate": 0})
+    assert run(Context(bi=exposed), "SEC-001") and not run(Context(bi=https), "SEC-001")
+    assert run(Context(bi=noauth), "SEC-005") and not run(Context(bi=exposed), "SEC-005")
+
+
+def test_sec002_firewall():
+    pub = {"firewall_rules": [{"name": "BI", "action": "Allow", "profile": "Public"}]}
+    priv = {"firewall_rules": [{"name": "BI", "action": "Allow", "profile": "Private"}]}
+    assert run(Context(sysinfo=pub), "SEC-002") and not run(Context(sysinfo=priv), "SEC-002")
+
+
+def test_sec003_remote_admin():
+    found = run(Context(sysinfo={"listening": [{"port": 3389}, {"port": 16992}]}), "SEC-003")
+    assert {f.subject for f in found} == {"Remote Desktop", "Intel AMT"}
+    assert not run(Context(sysinfo={"listening": [{"port": 81}]}), "SEC-003")
+
+
+def test_sec004_update():
+    bi = bi_with()
+    newer = logs_with("a", messages=[("Version 6.1.6.1 is now available.", T0)])
+    older = logs_with("a", messages=[("Version 6.0.9.1 is now available.", T0)])
+    assert run(Context(bi=bi, logs=newer), "SEC-004")[0].severity.label == "medium"
+    assert not run(Context(bi=bi, logs=older), "SEC-004")
+    sec = logs_with(
+        "a", messages=[("Version 6.1.6.1 is now available.", T0), ("Critical Security Updates", T0)]
+    )
+    assert run(Context(bi=bi, logs=sec), "SEC-004")[0].severity.label == "high"
+
+
+# --- system rules ------------------------------------------------------------------------
+
+
+def test_sys001_location():
+    tz = {"timezone": {"id": "Eastern Standard Time", "utc_offset_minutes": -300}}
+    default = bi_with(options={"latitude": 39.81, "longitude": -98.56})
+    nyc = bi_with(options={"latitude": 40.71, "longitude": -74.0})
+    assert run(Context(bi=default, sysinfo=tz), "SYS-001")
+    assert not run(Context(bi=nyc, sysinfo=tz), "SYS-001")
+
+
+def test_sys002_sleep():
+    assert run(Context(sysinfo={"power": {"sleep_after_ac_seconds": 1800}}), "SYS-002")
+    assert not run(Context(sysinfo={"power": {"sleep_after_ac_seconds": 0}}), "SYS-002")
+
+
+def test_sys003_defender():
+    bi = bi_with(folders=folders(("New", "E:\\New", 100)))
+    missing = {"defender": {"exclusion_paths": [], "exclusion_processes": []}}
+    covered = {"defender": {"exclusion_paths": ["E:\\"], "exclusion_processes": ["BlueIris.exe"]}}
+    assert run(Context(bi=bi, sysinfo=missing), "SYS-003")
+    assert not run(Context(bi=bi, sysinfo=covered), "SYS-003")
+
+
+def test_sys004_log():
+    assert run(Context(bi=bi_with(options={"LogEnable": 0})), "SYS-004")
+    assert not run(Context(bi=bi_with(options={"LogEnable": 1})), "SYS-004")
+
+
+def test_rules_tolerate_empty_context():
+    findings, errors = run_rules(Context())
+    assert not errors
+    assert findings == []
+
+
+def test_broken_rule_does_not_stop_scan(monkeypatch):
+    from bidoctor.rules import engine
+
+    def boom(ctx):
+        raise RuntimeError("x")
+
+    monkeypatch.setitem(REGISTRY, "ZZZ-999", engine.Rule("ZZZ-999", "t", "c", boom))
+    _, errors = run_rules(Context())
+    assert [e.rule_id for e in errors] == ["ZZZ-999"]
+
+
+def test_logsummary_folders_and_versions():
+    s = logs_with(
+        "a",
+        messages=[
+            ("Delete: nothing to do [898.8/900.0GB, 32.4GB free]", T0),
+            ("Restarted after unexpected shutdown (6.0.9.17/1500/240)", T0),
+        ],
+    )
+    assert s.versions_seen == {"6.0.9.17"}
+    assert LogSummary().days == 0.0

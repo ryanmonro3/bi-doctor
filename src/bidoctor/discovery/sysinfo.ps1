@@ -87,6 +87,9 @@ Try-Section 'adapters' {
             [ordered]@{ name = $_.Name; description = $_.InterfaceDescription; status = "$($_.Status)"; link_speed = $_.LinkSpeed; media = "$($_.PhysicalMediaType)" }
         })
 }
+Try-Section 'gateway' {
+    (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+}
 Try-Section 'timezone' {
     $tz = Get-TimeZone
     [ordered]@{ id = $tz.Id; utc_offset_minutes = [int]$tz.BaseUtcOffset.TotalMinutes; supports_dst = $tz.SupportsDaylightSavingTime }

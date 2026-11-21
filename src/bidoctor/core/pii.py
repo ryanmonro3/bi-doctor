@@ -84,6 +84,13 @@ def _ip_allowed(text: str) -> bool:
     return any(ip in net for net in _DOC_NETS)
 
 
+def _looks_like_version(m: re.Match) -> bool:
+    """Dotted numbers written as a software version, e.g. 'Version 6.1.4.2' or '(6.0.9.17/'."""
+    before = m.string[max(0, m.start() - 9) : m.start()].lower()
+    after = m.string[m.end() : m.end() + 1]
+    return "version" in before or before.endswith("(") or after == "/"
+
+
 def _mac_allowed(text: str) -> bool:
     return re.sub(r"[:-]", "", text).lower().startswith(_DOC_MAC_PREFIX)
 
@@ -137,8 +144,9 @@ def _scan_line(
         if m.group() not in allowed and not _email_allowed(m.group()):
             yield hit("email", m.group())
     for m in _IPV4.finditer(line):
-        if m.group() not in allowed and not _ip_allowed(m.group()):
-            yield hit("ip-address", m.group())
+        if m.group() in allowed or _ip_allowed(m.group()) or _looks_like_version(m):
+            continue
+        yield hit("ip-address", m.group())
     for m in _MAC.finditer(line):
         if m.group() not in allowed and not _mac_allowed(m.group()):
             yield hit("mac-address", m.group())

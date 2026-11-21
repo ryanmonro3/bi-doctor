@@ -56,6 +56,13 @@ def test_allows_documentation_values(text):
     assert scan_text(text) == []
 
 
+def test_version_context_is_not_an_address():
+    v = ".".join(["6", "1", "4", "2"])
+    assert scan_text(f"Version {v} is now available") == []
+    assert scan_text(f"Restarted after unexpected shutdown ({v}/1500/240)") == []
+    assert categories(f"camera {v} online") == ["ip-address"]
+
+
 def test_version_needs_allowlist():
     line = "Blue Iris " + ".".join(["6", "0", "9", "17"])
     assert categories(line) == ["ip-address"]

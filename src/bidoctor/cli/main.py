@@ -21,9 +21,6 @@ Handler = Callable[[argparse.Namespace], int]
 
 # Commands that exist in the plan but are not implemented yet: name -> (help, version).
 PLANNED = {
-    "scan": ("scan this Blue Iris installation and list findings", "0.1"),
-    "setup": ("first-run setup: camera tags, location, options", "0.1"),
-    "open": ("open the latest report", "0.1"),
     "note": ("add a timestamped note to the monitoring timeline", "0.2"),
     "monitor": ("install, run or check the continuous monitor", "0.2"),
 }
@@ -41,6 +38,91 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
             print(f"[{marks[c.status]}] {c.name.ljust(width)}  {c.detail}")
         print(f"\nResult: {result.upper()}")
     return 1 if result == selftest.FAIL else 0
+
+
+MARK = {"high": "HIGH  ", "medium": "MEDIUM", "low": "LOW   ", "info": "INFO  "}
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    from datetime import timedelta, timezone
+
+    from bidoctor.core.scan import ScanInputs, run_scan
+    from bidoctor.discovery.registry import RegistryNotFound, load_tree
+
+    inputs = ScanInputs(
+        tree=load_tree(args.registry) if args.registry else None,
+        log_files=sorted(args.log_dir.glob("*.txt")) if args.log_dir else None,
+        events_xml=args.events,
+        sysinfo_json=args.sysinfo,
+        ping_seconds=0 if args.no_network else args.seconds,
+        tz=timezone(timedelta(minutes=args.tz_offset)) if args.tz_offset is not None else None,
+    )
+    quiet = args.json
+    try:
+        result = run_scan(
+            inputs,
+            out_dir=args.out,
+            progress=None if quiet else lambda m: print(f"... {m}", flush=True),
+        )
+    except RegistryNotFound as exc:
+        print(f"Blue Iris was not found on this PC: {exc}", file=sys.stderr)
+        return 1
+    except PermissionError as exc:
+        print(f"Permission denied ({exc}). Run bidoctor as administrator.", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2, default=str))
+        return 0
+    c = result.counts()
+    print(
+        f"\nFound {len(result.findings)} issues: {c['high']} high, {c['medium']} medium, "
+        f"{c['low']} low, {c['info']} info."
+    )
+    for f in result.findings:
+        subject = f" ({f.subject})" if f.subject else ""
+        print(f"  [{MARK[f.severity.label]}] {f.title}{subject}")
+    for n in result.notes:
+        print(f"Note: {n}")
+    for e in result.errors:
+        print(f"Rule {e.rule_id} failed: {e.error}")
+    if result.report_dir:
+        print(f"\nFull report: {result.report_dir / 'findings.html'}")
+        print("Open it with 'bidoctor open' or the Start menu shortcut 'Open latest report'.")
+    return 0
+
+
+def _cmd_setup(args: argparse.Namespace) -> int:
+    from bidoctor.core.setup_wizard import run_setup
+    from bidoctor.discovery.registry import RegistryNotFound, load_tree
+
+    try:
+        run_setup(tree=load_tree(args.registry) if args.registry else None)
+    except RegistryNotFound as exc:
+        print(f"Blue Iris was not found on this PC: {exc}", file=sys.stderr)
+        return 1
+    except PermissionError as exc:
+        print(f"Permission denied ({exc}). Run bidoctor as administrator.", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_open(args: argparse.Namespace) -> int:
+    from bidoctor.core.open_report import open_latest
+
+    target = open_latest()
+    if target is None:
+        print("No report yet. Run 'bidoctor scan' first.")
+        return 1
+    print(f"Opened {target}")
+    return 0
+
+
+def _cmd_rules(args: argparse.Namespace) -> int:
+    from bidoctor.rules.engine import iter_rules
+
+    for r in iter_rules():
+        print(f"{r.rule_id}  {r.category:<13} {r.title}")
+    return 0
 
 
 def _cmd_discover(args: argparse.Namespace) -> int:
@@ -198,6 +280,28 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("selftest", help="check that bi-doctor is installed correctly")
     p.add_argument("--json", action="store_true", help="print results as JSON")
     p.set_defaults(handler=_cmd_selftest)
+
+    p = sub.add_parser("scan", help="scan Blue Iris, Windows and the cameras for problems")
+    p.add_argument("--seconds", type=int, default=None, help="length of the network test")
+    p.add_argument("--no-network", action="store_true", help="skip the network test")
+    p.add_argument("--json", action="store_true", help="print results as JSON")
+    p.add_argument("--out", type=Path, help="write the report to this folder")
+    p.add_argument("--registry", type=Path, help=argparse.SUPPRESS)
+    p.add_argument("--log-dir", type=Path, help=argparse.SUPPRESS)
+    p.add_argument("--events", type=Path, help=argparse.SUPPRESS)
+    p.add_argument("--sysinfo", type=Path, help=argparse.SUPPRESS)
+    p.add_argument("--tz-offset", type=int, help=argparse.SUPPRESS)  # minutes, for saved logs
+    p.set_defaults(handler=_cmd_scan)
+
+    p = sub.add_parser("setup", help="tag cameras as wired or Wi-Fi and set the location")
+    p.add_argument("--registry", type=Path, help=argparse.SUPPRESS)
+    p.set_defaults(handler=_cmd_setup)
+
+    p = sub.add_parser("open", help="open the latest report in your browser")
+    p.set_defaults(handler=_cmd_open)
+
+    p = sub.add_parser("rules", help="list every check bi-doctor makes")
+    p.set_defaults(handler=_cmd_rules)
 
     p = sub.add_parser("discover", help="show what bi-doctor finds about this Blue Iris install")
     p.add_argument("--json", action="store_true", help="print results as JSON")

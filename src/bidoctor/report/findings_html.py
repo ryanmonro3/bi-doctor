@@ -1,0 +1,107 @@
+"""Self-contained HTML page for scan findings (no external files or scripts)."""
+
+from __future__ import annotations
+
+from html import escape
+from typing import Any
+
+COLORS = {"high": "#c0392b", "medium": "#d68910", "low": "#2e86c1", "info": "#7f8c8d"}
+
+CSS = """
+body{font-family:Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;color:#222;
+line-height:1.45;padding:0 1rem}
+h1{margin-bottom:.2rem}.meta{color:#666;margin-top:0}
+.counts span{display:inline-block;margin-right:1rem;font-weight:600}
+.f{border:1px solid #ddd;border-left:6px solid #999;border-radius:4px;padding:.6rem 1rem;
+margin:1rem 0}.f h2{font-size:1.05rem;margin:.2rem 0}
+.sev{font-size:.75rem;text-transform:uppercase;font-weight:700;color:#fff;padding:.1rem .4rem;
+border-radius:3px;margin-right:.5rem}.cat{color:#666;font-size:.85rem}
+ul{margin:.3rem 0 .3rem 1.2rem;padding:0}.label{font-weight:600;margin-top:.4rem}
+table{border-collapse:collapse;margin:.5rem 0}td,th{border:1px solid #ddd;padding:.25rem .5rem;
+font-size:.9rem;text-align:left}code{font-size:.85rem;word-break:break-all}
+.note{color:#666}
+"""
+
+
+def _list(items: list[str]) -> str:
+    if not items:
+        return ""
+    return (
+        "<ul>"
+        + "".join(
+            f"<li><code>{escape(i)}</code></li>"
+            if i.startswith("reg ")
+            else f"<li>{escape(i)}</li>"
+            for i in items
+        )
+        + "</ul>"
+    )
+
+
+def render(data: dict[str, Any]) -> str:
+    counts = data.get("counts", {})
+    parts = [
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+        "<title>bi-doctor scan</title>",
+        f"<style>{CSS}</style></head><body>",
+        "<h1>bi-doctor scan</h1>",
+        f"<p class='meta'>Blue Iris {escape(str(data.get('blue_iris_version') or '?'))}, "
+        f"{data.get('cameras', 0)} cameras. Scanned {escape(data.get('started', '')[:19])} UTC "
+        f"with bi-doctor {escape(data.get('bi_doctor', ''))}.</p>",
+        "<p class='counts'>"
+        + "".join(
+            f"<span style='color:{COLORS[k]}'>{counts.get(k, 0)} {k}</span>"
+            for k in ("high", "medium", "low", "info")
+        )
+        + "</p>",
+    ]
+    findings = data.get("findings", [])
+    if not findings:
+        parts.append("<p>No problems found.</p>")
+    for f in findings:
+        color = COLORS.get(f["severity"], "#999")
+        parts.append(f"<div class='f' style='border-left-color:{color}'>")
+        parts.append(
+            f"<h2><span class='sev' style='background:{color}'>{escape(f['severity'])}</span>"
+            f"{escape(f['title'])}"
+            + (f" — {escape(f['subject'])}" if f.get("subject") else "")
+            + "</h2>"
+        )
+        parts.append(
+            f"<div class='cat'>{escape(f['category'])} · "
+            f"<a href='{escape(f['docs'])}'>{escape(f['rule_id'])}</a></div>"
+        )
+        parts.append(f"<p>{escape(f['summary'])}</p>")
+        if f.get("evidence"):
+            parts.append("<div class='label'>Evidence</div>" + _list(f["evidence"]))
+        if f.get("fix"):
+            parts.append("<div class='label'>What to do</div>" + _list(f["fix"]))
+        parts.append("</div>")
+
+    probes = data.get("probes") or []
+    if probes:
+        parts.append(
+            "<h2>Network test</h2><table><tr><th>Device</th><th>Address</th>"
+            "<th>Loss</th><th>Median</th><th>95th pct</th><th>Port</th></tr>"
+        )
+        for p in probes:
+            port = f"{p['port_ok']}/{p['port_checks']}" if p.get("port") else "-"
+            med = f"{p['median_ms']:.0f} ms" if p.get("median_ms") is not None else "-"
+            p95 = f"{p['p95_ms']:.0f} ms" if p.get("p95_ms") is not None else "-"
+            parts.append(
+                f"<tr><td>{escape(p['name'])}</td><td>{escape(p['address'])}</td>"
+                f"<td>{p['loss_pct']:.0f}%</td><td>{med}</td><td>{p95}</td><td>{port}</td></tr>"
+            )
+        parts.append("</table>")
+    for n in data.get("notes") or []:
+        parts.append(f"<p class='note'>{escape(n)}</p>")
+    for e in data.get("rule_errors") or []:
+        parts.append(
+            f"<p class='note'>Rule {escape(e['rule_id'])} failed: {escape(e['error'])}</p>"
+        )
+    parts.append(
+        "<p class='note'>bi-doctor is not affiliated with Blue Iris or Perspective "
+        "Software.</p></body></html>"
+    )
+    return "\n".join(parts)

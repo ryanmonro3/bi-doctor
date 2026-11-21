@@ -1900,7 +1900,7 @@ level	time	object	message
 0 	11/21/2026 11:51:16.634 AM	Server              	Port 81: Started OK
 0 	11/21/2026 11:51:17.663 AM	Alerts              	Delete: nothing to do [167/168 hrs, 0.05/1.00GB, 33.5GB free]
 6 	11/21/2026 11:51:17.706 AM	News                	Critical Security Updates
-7 	11/21/2026 11:51:17.706 AM	App                 	Version 203.0.113.24 is now available.
+7 	11/21/2026 11:51:17.706 AM	App                 	Version 6.1.6.2 is now available.
 0 	11/21/2026 11:56:17.900 AM	Alerts              	Delete: nothing to do [167/168 hrs, 0.05/1.00GB, 32.8GB free]
 0 	11/21/2026 11:57:59.647 AM	cam8           	Signal: main stream loss
 4 	11/21/2026 11:58:21.383 AM	cam8           	Signal: restored
@@ -2008,7 +2008,7 @@ level	time	object	message
 0 	11/21/2026 2:53:19.673 PM	App                 	Security software detected: Windows Defender
 0 	11/21/2026 2:53:20.594 PM	Alerts              	Delete: nothing to do [166/168 hrs, 0.05/1.00GB, 33.8GB free]
 0 	11/21/2026 2:53:21.188 PM	Server              	Port 81: Started OK
-7 	11/21/2026 2:53:22.347 PM	App                 	Version 203.0.113.24 is now available.
+7 	11/21/2026 2:53:22.347 PM	App                 	Version 6.1.6.2 is now available.
 0 	11/21/2026 2:54:40.307 PM	cam6                	Signal: main stream loss
 4 	11/21/2026 2:54:45.830 PM	cam6                	Signal: restored
 4 	11/21/2026 2:57:33.691 PM	cam8           	Signal: restored
@@ -2155,7 +2155,7 @@ level	time	object	message
 4 	11/3/2026 2:45:18.828 PM	cam3            	Signal: restored
 2 	11/3/2026 2:45:59.234 PM	App                 	live.sem stuck
 2 	11/3/2026 2:46:47.164 PM	cam6                	AddToBIDB failed 0
-7 	11/3/2026 2:47:50.121 PM	App                 	Version 203.0.113.26 is now available.
+7 	11/3/2026 2:47:50.121 PM	App                 	Version 6.1.4.14 is now available.
 2 	11/3/2026 2:48:12.514 PM	cam7            	AddToBIDB failed 0
 1 	11/3/2026 2:48:48.900 PM	cam5           	Signal: network retry
 4 	11/3/2026 2:49:29.620 PM	cam3            	Signal: restored
@@ -2494,7 +2494,7 @@ level	time	object	message
 0 	11/6/2026 2:24:17.575 AM	Alerts              	Delete: nothing to do [166/168 hrs, 0.08/1.00GB, 31.2GB free]
 0 	11/6/2026 3:14:23.363 AM	Stored              	Delete: nothing to do [0/336 hrs, 0.00/20.0GB, 33.7GB free]
 0 	11/6/2026 3:54:27.468 AM	Stored              	Delete: nothing to do [0/336 hrs, 0.00/20.0GB, 33.3GB free]
-7 	11/6/2026 4:00:09.716 AM	App                 	Version 203.0.113.27 is now available.
+7 	11/6/2026 4:00:09.716 AM	App                 	Version 6.1.4.16 is now available.
 0 	11/6/2026 4:50:15.393 AM	Alerts              	Delete: nothing to do [167/168 hrs, 0.08/1.00GB, 35.1GB free]
 0 	11/6/2026 5:35:21.111 AM	Alerts              	Delete: over quota 168/168 hrs, 0.08/1.00GB, 34.0GB free
 4 	11/6/2026 6:19:13.048 AM	cam5           	Signal: restored
@@ -2793,7 +2793,7 @@ level	time	object	message
 0 	11/8/2026 12:45:10.837 PM	cam6                	Signal: main stream loss
 0 	11/8/2026 12:47:04.754 PM	Alerts              	Delete: nothing to do [164/168 hrs, 0.05/1.00GB, 32.8GB free]
 1 	11/8/2026 12:50:07.307 PM	cam4               	Signal: network retry
-7 	11/8/2026 12:51:17.101 PM	App                 	Version 203.0.113.28 is now available.
+7 	11/8/2026 12:51:17.101 PM	App                 	Version 6.1.5.0 is now available.
 0 	11/8/2026 12:54:49.434 PM	cam6                	Signal: main stream loss
 1 	11/8/2026 12:57:15.466 PM	cam5           	Signal: network retry
 1 	11/8/2026 12:59:56.407 PM	cam4               	Signal: HTTP: 12002 Timeout
@@ -3603,7 +3603,7 @@ level	time	object	message
 0 	11/17/2026 7:55:55.748 AM	Stored              	Delete: nothing to do [0/336 hrs, 0.00/20.0GB, 32.6GB free]
 0 	11/17/2026 8:15:57.191 AM	New                 	Delete: nothing to do [897.8/900.0GB, 33.4GB free]
 1 	11/17/2026 8:41:25.577 AM	cam8           	Signal: network retry
-7 	11/17/2026 8:45:30.674 AM	App                 	Version 203.0.113.31 is now available.
+7 	11/17/2026 8:45:30.674 AM	App                 	Version 6.1.6.0 is now available.
 1 	11/17/2026 9:00:59.941 AM	cam8           	Signal: network retry
 1 	11/17/2026 9:18:24.065 AM	cam8           	Signal: network retry
 4 	11/17/2026 9:48:27.622 AM	cam8           	Signal: restored

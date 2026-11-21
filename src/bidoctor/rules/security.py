@@ -1,0 +1,152 @@
+"""Security rules."""
+
+from __future__ import annotations
+
+from bidoctor.analysis.logsummary import version_tuple
+from bidoctor.rules.engine import Context, Severity, make, rule
+from bidoctor.rules.helpers import sysinfo_section
+
+CAT = "Security"
+
+VPN_FIX = (
+    "For access from outside your home, use a VPN such as Tailscale or WireGuard instead "
+    "of forwarding the port on your router."
+)
+
+
+@rule("SEC-001", "Web server may be reachable from the internet without HTTPS", CAT)
+def http_external(ctx: Context):
+    if not ctx.bi:
+        return
+    w = ctx.bi.web
+    if w.enabled and w.external_address and not w.https_enabled:
+        yield make(
+            "SEC-001",
+            Severity.HIGH,
+            "Blue Iris's web server uses plain HTTP and Blue Iris has an external (internet) "
+            "address configured. If your router forwards this port, logins and video cross "
+            "the internet unencrypted.",
+            evidence=[
+                f"Web server port {w.port}, HTTPS off",
+                "External address is set in Settings > Web server",
+                "bi-doctor cannot see your router, so it cannot confirm the port is forwarded.",
+            ],
+            fix=[VPN_FIX, "If you must expose it, turn on HTTPS in Settings > Web server."],
+        )
+
+
+@rule("SEC-002", "Firewall allows Blue Iris on public networks", CAT)
+def firewall_public(ctx: Context):
+    rules = sysinfo_section(ctx, "firewall_rules") or []
+    public = [
+        r
+        for r in rules
+        if str(r.get("action")).lower() == "allow"
+        and any(p in str(r.get("profile", "")) for p in ("Public", "Any"))
+    ]
+    if public:
+        yield make(
+            "SEC-002",
+            Severity.MEDIUM,
+            "Windows Firewall lets other devices reach Blue Iris even when the PC is on a "
+            "network marked Public.",
+            evidence=[
+                f"{r.get('name')}: {r.get('profile')}, port {r.get('local_port')}" for r in public
+            ],
+            fix=[
+                "In Windows Defender Firewall > Advanced settings > Inbound Rules, limit the "
+                "Blue Iris rules to the Private profile and make sure your home network is "
+                "set to Private.",
+            ],
+        )
+
+
+REMOTE_PORTS = {
+    3389: (
+        "Remote Desktop",
+        Severity.LOW,
+        "Make sure Remote Desktop is not forwarded on your router; turn it off if unused.",
+    ),
+    623: (
+        "Intel AMT (remote management)",
+        Severity.MEDIUM,
+        "Check that Intel AMT has a strong password or turn it off in the BIOS, and never "
+        "forward these ports.",
+    ),
+    16992: (
+        "Intel AMT web interface",
+        Severity.MEDIUM,
+        "Check that Intel AMT has a strong password or turn it off in the BIOS, and never "
+        "forward these ports.",
+    ),
+    16993: (
+        "Intel AMT web interface (TLS)",
+        Severity.MEDIUM,
+        "Check that Intel AMT has a strong password or turn it off in the BIOS.",
+    ),
+}
+
+
+@rule("SEC-003", "Remote administration is listening on the network", CAT)
+def remote_admin(ctx: Context):
+    ports = {
+        int(p.get("port")): p.get("process")
+        for p in sysinfo_section(ctx, "listening") or []
+        if str(p.get("port", "")).isdigit()
+    }
+    amt = sorted(p for p in ports if p in (623, 16992, 16993))
+    if 3389 in ports:
+        name, sev, fix = REMOTE_PORTS[3389]
+        yield make(
+            "SEC-003",
+            sev,
+            "Remote Desktop is accepting connections on port 3389.",
+            evidence=["TCP 3389 listening on all interfaces"],
+            fix=[fix],
+            subject="Remote Desktop",
+        )
+    if amt:
+        name, sev, fix = REMOTE_PORTS[amt[0]]
+        yield make(
+            "SEC-003",
+            sev,
+            "Intel AMT (out-of-band remote management) is active on this PC.",
+            evidence=[f"TCP {p} listening ({ports[p]})" for p in amt],
+            fix=[fix],
+            subject="Intel AMT",
+        )
+
+
+@rule("SEC-004", "A newer Blue Iris version is available", CAT)
+def update_available(ctx: Context):
+    if not ctx.bi or not ctx.logs or not ctx.logs.update_available:
+        return
+    have, new = version_tuple(ctx.bi.version), version_tuple(ctx.logs.update_available)
+    if not have or not new or new <= have:
+        return
+    security = ctx.logs.security_notice is not None
+    yield make(
+        "SEC-004",
+        Severity.HIGH if security else Severity.MEDIUM,
+        f"Blue Iris {ctx.logs.update_available} is available; this PC runs {ctx.bi.version}."
+        + (" Blue Iris has also announced critical security updates." if security else ""),
+        evidence=[f"Blue Iris log: 'Version {ctx.logs.update_available} is now available'"]
+        + (["Blue Iris log: 'Critical Security Updates' news item"] if security else []),
+        fix=[
+            "Export your settings first (Settings > About > Export), then update from "
+            "Settings > About.",
+            "Updates often fix crashes as well as security problems.",
+        ],
+    )
+
+
+@rule("SEC-005", "Web server does not require a login", CAT)
+def no_auth(ctx: Context):
+    if ctx.bi and ctx.bi.web.enabled and ctx.bi.web.authenticate == 0:
+        yield make(
+            "SEC-005",
+            Severity.HIGH,
+            "Anyone who can reach Blue Iris's web server can view the cameras without logging in.",
+            evidence=["Settings > Web server: authentication is off"],
+            fix=["Turn on authentication for all connections in Settings > Web server.", VPN_FIX],
+        )
