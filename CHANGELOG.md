@@ -57,6 +57,19 @@ All notable changes to this project are documented here. The format follows
   always log out. Ping handles are always closed.
 - CI: a password saved by an administrator is read back by a scheduled task running
   as SYSTEM, still loads after an upgrade, and is removed by `-RemoveData`.
+- Windows data script (Pester): gateway choice with a disconnected adapter holding a
+  stale route, APIPA-only adapters, two active adapters, on-link routes and no
+  route; power settings parsing; TCP/UDP firewall rules; and a run of the whole
+  script on the CI machine.
+- Report: camera names, log text and error messages cannot become markup or
+  script; documentation links must be `https://`.
+- Log files in UTF-8 (with and without BOM), UTF-16 LE/BE and Windows-1252, with
+  accented and non-Latin camera names; files across a year boundary.
+- Blue Iris 5 registry differences (synthetic data), HTTP-only, disabled,
+  local and address-less cameras in the network test.
+
+### Changed
+- README: Blue Iris 5 is described as tested with synthetic data only.
 
 ### Fixed
 - The Blue Iris API client now logs in again once when its session expires,

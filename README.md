@@ -38,7 +38,8 @@ signal and which are short of frames. See
 ## Requirements
 
 - Windows 10 or 11 (Blue Iris is Windows only)
-- Blue Iris 5 or 6 (tested on 6.0.9.17)
+- Blue Iris 6 (tested on 6.0.9.17). Blue Iris 5 should work but has only been
+  tested with synthetic data; reports from 5.x users are welcome.
 
 ## Development
 

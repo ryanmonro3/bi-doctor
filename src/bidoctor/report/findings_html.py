@@ -47,11 +47,12 @@ def render(data: dict[str, Any]) -> str:
         f"<style>{CSS}</style></head><body>",
         "<h1>bi-doctor scan</h1>",
         f"<p class='meta'>Blue Iris {escape(str(data.get('blue_iris_version') or '?'))}, "
-        f"{data.get('cameras', 0)} cameras. Scanned {escape(data.get('started', '')[:19])} UTC "
-        f"with bi-doctor {escape(data.get('bi_doctor', ''))}.</p>",
+        f"{escape(str(data.get('cameras', 0)))} cameras. "
+        f"Scanned {escape(str(data.get('started', ''))[:19])} UTC "
+        f"with bi-doctor {escape(str(data.get('bi_doctor', '')))}.</p>",
         "<p class='counts'>"
         + "".join(
-            f"<span style='color:{COLORS[k]}'>{counts.get(k, 0)} {k}</span>"
+            f"<span style='color:{COLORS[k]}'>{escape(str(counts.get(k, 0)))} {k}</span>"
             for k in ("high", "medium", "low", "info")
         )
         + "</p>",
@@ -60,7 +61,7 @@ def render(data: dict[str, Any]) -> str:
     if not findings:
         parts.append("<p>No problems found.</p>")
     for f in findings:
-        color = COLORS.get(f["severity"], "#999")
+        color = COLORS.get(f["severity"], "#999")  # fixed palette, never user text
         parts.append(f"<div class='f' style='border-left-color:{color}'>")
         parts.append(
             f"<h2><span class='sev' style='background:{color}'>{escape(f['severity'])}</span>"
@@ -68,10 +69,10 @@ def render(data: dict[str, Any]) -> str:
             + (f" — {escape(f['subject'])}" if f.get("subject") else "")
             + "</h2>"
         )
-        parts.append(
-            f"<div class='cat'>{escape(f['category'])} · "
-            f"<a href='{escape(f['docs'])}'>{escape(f['rule_id'])}</a></div>"
-        )
+        docs = str(f.get("docs") or "")
+        rule = escape(str(f["rule_id"]))
+        link = f"<a href='{escape(docs)}'>{rule}</a>" if docs.startswith("https://") else rule
+        parts.append(f"<div class='cat'>{escape(str(f['category']))} · {link}</div>")
         parts.append(f"<p>{escape(f['summary'])}</p>")
         if f.get("evidence"):
             parts.append("<div class='label'>Evidence</div>" + _list(f["evidence"]))
@@ -90,8 +91,9 @@ def render(data: dict[str, Any]) -> str:
             med = f"{p['median_ms']:.0f} ms" if p.get("median_ms") is not None else "-"
             p95 = f"{p['p95_ms']:.0f} ms" if p.get("p95_ms") is not None else "-"
             parts.append(
-                f"<tr><td>{escape(p['name'])}</td><td>{escape(p['address'])}</td>"
-                f"<td>{p['loss_pct']:.0f}%</td><td>{med}</td><td>{p95}</td><td>{port}</td></tr>"
+                f"<tr><td>{escape(str(p['name']))}</td><td>{escape(str(p['address']))}</td>"
+                f"<td>{p['loss_pct']:.0f}%</td><td>{med}</td><td>{p95}</td>"
+                f"<td>{escape(port)}</td></tr>"
             )
         parts.append("</table>")
     for n in data.get("notes") or []:

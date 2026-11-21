@@ -1,6 +1,61 @@
 # Collects Windows facts used by bi-doctor rules. Read-only. Prints one JSON object.
 # Runs with Windows PowerShell 5.1; every section is independent, so a failure in one
 # (for example Defender settings without admin rights) does not stop the others.
+#
+# -FunctionsOnly defines the helper functions below and returns without collecting
+# anything; the Pester tests use it to test the decision logic with fake data.
+param([switch]$FunctionsOnly)
+
+function Select-DefaultGateway {
+    <#
+        The default gateway actually in use. Only routes on interfaces that are
+        connected and have a real IPv4 address count: a disconnected Wi-Fi adapter can
+        keep a stale default route with a lower metric. Lowest route metric plus
+        interface metric wins, as in Windows itself.
+    #>
+    param($Routes, $Interfaces, $Addresses)
+    $live = @{}
+    foreach ($i in @($Interfaces)) {
+        if ($null -eq $i) { continue }
+        if ($i.PSObject.Properties['ConnectionState'] -and "$($i.ConnectionState)" -ne 'Connected') { continue }
+        $live[[int]$i.ifIndex] = [int]$i.InterfaceMetric
+    }
+    $withIp = @{}
+    foreach ($a in @($Addresses)) {
+        if ($null -eq $a -or -not $a.IPAddress) { continue }
+        if ("$($a.IPAddress)" -like '169.254.*' -or "$($a.IPAddress)" -like '127.*') { continue }
+        $withIp[[int]$a.ifIndex] = $true
+    }
+    $candidates = @($Routes | Where-Object {
+            $_ -and $_.NextHop -and "$($_.NextHop)" -ne '0.0.0.0' -and
+            $live.ContainsKey([int]$_.ifIndex) -and $withIp.ContainsKey([int]$_.ifIndex)
+        })
+    if ($candidates.Count -eq 0) { return $null }
+    "$(($candidates | Sort-Object { [int]$_.RouteMetric + $live[[int]$_.ifIndex] } | Select-Object -First 1).NextHop)"
+}
+
+function Get-PowerInfo {
+    <# Parses `powercfg /getactivescheme` and the STANDBYIDLE query (English output). #>
+    param([string]$SchemeText, [string]$SleepText)
+    $ac = [regex]::Match("$SleepText", 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)')
+    [ordered]@{
+        scheme_guid = [regex]::Match("$SchemeText", '[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}').Value
+        scheme_name = [regex]::Match("$SchemeText", '\(([^)]+)\)').Groups[1].Value
+        sleep_after_ac_seconds = if ($ac.Success) { [Convert]::ToInt64($ac.Groups[1].Value, 16) } else { $null }
+    }
+}
+
+function ConvertTo-FirewallInfo {
+    <# One inbound firewall rule, with its program and port filter, as plain data. #>
+    param($Rule, $Program, $PortFilter)
+    [ordered]@{
+        name = "$($Rule.DisplayName)"; action = "$($Rule.Action)"; profile = "$($Rule.Profile)"
+        program = $Program; protocol = "$($PortFilter.Protocol)"; local_port = "$($PortFilter.LocalPort)"
+    }
+}
+
+if ($FunctionsOnly) { return }
+
 $ErrorActionPreference = 'SilentlyContinue'
 $r = [ordered]@{}
 
@@ -41,14 +96,8 @@ Try-Section 'pagefile' {
     }
 }
 Try-Section 'power' {
-    $scheme = (powercfg /getactivescheme) -join ' '
-    $sleep = (powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE) -join "`n"
-    $ac = [regex]::Match($sleep, 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)')
-    [ordered]@{
-        scheme_guid = [regex]::Match($scheme, '[0-9a-f]{8}-[0-9a-f-]{27}').Value
-        scheme_name = [regex]::Match($scheme, '\(([^)]+)\)').Groups[1].Value
-        sleep_after_ac_seconds = if ($ac.Success) { [Convert]::ToInt64($ac.Groups[1].Value, 16) } else { $null }
-    }
+    Get-PowerInfo -SchemeText ((powercfg /getactivescheme) -join ' ') `
+        -SleepText ((powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE) -join "`n")
 }
 Try-Section 'physical_disks' {
     @(Get-PhysicalDisk | ForEach-Object {
@@ -68,9 +117,8 @@ Try-Section 'defender' {
 Try-Section 'firewall_rules' {
     @(Get-NetFirewallRule -Enabled True -Direction Inbound | Where-Object { $_.DisplayName -match 'blue ?iris' -or $_.Program -match 'BlueIris' } |
         ForEach-Object {
-            $app = ($_ | Get-NetFirewallApplicationFilter).Program
-            $port = ($_ | Get-NetFirewallPortFilter)
-            [ordered]@{ name = $_.DisplayName; action = "$($_.Action)"; profile = "$($_.Profile)"; program = $app; protocol = "$($port.Protocol)"; local_port = "$($port.LocalPort)" }
+            ConvertTo-FirewallInfo -Rule $_ -Program ($_ | Get-NetFirewallApplicationFilter).Program `
+                -PortFilter ($_ | Get-NetFirewallPortFilter)
         })
 }
 Try-Section 'firewall_profiles' {
@@ -88,15 +136,10 @@ Try-Section 'adapters' {
         })
 }
 Try-Section 'gateway' {
-    # Only interfaces that are connected and have a real (non-APIPA) IPv4 address: a
-    # disconnected Wi-Fi adapter can keep a stale default route with a lower metric.
-    $live = @{}
-    Get-NetIPInterface -AddressFamily IPv4 -ConnectionState Connected | ForEach-Object { $live[$_.ifIndex] = $_.InterfaceMetric }
-    $withIp = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } |
-        Select-Object -ExpandProperty ifIndex)
-    $routes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 |
-        Where-Object { $live.ContainsKey($_.ifIndex) -and $withIp -contains $_.ifIndex -and $_.NextHop -ne '0.0.0.0' })
-    ($routes | Sort-Object { $_.RouteMetric + $live[$_.ifIndex] } | Select-Object -First 1).NextHop
+    Select-DefaultGateway `
+        -Routes @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4) `
+        -Interfaces @(Get-NetIPInterface -AddressFamily IPv4 -ConnectionState Connected) `
+        -Addresses @(Get-NetIPAddress -AddressFamily IPv4)
 }
 Try-Section 'timezone' {
     $tz = Get-TimeZone
