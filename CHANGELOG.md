@@ -30,6 +30,8 @@ All notable changes to this project are documented here. The format follows
   API when a user is saved, with 4 live-status rules (API-001..004). Logins stop
   after two failures and wait 15 minutes to avoid a Blue Iris ban.
 - Start menu shortcut "Set Blue Iris user".
+- API-002 separates frames lost on an unstable link (medium) from a camera that
+  steadily sends fewer frames than Blue Iris is set for (low).
 
 ### Fixed
 - The router address came from a stale default route on a disconnected adapter.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from bidoctor.rules.engine import Context, Severity, make, rule
+from bidoctor.rules.helpers import per_day, recent_losses, window_days
 
 CAT = "Live status"
 
@@ -32,7 +33,7 @@ def no_signal_now(ctx: Context):
             )
 
 
-@rule("API-002", "Camera frame rate is well below its setting", CAT)
+@rule("API-002", "Camera is losing frames", CAT)
 def low_fps(ctx: Context):
     snap = ctx.api
     if not snap or not snap.ok or not ctx.bi:
@@ -43,24 +44,82 @@ def low_fps(ctx: Context):
             continue
         if not cam.expected_fps or cam.expected_fps < 5 or live.fps is None:
             continue
-        if live.fps >= 0.6 * cam.expected_fps:
+        ratio = live.fps / cam.expected_fps
+        if ratio >= 0.6:
             continue
-        yield make(
-            "API-002",
-            Severity.MEDIUM,
-            f"{cam.name} delivers {live.fps:g} frames per second, but Blue Iris expects "
-            f"{cam.expected_fps:g}. Missing frames usually mean a weak network link or a "
-            "camera that cannot keep up with its own settings.",
-            evidence=[
-                f"Live frame rate {live.fps:g} fps (Blue Iris API)",
-                f"Expected {cam.expected_fps:g} fps (camera settings)",
-            ],
-            fix=[
-                "Match the frame rate set in the camera's own web page to the one in Blue "
-                "Iris, and lower the bitrate if the camera is on Wi-Fi.",
-            ],
-            subject=cam.name,
+        evidence = [
+            f"Live frame rate {live.fps:g} fps (Blue Iris API)",
+            f"Blue Iris setting {cam.expected_fps:g} fps",
+        ]
+        if _link_trouble(ctx, cam, live):
+            yield make(
+                "API-002",
+                Severity.MEDIUM,
+                f"{cam.name} delivers {live.fps:g} frames per second, but Blue Iris is set "
+                f"for {cam.expected_fps:g}, and the camera's link is unstable. Frames are "
+                "probably being lost on the way.",
+                evidence=evidence + _trouble_evidence(ctx, cam, live),
+                fix=[
+                    "Improve the camera's network link (Wi-Fi signal, cable, switch port).",
+                    "Lower the camera's bitrate or frame rate in its own web page, then set "
+                    "the same frame rate in Blue Iris.",
+                ],
+                subject=cam.name,
+            )
+        else:
+            yield make(
+                "API-002",
+                Severity.LOW,
+                f"{cam.name} delivers a steady {live.fps:g} frames per second, but Blue Iris "
+                f"is set for {cam.expected_fps:g}. The link looks healthy, so the camera is "
+                "most likely configured for a lower frame rate than Blue Iris expects.",
+                evidence=evidence + ["No sign of an unstable link"],
+                fix=[
+                    "Set the same frame rate in the camera's own web page and in Blue Iris "
+                    "(camera settings, Video tab). A mismatch can upset motion detection "
+                    "timing and the recorded frame rate.",
+                ],
+                subject=cam.name,
+                title="Camera frame rate does not match its Blue Iris setting",
+            )
+
+
+def _probe_for(ctx: Context, cam):
+    return next((p for p in ctx.probes if p.name == cam.name), None)
+
+
+def _recent_loss_rate(ctx: Context, cam) -> float:
+    if not ctx.logs:
+        return 0.0
+    sig = ctx.logs.signal.get(cam.short_name) or ctx.logs.signal.get(cam.name)
+    if not sig:
+        return 0.0
+    return per_day(len(recent_losses(ctx, sig)), window_days(ctx))
+
+
+def _link_trouble(ctx: Context, cam, live) -> bool:
+    """Signs that frames are being lost rather than never sent."""
+    if (live.no_signal_count or 0) > 0:
+        return True
+    p = _probe_for(ctx, cam)
+    if p and p.sent and (p.loss_pct >= 5 or (p.percentile(95) or 0) >= 300):
+        return True
+    return _recent_loss_rate(ctx, cam) >= 5
+
+
+def _trouble_evidence(ctx: Context, cam, live) -> list[str]:
+    out = []
+    if live.no_signal_count:
+        out.append(f"No-signal events since Blue Iris started: {live.no_signal_count}")
+    p = _probe_for(ctx, cam)
+    if p and p.sent:
+        out.append(
+            f"Ping test: {p.loss_pct:.0f}% loss, 95th percentile {p.percentile(95) or 0:.0f} ms"
         )
+    rate = _recent_loss_rate(ctx, cam)
+    if rate >= 1:
+        out.append(f"Stream losses: {rate:.0f} per day (Blue Iris log)")
+    return out
 
 
 @rule("API-003", "bi-doctor is using a Blue Iris administrator account", CAT)

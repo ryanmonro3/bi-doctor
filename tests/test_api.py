@@ -178,10 +178,28 @@ def test_api002_low_fps_against_registry_setting():
     cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 666667}, "keys": {}}
     bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
     assert bi.cameras[0].expected_fps == 15.0
-    slow = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=4.0)])
     fine = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=14.0)])
-    assert ids(Context(bi=bi, api=slow)) == ["API-002"]
     assert ids(Context(bi=bi, api=fine)) == []
+
+    def api002(ctx):
+        return [(f.severity.label, f.title) for f in run_rules(ctx, only=["API-002"])[0]]
+
+    # Steady low rate on a healthy link: a settings mismatch, reported as low.
+    steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0)])
+    ((sev, title),) = api002(Context(bi=bi, api=steady))
+    assert sev == "low"
+    assert "does not match" in title
+
+    # Same rate, but Blue Iris counted no-signal events: frames are being lost.
+    lossy = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)])
+    assert api002(Context(bi=bi, api=lossy)) == [("medium", "Camera is losing frames")]
+
+    # Or the ping test shows loss.
+    from bidoctor.core.probe import ProbeResult
+
+    bad_ping = ProbeResult("cam1", "192.0.2.10", 554, 60, 50, [20.0] * 50)
+    ctx = Context(bi=bi, api=steady, probes=[bad_ping])
+    assert api002(ctx) == [("medium", "Camera is losing frames")]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
