@@ -33,6 +33,18 @@ All notable changes to this project are documented here. The format follows
 - API-002 separates frames lost on an unstable link (medium) from a camera that
   steadily sends fewer frames than Blue Iris is set for (low).
 
+- `docs/formats.md`: the stable formats and how they are versioned.
+- `docs/design/0.2-monitor.md`: draft design for the 0.2 monitor.
+
+### Changed formats
+- `findings.json` now has `schema` and `schema_version` (1), and every finding has a
+  stable `key` (rule ID plus subject key, e.g. `NET-001@camera:pool`).
+- `config.json` now has `config_version` (1). Camera Wi-Fi/wired tags are stored by
+  Blue Iris short name; older files keyed by display name are still read and are
+  moved over by `bidoctor setup`.
+- A damaged `config.json` now stops with a message instead of being replaced with
+  defaults. A file from a newer bi-doctor is never overwritten.
+
 ### Fixed
 - The router address came from a stale default route on a disconnected adapter.
   bi-doctor now uses only connected adapters with a real IPv4 address.

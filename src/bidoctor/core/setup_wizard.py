@@ -45,14 +45,19 @@ def run_setup(
     for cam in bi.cameras:
         if not cam.enabled:
             continue
-        current = cfg.connections.get(cam.name, "unknown")
+        # Stored by short name, which survives renaming the camera in Blue Iris.
+        # Older config files used the display name; move those entries over.
+        old = cfg.connections.pop(cam.name, None) if cam.name != cam.short_name else None
+        if old and cam.short_name not in cfg.connections:
+            cfg.connections[cam.short_name] = old
+        current = cfg.connections.get(cam.short_name, "unknown")
         label = f"{cam.name} ({cam.ip or 'no address'})"
         while True:
             answer = ask(f"   {label} [{current}]: ").strip().lower()
             if not answer:
                 break
             if answer in ANSWERS:
-                cfg.connections[cam.name] = ANSWERS[answer]
+                cfg.connections[cam.short_name] = ANSWERS[answer]
                 break
             say("   Please answer w, f or press Enter.")
 

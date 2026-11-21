@@ -17,6 +17,11 @@ from bidoctor.core.probe import ProbeResult, Target, probe
 from bidoctor.discovery import bilog, events, model, registry, sysinfo, winver
 from bidoctor.rules.engine import Context, Finding, RuleError, Severity, run_rules
 
+# findings.json format (docs/formats.md). Bump the version on any change that removes or
+# renames a field or changes its meaning; adding a field does not need a bump.
+FINDINGS_SCHEMA = "bi-doctor/findings"
+FINDINGS_SCHEMA_VERSION = 1
+
 
 @dataclass
 class ScanInputs:
@@ -54,6 +59,8 @@ class ScanResult:
         bi = self.context.bi
         s = self.log_stats
         return {
+            "schema": FINDINGS_SCHEMA,
+            "schema_version": FINDINGS_SCHEMA_VERSION,
             "bi_doctor": __version__,
             "started": self.started.isoformat(),
             "finished": self.finished.isoformat(),

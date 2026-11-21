@@ -26,9 +26,11 @@ def test_setup_wizard_saves_answers(tmp_path):
         paths=paths,
         tree=load_tree(FIX / "registry.json"),
     )
-    assert cfg.connections["cam-1"] == "wired"
+    # Stored by Blue Iris short name (cam1), not display name (cam-1).
+    assert cfg.connections["cam1"] == "wired"
     assert cfg.connections["cam-2"] == "wifi"  # "x" was rejected and asked again
-    assert cfg.connections["cam-4"] == "wired"
+    assert cfg.connections["cam4"] == "wired"
+    assert "cam-1" not in cfg.connections
     assert cfg.location.latitude == 40.71 and cfg.location.source == "user"
     saved = config.load(paths)
     assert saved.connections == cfg.connections and saved.setup_done
@@ -45,14 +47,54 @@ def test_setup_keeps_blue_iris_location_when_blank(tmp_path):
 
 
 def test_config_roundtrip_and_bad_file(tmp_path):
+    import json
+
+    import pytest
+
     paths = Paths(tmp_path)
     assert config.load(paths) == config.Config()
     config.config_path(paths).parent.mkdir(parents=True)
     config.config_path(paths).write_text("{not json", "utf-8")
-    assert config.load(paths) == config.Config()
+    with pytest.raises(config.ConfigError):  # never silently replaced by defaults
+        config.load(paths)
     cfg = config.Config(connections={"a": "wired", "b": "bogus"})
     config.save(cfg, paths)
     assert config.load(paths).connections == {"a": "wired"}
+    data = json.loads(config.config_path(paths).read_text("utf-8"))
+    assert data["config_version"] == config.CONFIG_VERSION
+
+
+def test_config_versions(tmp_path):
+    import json
+
+    import pytest
+
+    paths = Paths(tmp_path)
+    p = config.config_path(paths)
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({"connections": {"Front Gate": "wifi"}}), "utf-8")
+    old = config.load(paths)
+    assert old.config_version == 0 and old.connections == {"Front Gate": "wifi"}
+    config.save(old, paths)  # upgrading the file is allowed
+    assert config.load(paths).config_version == config.CONFIG_VERSION
+
+    p.write_text(json.dumps({"config_version": 99, "setup_done": True}), "utf-8")
+    newer = config.load(paths)
+    with pytest.raises(config.ConfigError):  # do not drop settings we do not understand
+        config.save(newer, paths)
+
+
+def test_setup_moves_old_display_name_tags(tmp_path):
+    import json
+
+    paths = Paths(tmp_path)
+    p = config.config_path(paths)
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({"connections": {"cam-1": "wifi"}}), "utf-8")
+    cfg = run_setup(
+        ask=lambda p: "", say=lambda s: None, paths=paths, tree=load_tree(FIX / "registry.json")
+    )
+    assert cfg.connections == {"cam1": "wifi"}
 
 
 def test_latest_report_and_view_copy(tmp_path, monkeypatch):

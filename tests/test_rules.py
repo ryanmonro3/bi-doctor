@@ -66,9 +66,25 @@ def test_report_files(scan):
 
     data = json.loads((scan.report_dir / "findings.json").read_text("utf-8"))
     assert data["counts"]["high"] >= 4
+    assert data["schema"] == "bi-doctor/findings" and data["schema_version"] == 1
+    assert all("key" in f for f in data["findings"])
     html = (scan.report_dir / "findings.html").read_text("utf-8")
     assert "Blue Iris keeps crashing at the same place" in html
     assert "http://" not in html.replace("https://github.com", "")  # no external resources
+
+
+def test_finding_keys_are_stable(scan):
+    keys = {f.key for f in scan.findings}
+    # Front Gate is "cam-5" in the fixture, short name "cam5": the key uses the short name.
+    assert "CAM-003@camera:cam5" in keys
+    assert "SEC-003@item:remote desktop" in keys
+    assert "STB-001" in keys  # findings without a subject use the rule ID alone
+    # Renaming a camera's display name keeps the key.
+    bi = bi_with(camera("Old name", shortname="gate", ip_path="/x", ip_subpath="/x"))
+    renamed = bi_with(camera("New name", shortname="gate", ip_path="/x", ip_subpath="/x"))
+    k1 = {f.key for f in run(Context(bi=bi), "CAM-001")}
+    k2 = {f.key for f in run(Context(bi=renamed), "CAM-001")}
+    assert k1 == k2 == {"CAM-001@camera:gate"}
 
 
 def test_every_rule_has_docs():

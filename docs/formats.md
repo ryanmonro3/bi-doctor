@@ -1,0 +1,109 @@
+# Stable formats
+
+Other tools, later bi-doctor versions and your own scripts may depend on the
+formats below. From release 0.1.0 they change only as described here.
+
+## Versioning rules
+
+* Every file format has a version number.
+* **Adding** a field never changes the version. Readers must ignore fields they do
+  not know.
+* **Removing or renaming** a field, or changing what it means, raises the version.
+  The change is listed in `CHANGELOG.md` under "Changed formats".
+* bi-doctor reads the previous version of its own files and upgrades them when it
+  next writes them. It refuses to overwrite a file written by a **newer** version,
+  so a downgrade never silently drops settings.
+
+## `findings.json` (version 1)
+
+Written next to `findings.html` in every scan folder.
+
+| Field | Meaning |
+|---|---|
+| `schema` | Always `"bi-doctor/findings"` |
+| `schema_version` | `1` |
+| `bi_doctor` | bi-doctor version that wrote the file |
+| `started`, `finished` | ISO 8601 times with offset |
+| `blue_iris_version` | For example `"6.0.9.17"` |
+| `cameras` | Number of cameras configured |
+| `counts` | Findings per severity: `high`, `medium`, `low`, `info` |
+| `findings[]` | See below |
+| `rule_errors[]` | `rule_id`, `error` for any check that crashed |
+| `probes[]` | Network test per device (address, loss, latency percentiles, port checks) |
+| `api` | Live Blue Iris status, or `null` when no Blue Iris user is saved |
+| `log` | Log files read and the time span covered |
+| `notes[]` | Things the scan could not do, in plain words |
+
+Each finding:
+
+| Field | Meaning |
+|---|---|
+| `key` | Stable identity, see below |
+| `rule_id` | For example `"NET-001"` |
+| `severity` | `high`, `medium`, `low` or `info` |
+| `title`, `summary` | Plain-language description |
+| `evidence[]`, `fix[]` | Lines of text |
+| `category` | For example `"Network"` |
+| `subject` | Display name of the camera, drive or service, or `null` |
+| `subject_key` | Stable identity of the subject, or `""` |
+| `docs` | Link to the rule's page |
+
+### Finding keys
+
+`key` is `<rule_id>@<subject_key>`, or just `<rule_id>` when the finding is not
+about one thing. It is the same from scan to scan for the same problem, and is used
+to recognise repeats, track history and mute findings.
+
+| Subject | `subject_key` | Example |
+|---|---|---|
+| Camera | `camera:` + Blue Iris short name, lower case | `NET-001@camera:pool` |
+| Router, internet test | `device:router`, `device:internet` | `NET-004@device:router` |
+| Anything else (drive, service) | `item:` + label, lower case | `STO-001@item:e:` |
+
+Renaming a camera's display name keeps its key. Changing its **short name** in Blue
+Iris starts a new history, because Blue Iris itself treats that as a different
+camera.
+
+## Rule IDs
+
+* An ID (`NET-001`) always means the same check. Its wording and thresholds may
+  improve. If the check's meaning changes, it gets a new ID.
+* A removed check's ID is never reused. Retired IDs are listed in
+  `docs/rules/RETIRED.md`.
+
+## `config.json` (version 1)
+
+`%ProgramData%\bi-doctor\config\config.json`. Edit it with `bidoctor setup` where
+possible.
+
+| Field | Meaning |
+|---|---|
+| `config_version` | `1`. Missing means version 0 (before 0.1.0) |
+| `connections` | Camera short name → `"wifi"` or `"wired"`. Version 0 used display names; both are still read |
+| `location` | `latitude`, `longitude`, `source` (`"user"` or `"blue-iris"`), or `null` |
+| `scan_ping_seconds` | Length of the scan's network test (default 60) |
+| `internet_target` | Address pinged as "Internet" (default `1.1.1.1`) |
+| `monitor_enabled`, `retention_days` | Reserved for the 0.2 monitor |
+| `setup_done` | `true` after `bidoctor setup` has run |
+
+A damaged `config.json` stops bi-doctor with a message. It is never replaced with
+defaults, because that would lose your settings.
+
+## Data folder layout
+
+```
+%ProgramData%\bi-doctor\
+  config\config.json
+  data\              monitor data and API login state
+  reports\scan-YYYYMMDD-HHMMSS\findings.html, findings.json
+  secret\bi-credentials.bin
+```
+
+All of it is readable only by SYSTEM and Administrators.
+
+## Commands
+
+Command names and options used by the Start menu shortcuts (`scan`, `open`,
+`setup`, `set-credentials`, `monitor status`, `note`, `--pause`,
+`--pause-on-error`) keep working. A command that is replaced keeps its old name as
+an alias for at least one minor release.

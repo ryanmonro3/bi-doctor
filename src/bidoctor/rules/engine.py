@@ -43,13 +43,26 @@ class Finding:
     fix: list[str] = field(default_factory=list)
     category: str = ""
     subject: str | None = None  # camera or folder name, when the finding is about one
+    # Stable identity of the thing the finding is about, e.g. "camera:frontgate".
+    # Set by the rule (``make(subject_key=...)``) or derived in ``run_rules``.
+    subject_key: str = ""
 
     @property
     def docs(self) -> str:
         return f"{DOCS_BASE}{self.rule_id}.md"
 
+    @property
+    def key(self) -> str:
+        """Stable identity across scans: rule ID plus subject key, e.g. "NET-001@camera:pool".
+
+        Used to recognise the same finding again (monitor history, muting). It must not
+        depend on display names, which users can change.
+        """
+        return f"{self.rule_id}@{self.subject_key}" if self.subject_key else self.rule_id
+
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        d["key"] = self.key
         d["severity"] = self.severity.label
         d["docs"] = self.docs
         return d
@@ -76,7 +89,8 @@ class Context:
         return None
 
     def connection(self, cam: Camera) -> str | None:
-        return cam.connection or self.config.connections.get(cam.name)
+        conns = self.config.connections
+        return cam.connection or conns.get(cam.short_name) or conns.get(cam.name)
 
     def aware(self, local: datetime) -> datetime:
         """Attach the log's time zone to a naive local time."""
@@ -136,6 +150,7 @@ def make(
     fix: Iterable[str] = (),
     subject: str | None = None,
     title: str | None = None,
+    subject_key: str | None = None,
 ) -> Finding:
     r = REGISTRY[rule_id]
     return Finding(
@@ -147,7 +162,28 @@ def make(
         fix=list(fix),
         category=r.category,
         subject=subject,
+        subject_key=subject_key or "",
     )
+
+
+DEVICE_PROBES = {"Router": "device:router", "Internet": "device:internet"}
+
+
+def derive_subject_key(ctx: Context, subject: str | None) -> str:
+    """Stable key for a finding's subject.
+
+    Cameras use Blue Iris's short name, which stays the same when the display name
+    is changed. Other subjects (drives, services) use their lower-cased label.
+    """
+    if not subject:
+        return ""
+    if ctx.bi:
+        for c in ctx.bi.cameras:
+            if subject in (c.name, c.short_name):
+                return f"camera:{c.short_name.lower()}"
+    if subject in DEVICE_PROBES:
+        return DEVICE_PROBES[subject]
+    return f"item:{subject.strip().lower()}"
 
 
 @dataclass
@@ -169,9 +205,14 @@ def run_rules(
         if wanted and r.rule_id not in wanted:
             continue
         try:
-            findings.extend(r.func(ctx))
+            found = list(r.func(ctx))
         except Exception as exc:  # one broken rule must not stop the scan
             errors.append(RuleError(r.rule_id, f"{type(exc).__name__}: {exc}"))
+            continue
+        for f in found:
+            if not f.subject_key:
+                f.subject_key = derive_subject_key(ctx, f.subject)
+        findings.extend(found)
     findings.sort(key=lambda f: (-f.severity, f.category, f.rule_id, f.subject or ""))
     return findings, errors
 

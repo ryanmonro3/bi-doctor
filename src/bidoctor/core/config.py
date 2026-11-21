@@ -18,6 +18,13 @@ from bidoctor.core.paths import Paths
 
 CONFIG_NAME = "config.json"
 CONNECTIONS = ("wifi", "wired")
+# Version 1: ``connections`` is keyed by Blue Iris camera short name (older files used
+# the display name; lookups accept both). Files without a version are version 0.
+CONFIG_VERSION = 1
+
+
+class ConfigError(Exception):
+    pass
 
 
 @dataclass
@@ -29,13 +36,14 @@ class Location:
 
 @dataclass
 class Config:
-    connections: dict[str, str] = field(default_factory=dict)  # camera name -> wifi/wired
+    connections: dict[str, str] = field(default_factory=dict)  # camera short name -> wifi/wired
     location: Location | None = None
     scan_ping_seconds: int = 60
     internet_target: str = "1.1.1.1"
     monitor_enabled: bool = False
     retention_days: int = 90
     setup_done: bool = False
+    config_version: int = CONFIG_VERSION  # version of the file this was read from
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Config:
@@ -53,6 +61,7 @@ class Config:
             monitor_enabled=bool(data.get("monitor_enabled", False)),
             retention_days=int(data.get("retention_days", 90)),
             setup_done=bool(data.get("setup_done", False)),
+            config_version=int(data.get("config_version", 0)),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -69,12 +78,26 @@ def load(paths: Paths | None = None) -> Config:
         return Config()
     try:
         return Config.from_dict(json.loads(path.read_text(encoding="utf-8")))
-    except (ValueError, TypeError, KeyError):
-        return Config()
+    except (ValueError, TypeError, KeyError) as exc:
+        # Do not fall back to defaults: the next save would overwrite the user's settings.
+        raise ConfigError(
+            f"{path} could not be read ({type(exc).__name__}: {exc}). Fix the file, or "
+            "delete it and run 'bidoctor setup' again."
+        ) from None
 
 
 def save(cfg: Config, paths: Paths | None = None) -> Path:
-    """Write atomically so a crash never leaves a half-written config."""
+    """Write atomically so a crash never leaves a half-written config.
+
+    Refuses to overwrite a file written by a newer bi-doctor (after a downgrade), so
+    settings this version does not understand are not silently dropped.
+    """
+    if cfg.config_version > CONFIG_VERSION:
+        raise ConfigError(
+            f"{config_path(paths)} was written by a newer bi-doctor (config version "
+            f"{cfg.config_version}); upgrade bi-doctor before changing settings."
+        )
+    cfg.config_version = CONFIG_VERSION
     path = config_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config-", suffix=".json")
