@@ -64,6 +64,7 @@ class Target:
     name: str
     address: str
     port: int | None = None
+    fallback_port: int | None = None  # tried when ``port`` refuses (e.g. HTTP-only cameras)
 
 
 def _probe_one(
@@ -94,9 +95,17 @@ def _probe_one(
             if res.ok and res.rtt_ms is not None:
                 r.received += 1
                 r.rtts.append(res.rtt_ms)
-            if t.port and i % port_every == 0:
+            if r.port and i % port_every == 0:
                 r.port_checks += 1
-                if connect(t.address, t.port) is not None:
+                if connect(t.address, r.port) is not None:
+                    r.port_ok += 1
+                elif (
+                    t.fallback_port
+                    and r.port != t.fallback_port
+                    and not r.port_ok
+                    and connect(t.address, t.fallback_port) is not None
+                ):
+                    r.port = t.fallback_port  # the camera answers on its other port
                     r.port_ok += 1
             stop.wait(max(0.0, 1.0 - (time.monotonic() - tick)))
     finally:

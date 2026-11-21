@@ -213,6 +213,14 @@ def test_net003_and_net004_probes():
     assert not run(Context(probes=[probe_result("a", 0, port_ok=3)]), "NET-004")
 
 
+def test_net004_router_that_ignores_pings_is_info():
+    router = ProbeResult("Router", "192.0.2.1", None, 60, 0)
+    internet = ProbeResult("Internet", "198.51.100.1", None, 60, 60, [5.0] * 60)
+    (f,) = run(Context(probes=[router, internet]), "NET-004")
+    assert f.severity.label == "info"
+    assert [x.severity.label for x in run(Context(probes=[router]), "NET-004")] == ["high"]
+
+
 def test_net005_and_net006_wired_vs_wifi():
     bi = bi_with(camera("w"), camera("f"))
     cfg = Config(connections={"w": "wired", "f": "wifi"})

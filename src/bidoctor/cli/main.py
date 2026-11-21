@@ -117,6 +117,85 @@ def _cmd_open(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_set_credentials(args: argparse.Namespace) -> int:
+    import getpass
+
+    from bidoctor.api.client import LOCK_FILE, LoginGuard
+    from bidoctor.core import secrets
+    from bidoctor.core.paths import Paths
+
+    if args.remove:
+        removed = secrets.delete()
+        print("Saved Blue Iris user removed." if removed else "No Blue Iris user was saved.")
+        return 0
+    print("bi-doctor needs a Blue Iris user to read live camera status.")
+    print("Use a user WITHOUT administrator rights (Blue Iris: Settings > Users).")
+    print("The password is encrypted with Windows DPAPI and readable only by administrators.\n")
+    username = (args.user or input("Blue Iris user name: ")).strip()
+    if not username:
+        print("No user name entered; nothing saved.")
+        return 1
+    password = getpass.getpass("Password (not shown): ")
+    if not password:
+        print("No password entered; nothing saved.")
+        return 1
+    try:
+        path = secrets.save(secrets.Credentials(username, password))
+    except secrets.SecretError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    LoginGuard(Paths.default().data / LOCK_FILE).reset()  # new password: allow a fresh try
+    print(f"Saved to {path}.")
+    print("Run 'bidoctor api-probe' to test it.")
+    return 0
+
+
+def _cmd_api_probe(args: argparse.Namespace) -> int:
+    from bidoctor.api.client import BlueIrisApi
+    from bidoctor.api.snapshot import take_snapshot
+    from bidoctor.core import secrets
+    from bidoctor.discovery import model, registry
+
+    try:
+        creds = secrets.load()
+    except secrets.SecretError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if creds is None:
+        print("No Blue Iris user saved. Run 'bidoctor set-credentials' first.")
+        return 1
+    bi = model.from_tree(registry.read_windows_registry())
+    port = args.port or bi.web.port
+    if not port:
+        print("The Blue Iris web server port is unknown; pass --port.", file=sys.stderr)
+        return 1
+    snap = take_snapshot(BlueIrisApi.local(port, creds))
+    if args.json:
+        print(json.dumps(snap.to_dict(), indent=2))
+        return 0 if snap.ok else 1
+    if not snap.ok:
+        print(f"Login failed: {snap.error}")
+        return 1
+    print(
+        f"Logged in as {creds.username} on port {port}"
+        + (" (administrator)" if snap.admin else " (limited user)")
+    )
+    if snap.server_version:
+        print(f"Blue Iris {snap.server_version}")
+    for cmd, state in snap.commands.items():
+        print(f"  {cmd:<8} {state}")
+    if snap.status:
+        print("  status: " + ", ".join(f"{k}={v}" for k, v in snap.status.items()))
+    print(f"\nCameras ({len(snap.cameras)}):")
+    for c in snap.cameras:
+        state = "no signal" if c.no_signal else ("paused" if c.paused else "ok")
+        if not c.enabled:
+            state = "disabled"
+        fps = f"{c.fps:g} fps" if c.fps is not None else "- fps"
+        print(f"  {c.display_name:<24} {state:<10} {fps}")
+    return 0
+
+
 def _cmd_rules(args: argparse.Namespace) -> int:
     from bidoctor.rules.engine import iter_rules
 
@@ -299,6 +378,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("open", help="open the latest report in your browser")
     p.set_defaults(handler=_cmd_open)
+
+    p = sub.add_parser(
+        "set-credentials", help="save the Blue Iris user bi-doctor uses for live checks"
+    )
+    p.add_argument("--user", help="Blue Iris user name (you are asked for the password)")
+    p.add_argument("--remove", action="store_true", help="delete the saved user and password")
+    p.set_defaults(handler=_cmd_set_credentials)
+
+    p = sub.add_parser("api-probe", help="test the saved Blue Iris user against the web API")
+    p.add_argument("--port", type=int, help="web server port (default: from Blue Iris settings)")
+    p.add_argument("--json", action="store_true", help="print results as JSON")
+    p.set_defaults(handler=_cmd_api_probe)
 
     p = sub.add_parser("rules", help="list every check bi-doctor makes")
     p.set_defaults(handler=_cmd_rules)

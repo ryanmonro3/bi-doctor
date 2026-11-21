@@ -1,0 +1,200 @@
+"""Blue Iris API client, login guard, credential storage and live-status rules."""
+
+import io
+import json
+import sys
+
+import pytest
+
+from bidoctor.api.client import (
+    BlueIrisApi,
+    LoginGuard,
+    LoginPaused,
+    LoginRefused,
+    login_response,
+)
+from bidoctor.api.snapshot import ApiSnapshot, CameraState, take_snapshot
+from bidoctor.core import secrets
+from bidoctor.core.paths import Paths
+from bidoctor.rules.engine import Context, run_rules
+
+FAKE_PW = "not-a-real-password"  # noqa: S105 - test value
+CREDS = secrets.Credentials("viewer-test", FAKE_PW)
+
+
+class FakeServer:
+    """Answers like Blue Iris: challenge, md5 check, then status/camlist."""
+
+    def __init__(self, password=FAKE_PW, admin=False, cams=None):
+        self.password = password
+        self.admin = admin
+        self.cams = cams or []
+        self.calls = []
+
+    def __call__(self, req, timeout=None):
+        body = json.loads(req.data)
+        self.calls.append(body)
+        cmd = body["cmd"]
+        if cmd == "login" and "response" not in body:
+            out = {"result": "fail", "session": "abc123"}
+        elif cmd == "login":
+            good = login_response("viewer-test", "abc123", self.password)
+            out = (
+                {
+                    "result": "success",
+                    "session": "abc123",
+                    "data": {"admin": self.admin, "version": "6.0.9.17"},
+                }
+                if body["response"] == good
+                else {"result": "fail", "data": {"reason": "Invalid credentials"}}
+            )
+        elif cmd == "status":
+            out = {"result": "success", "data": {"cpu": 12, "mem": "1.2G", "uptime": "1:00"}}
+        elif cmd == "camlist":
+            out = {"result": "success", "data": self.cams}
+        else:
+            out = {"result": "success"}
+        return io.BytesIO(json.dumps(out).encode())
+
+
+def test_login_sends_md5_challenge_not_password(tmp_path):
+    server = FakeServer()
+    api = BlueIrisApi("http://127.0.0.1:81", CREDS, opener=server)
+    s = api.login()
+    assert s.session == "abc123"
+    assert not s.admin
+    sent = json.dumps(server.calls)
+    assert "not-a-real-password" not in sent
+    assert server.calls[1]["response"] == login_response("viewer-test", "abc123", CREDS.password)
+
+
+def test_guard_stops_after_two_failures_then_waits(tmp_path):
+    clock = [1000.0]
+    guard = LoginGuard(tmp_path / "g.json", now=lambda: clock[0])
+    server = FakeServer(password="different")
+    api = BlueIrisApi("http://x", CREDS, guard=guard, opener=server)
+    for _ in range(2):
+        with pytest.raises(LoginRefused):
+            api.login()
+    n = len(server.calls)
+    with pytest.raises(LoginPaused):
+        api.login()
+    assert len(server.calls) == n  # third attempt never reached Blue Iris
+    clock[0] += 15 * 60 + 1
+    with pytest.raises(LoginRefused):
+        api.login()
+
+
+def test_guard_resets_after_success(tmp_path):
+    guard = LoginGuard(tmp_path / "g.json")
+    bad = BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer(password="other"))
+    with pytest.raises(LoginRefused):
+        bad.login()
+    BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer()).login()
+    assert json.loads((tmp_path / "g.json").read_text())["failures"] == 0
+
+
+def test_snapshot_skips_groups_and_reads_cameras():
+    cams = [
+        {"optionValue": "Index", "optionDisplay": "All cameras", "group": ["a"]},
+        {"optionValue": "@grp", "optionDisplay": "Group"},
+        {
+            "optionValue": "cam1",
+            "optionDisplay": "Cam 1",
+            "isEnabled": True,
+            "isOnline": True,
+            "isNoSignal": False,
+            "isPaused": False,
+            "FPS": 14.5,
+            "nNoSignal": 3,
+        },
+    ]
+    snap = take_snapshot(BlueIrisApi("http://x", CREDS, opener=FakeServer(cams=cams)))
+    assert snap.ok
+    assert snap.commands == {"status": "ok", "camlist": "ok"}
+    assert [c.short_name for c in snap.cameras] == ["cam1"]
+    assert snap.cameras[0].fps == 14.5
+    assert snap.server_version == "6.0.9.17"
+    assert snap.status["cpu"] == 12
+
+
+def test_snapshot_reports_login_failure():
+    snap = take_snapshot(BlueIrisApi("http://x", CREDS, opener=FakeServer(password="other")))
+    assert not snap.ok
+    assert "refused" in snap.error
+
+
+def test_credentials_repr_hides_password():
+    assert "not-a-real-password" not in repr(CREDS)
+    assert "not-a-real-password" not in str(CREDS)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
+def test_dpapi_round_trip(tmp_path):
+    paths = Paths(tmp_path)
+    path = secrets.save(CREDS, paths)
+    assert b"not-a-real-password" not in path.read_bytes()
+    assert secrets.load(paths) == CREDS
+    assert secrets.delete(paths)
+    assert secrets.load(paths) is None
+
+
+def cam_state(name, **kw):
+    base = dict(
+        short_name=name,
+        display_name=name,
+        enabled=True,
+        online=True,
+        no_signal=False,
+        paused=False,
+        fps=15.0,
+        no_signal_count=0,
+        error=None,
+    )
+    base.update(kw)
+    return CameraState(**base)
+
+
+def ids(ctx):
+    return sorted(
+        {f.rule_id for f in run_rules(ctx, only=["API-001", "API-002", "API-003", "API-004"])[0]}
+    )
+
+
+def test_api_rules():
+    assert ids(Context()) == []
+    assert ids(Context(api=ApiSnapshot(ok=False, error="x"))) == ["API-004"]
+    snap = ApiSnapshot(ok=True, admin=True, cameras=[cam_state("a", no_signal=True)])
+    assert ids(Context(api=snap)) == ["API-001", "API-003"]
+    paused = ApiSnapshot(
+        ok=True, admin=False, cameras=[cam_state("a", no_signal=True, paused=True)]
+    )
+    assert ids(Context(api=paused)) == []
+
+
+def test_api002_low_fps_against_registry_setting():
+    from bidoctor.discovery import model
+
+    cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 666667}, "keys": {}}
+    bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
+    assert bi.cameras[0].expected_fps == 15.0
+    slow = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=4.0)])
+    fine = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=14.0)])
+    assert ids(Context(bi=bi, api=slow)) == ["API-002"]
+    assert ids(Context(bi=bi, api=fine)) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
+def test_set_credentials_cli(tmp_path, monkeypatch, capsys):
+    import getpass
+
+    from bidoctor.cli.main import main
+
+    monkeypatch.setenv("BIDOCTOR_HOME", str(tmp_path))
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": FAKE_PW)
+    assert main(["set-credentials", "--user", "viewer-test"]) == 0
+    out = capsys.readouterr().out
+    assert FAKE_PW not in out
+    assert secrets.load(Paths(tmp_path)) == CREDS
+    assert main(["set-credentials", "--remove"]) == 0
+    assert secrets.load(Paths(tmp_path)) is None

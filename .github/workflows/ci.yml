@@ -76,7 +76,7 @@ jobs:
           $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\bi-doctor"
           $links = Get-ChildItem $menu -Filter *.lnk
           $links.Name
-          if ($links.Count -ne 6) { throw "expected 6 shortcuts, found $($links.Count)" }
+          if ($links.Count -ne 7) { throw "expected 7 shortcuts, found $($links.Count)" }
           if (-not (Test-ShortcutRunAsAdmin -Path "$menu\Run scan.lnk")) { throw 'Run scan is not elevated' }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           if ($machinePath -notlike "*bi-doctor\bin*") { throw 'bin not on PATH' }

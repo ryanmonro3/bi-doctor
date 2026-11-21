@@ -25,3 +25,16 @@ All notable changes to this project are documented here. The format follows
   security and system, a 60-second ping and port test, and an HTML/JSON report.
 - `bidoctor setup` (camera Wi-Fi/wired tags and location), `bidoctor open`,
   `bidoctor rules` and `bidoctor discover [--system]`.
+- `bidoctor set-credentials` (Blue Iris user saved with Windows DPAPI, password
+  typed at a hidden prompt) and `bidoctor api-probe`. Scans use the Blue Iris JSON
+  API when a user is saved, with 4 live-status rules (API-001..004). Logins stop
+  after two failures and wait 15 minutes to avoid a Blue Iris ban.
+- Start menu shortcut "Set Blue Iris user".
+
+### Fixed
+- The router address came from a stale default route on a disconnected adapter.
+  bi-doctor now uses only connected adapters with a real IPv4 address.
+- A router that ignores pings while the internet answers is reported as info,
+  not high.
+- Cameras that answer on their HTTP port but not RTSP no longer fail the port check.
+- Firewall evidence no longer repeats a rule that exists for both TCP and UDP.

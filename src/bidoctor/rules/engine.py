@@ -65,6 +65,7 @@ class Context:
     config: Config = field(default_factory=Config)
     now: datetime | None = None  # aware; defaults to the latest log or event time
     tz: tzinfo | None = None  # time zone of the Blue Iris log; default: this PC
+    api: Any = None  # bidoctor.api.snapshot.ApiSnapshot when API credentials are saved
 
     def camera_for_log_name(self, short_name: str) -> Camera | None:
         if not self.bi:

@@ -43,9 +43,9 @@ Describe 'Shortcuts' {
         New-BiDoctorShortcut -Path $p -Target "$env:SystemRoot\System32\cmd.exe" -RunAsAdmin
         Test-ShortcutRunAsAdmin -Path $p | Should -BeTrue
     }
-    It 'defines the five planned shortcuts' {
+    It 'defines the planned shortcuts' {
         $names = (Get-ShortcutDefinition).Name
-        $names | Should -Be @('Run scan', 'Open latest report', 'Run setup', 'Monitor status', 'Add note')
+        $names | Should -Be @('Run scan', 'Open latest report', 'Run setup', 'Set Blue Iris user', 'Monitor status', 'Add note')
     }
 }
 

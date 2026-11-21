@@ -29,6 +29,8 @@ class ScanInputs:
     ping_seconds: int | None = None  # 0 disables the network test
     tz: tzinfo | None = None
     now: datetime | None = None
+    api: Any = None  # a saved ApiSnapshot (tests); live scans log in if credentials exist
+    use_api: bool = True
 
 
 @dataclass
@@ -61,6 +63,7 @@ class ScanResult:
             "findings": [f.to_dict() for f in self.findings],
             "rule_errors": [e.__dict__ for e in self.errors],
             "probes": [p.to_dict() for p in self.context.probes],
+            "api": self.context.api.to_dict() if self.context.api else None,
             "log": {
                 "files": s.files,
                 "parsed": s.parsed,
@@ -78,7 +81,9 @@ def _targets(bi: model.BlueIris, info: dict[str, Any], internet: str) -> list[Ta
     targets = []
     for c in bi.cameras:
         if c.enabled and c.ip and not c.ip.startswith("127."):
-            targets.append(Target(c.name, c.ip, c.rtsp_port or c.http_port))
+            port = c.rtsp_port or c.http_port
+            fallback = c.http_port if c.http_port != port else None
+            targets.append(Target(c.name, c.ip, port, fallback))
     gw = info.get("gateway")
     if isinstance(gw, str) and gw and gw != "0.0.0.0":  # noqa: S104 - compared only
         targets.append(Target("Router", gw))
@@ -146,6 +151,10 @@ def run_scan(
         except OSError as exc:
             notes.append(f"Network test unavailable: {exc}")
 
+    api = inputs.api
+    if api is None and inputs.use_api and inputs.tree is None:
+        api = _live_api(bi, paths, say, notes)
+
     ctx = Context(
         bi=bi,
         logs=logs,
@@ -155,6 +164,7 @@ def run_scan(
         config=cfg,
         now=inputs.now,
         tz=inputs.tz,
+        api=api,
     )
     say("Checking for problems")
     findings, errors = run_rules(ctx)
@@ -162,6 +172,31 @@ def run_scan(
     if write_report:
         result.report_dir = write_scan_report(result, out_dir or _default_dir(paths, started))
     return result
+
+
+def _live_api(
+    bi: model.BlueIris, paths: Paths | None, say: Callable[[str], None], notes: list[str]
+):
+    from bidoctor.api.client import BlueIrisApi
+    from bidoctor.api.snapshot import take_snapshot
+    from bidoctor.core import secrets
+
+    try:
+        creds = secrets.load(paths)
+    except secrets.SecretError as exc:
+        notes.append(str(exc))
+        return None
+    if creds is None:
+        notes.append(
+            "Live camera checks skipped: no Blue Iris user saved "
+            "(run 'bidoctor set-credentials' to add one)."
+        )
+        return None
+    if not bi.web.enabled or not bi.web.port:
+        notes.append("Live camera checks skipped: the Blue Iris web server is off.")
+        return None
+    say("Asking Blue Iris for live camera status")
+    return take_snapshot(BlueIrisApi.local(bi.web.port, creds, paths))
 
 
 def _default_dir(paths: Paths | None, started: datetime) -> Path:

@@ -70,7 +70,7 @@ Try-Section 'firewall_rules' {
         ForEach-Object {
             $app = ($_ | Get-NetFirewallApplicationFilter).Program
             $port = ($_ | Get-NetFirewallPortFilter)
-            [ordered]@{ name = $_.DisplayName; action = "$($_.Action)"; profile = "$($_.Profile)"; program = $app; local_port = "$($port.LocalPort)" }
+            [ordered]@{ name = $_.DisplayName; action = "$($_.Action)"; profile = "$($_.Profile)"; program = $app; protocol = "$($port.Protocol)"; local_port = "$($port.LocalPort)" }
         })
 }
 Try-Section 'firewall_profiles' {
@@ -88,7 +88,15 @@ Try-Section 'adapters' {
         })
 }
 Try-Section 'gateway' {
-    (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+    # Only interfaces that are connected and have a real (non-APIPA) IPv4 address: a
+    # disconnected Wi-Fi adapter can keep a stale default route with a lower metric.
+    $live = @{}
+    Get-NetIPInterface -AddressFamily IPv4 -ConnectionState Connected | ForEach-Object { $live[$_.ifIndex] = $_.InterfaceMetric }
+    $withIp = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } |
+        Select-Object -ExpandProperty ifIndex)
+    $routes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 |
+        Where-Object { $live.ContainsKey($_.ifIndex) -and $withIp -contains $_.ifIndex -and $_.NextHop -ne '0.0.0.0' })
+    ($routes | Sort-Object { $_.RouteMetric + $live[$_.ifIndex] } | Select-Object -First 1).NextHop
 }
 Try-Section 'timezone' {
     $tz = Get-TimeZone

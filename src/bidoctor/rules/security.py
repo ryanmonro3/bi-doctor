@@ -50,9 +50,14 @@ def firewall_public(ctx: Context):
             Severity.MEDIUM,
             "Windows Firewall lets other devices reach Blue Iris even when the PC is on a "
             "network marked Public.",
-            evidence=[
-                f"{r.get('name')}: {r.get('profile')}, port {r.get('local_port')}" for r in public
-            ],
+            evidence=list(
+                dict.fromkeys(
+                    f"{r.get('name')}: {r.get('profile')}, "
+                    + (f"{r['protocol']} " if r.get("protocol") else "")
+                    + f"port {r.get('local_port')}"
+                    for r in public
+                )
+            ),
             fix=[
                 "In Windows Defender Firewall > Advanced settings > Inbound Rules, limit the "
                 "Blue Iris rules to the Private profile and make sure your home network is "

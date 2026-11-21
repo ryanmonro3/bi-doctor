@@ -116,23 +116,39 @@ def ping_quality(ctx: Context):
 
 @rule("NET-004", "Device did not respond during the scan", CAT)
 def unreachable(ctx: Context):
+    internet_ok = any(p.name == "Internet" and p.reachable for p in ctx.probes)
     for p in ctx.probes:
-        if p.sent and not p.reachable:
+        if not p.sent or p.reachable:
+            continue
+        if p.name == "Router" and internet_ok:
             yield make(
                 "NET-004",
-                Severity.HIGH,
-                f"{p.name} ({p.address}) did not answer pings or accept a connection on "
-                f"port {p.port or '-'} during the scan.",
-                evidence=[f"{p.sent} pings sent, none answered"]
-                + ([f"Port {p.port}: 0 of {p.port_checks} connections"] if p.port else []),
+                Severity.INFO,
+                f"The router ({p.address}) did not answer pings, but the internet did, so "
+                "traffic is getting through. Many routers ignore pings.",
+                evidence=[f"{p.sent} pings sent, none answered", "Internet test answered"],
                 fix=[
-                    "Check that the device is powered and on the network, and that its "
-                    "address in Blue Iris is still correct (it may have changed by DHCP).",
-                    "Some cameras ignore pings; if Blue Iris shows the camera working, the "
-                    "port check is the better indicator.",
+                    "Nothing to do unless other devices have problems. If this PC has more "
+                    "than one network adapter, check that the right one is used.",
                 ],
                 subject=p.name,
             )
+            continue
+        yield make(
+            "NET-004",
+            Severity.HIGH,
+            f"{p.name} ({p.address}) did not answer pings or accept a connection on "
+            f"port {p.port or '-'} during the scan.",
+            evidence=[f"{p.sent} pings sent, none answered"]
+            + ([f"Port {p.port}: 0 of {p.port_checks} connections"] if p.port else []),
+            fix=[
+                "Check that the device is powered and on the network, and that its "
+                "address in Blue Iris is still correct (it may have changed by DHCP).",
+                "Some cameras ignore pings; if Blue Iris shows the camera working, the "
+                "port check is the better indicator.",
+            ],
+            subject=p.name,
+        )
 
 
 @rule("NET-005", "Wired camera loses its stream", CAT)
