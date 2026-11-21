@@ -28,6 +28,13 @@ data stay on the machine, readable only by administrators. A share-safe export
 (planned) removes IP addresses, hostnames, emails, usernames and MAC addresses before
 you post anything publicly.
 
+## Live camera checks (optional)
+
+With a limited Blue Iris user saved (`bidoctor set-credentials`, or the Start menu
+shortcut "Set Blue Iris user"), scans also ask Blue Iris which cameras have no
+signal and which are short of frames. See
+[A Blue Iris user for bi-doctor](docs/blue-iris-user.md).
+
 ## Requirements
 
 - Windows 10 or 11 (Blue Iris is Windows only)
