@@ -21,10 +21,10 @@
     failed web logins, AI times and errors, hardware errors and driver resets
   - Findings over time: the checks run every 15 minutes; each finding is tracked
     as open, still open or resolved; muting and thresholds in `config.json`
-- Next:
   - A page per Blue Iris crash: a timeline from 30 minutes before to 5 minutes
-    after, and what happened just before it
-  - Notes (`bidoctor note`), `bidoctor report crash`
+    after, and what happened just before it; `bidoctor report crash`
+  - Notes on the timeline (`bidoctor note`)
+- Next:
   - A daily report
   - One week on a real Blue Iris PC before release
 

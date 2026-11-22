@@ -122,11 +122,6 @@ def test_cli_selftest_json(monkeypatch, tmp_path, capsys):
     assert any(c["name"] == "data folder" for c in data["checks"])
 
 
-def test_cli_planned_command(capsys):
-    assert main(["note"]) == 2
-    assert "planned for version 0.2" in capsys.readouterr().out
-
-
 def test_cli_pause_on_error(monkeypatch, capsys):
     prompts = []
     monkeypatch.setattr("builtins.input", lambda msg="": prompts.append(msg) or "")

@@ -21,7 +21,7 @@ It only reads. It never changes Blue Iris, Windows or camera settings, and never
 in to your cameras.
 
 > **Status:** 0.1 (the scan) is released. The monitor is in development for 0.2:
-> recording and findings over time work now; crash pages and daily reports are next.
+> recording, findings over time, crash pages and notes work now; the daily report is next.
 > See the [roadmap](ROADMAP.md).
 
 ## Install
@@ -50,9 +50,9 @@ administrator rights, because bi-doctor's data is readable only by administrator
 | **Open latest report** | Opens the last scan's report in your browser. |
 | **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
 | **Monitor status** | Shows whether the monitor is running, what it has recorded, and the open findings with when each was first and last seen. |
+| **Add note** | Puts a timestamped note on the monitor's timeline, for example after moving an access point, so you can match a change to what happened next. |
 | **Uninstall bi-doctor** | Removes the program and the monitor. Your settings, data and reports stay unless you choose to remove them. |
 
-**Add note** is a placeholder until notes arrive in 0.2.
 
 A good routine: run a scan, fix the highest finding you can, wait a day or two,
 scan again. Findings from the logs cover the last 30 days, so they improve
@@ -82,6 +82,11 @@ What it records:
 Data is kept for 30 days at one-minute detail (`retention_days`, 7–365) and for a
 year as hourly summaries: about 5 MB a day, 150 MB in total, in
 `C:\ProgramData\bi-doctor\data`.
+
+After each Blue Iris crash the monitor writes a crash page in
+`C:\ProgramData\bi-doctor\reports\crashes`: a timeline from 30 minutes before to 5
+minutes after, and what happened just before (which camera lost its stream, how many
+seconds before; the last AI check; Windows hardware or driver events).
 
 ```
 bidoctor monitor install      # asks first; --yes skips the question
@@ -126,6 +131,8 @@ bidoctor open
 bidoctor set-credentials
 bidoctor api-probe
 bidoctor monitor install | status | uninstall | run
+bidoctor note [text]
+bidoctor report crash [--latest | --time "2026-11-22 17:41"]
 bidoctor rules [off | on | set | reset]
 bidoctor mute <key or ID> [--days N | --until DATE] [--reason TEXT]
 bidoctor unmute <key or ID>

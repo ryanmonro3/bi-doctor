@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Crash pages: about 7 minutes after each Blue Iris crash, the monitor writes
+  `reports\crashes\<time>\crash.html` and `crash.json`: a timeline from 30 minutes
+  before to 5 minutes after (pings, port checks, frame rate, bitrate, reconnect
+  attempts, AI check times, Blue Iris CPU, memory, handles and GPU use, events,
+  settings changes and notes), and "Just before the crash": which cameras lost their
+  stream or reconnected and how many seconds before, the last AI check, Windows
+  hardware and driver events. Crashes during a Windows shutdown get no page. Pages
+  are kept for a year, at most 500. `bidoctor report crash [--latest | --time ...]`
+  builds and opens one on request.
+- `bidoctor note "text"` (and the Add note shortcut) puts a timestamped note on the
+  monitor's timeline; notes appear on crash pages.
 - Findings over time: every 15 minutes the monitor runs the scan's checks on its own
   data (the last 15 minutes of pings instead of a network test, and its open Blue
   Iris API session instead of a new login) and tracks each finding: open when first

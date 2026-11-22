@@ -76,6 +76,25 @@ camera.
 * A removed check's ID is never reused. Retired IDs are listed in
   `docs/rules/RETIRED.md`.
 
+## `crash.json` (version 1)
+
+Written next to `crash.html` in `reports\crashes\YYYYMMDD-HHMMSS\` (local time of the
+crash) by the monitor, about 7 minutes after each Blue Iris crash, or by
+`bidoctor report crash`. Times are UTC seconds; `offset_s` is seconds from the crash.
+
+| Field | Meaning |
+|---|---|
+| `schema`, `schema_version` | `bi-doctor/crash`, `1` |
+| `bi_doctor`, `bi_doctor_build` | The bi-doctor version and build that wrote it |
+| `crash` | `ts`, `time` (local, ISO 8601), `signature` (as in STB-002), `version` (Blue Iris), `uptime_s`, `during_shutdown` (within 5 minutes of a planned Windows shutdown) |
+| `window` | `from`, `to`: 30 minutes before to 5 minutes after |
+| `just_before` | `headline` (sentences), `cameras` (per camera: `name`, `last_stream_loss_s`, `last_reconnect_s` before the crash, `stream_losses`), `last_ai_check`, `system_events`, `settings_changes` |
+| `series` | Per measurement and subject: `source`, `metric`, `label`, `unit`, `subject`, `name`, `points` (`[minute start, mean, max]`) |
+| `events` | `ts`, `offset_s`, `source`, `kind`, `subject`, `name`, `data` |
+| `notes` | `ts`, `offset_s`, `text` |
+
+Pages are kept for a year, at most 500.
+
 ## `config.json` (version 1)
 
 `%ProgramData%\bi-doctor\config\config.json`. Edit it with `bidoctor setup` where
@@ -107,6 +126,7 @@ defaults, because that would lose your settings.
   config\config.json
   data\              monitor data and API login state
   reports\scan-YYYYMMDD-HHMMSS\findings.html, findings.json
+  reports\crashes\YYYYMMDD-HHMMSS\crash.html, crash.json
   secret\bi-credentials.bin
 ```
 
@@ -115,7 +135,8 @@ All of it is readable only by SYSTEM and Administrators.
 ## Commands
 
 `rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]`,
-`monitor status [--json]`, `monitor install [--yes]` and `monitor uninstall` are stable too.
+`monitor status [--json]`, `monitor install [--yes]`, `monitor uninstall`, `note [text]`
+and `report crash [--latest | --time TIME] [--no-open]` are stable too.
 
 Command names and options used by the Start menu shortcuts (`scan`, `open`,
 `setup`, `set-credentials`, `monitor status`, `note`, `--pause`,

@@ -44,6 +44,7 @@ def build(
     from bidoctor.discovery import model, registry, sysinfo
     from bidoctor.monitor.collectors.api import ApiCollector
     from bidoctor.monitor.collectors.bilog import BilogCollector
+    from bidoctor.monitor.collectors.crashpages import CrashPagesCollector
     from bidoctor.monitor.collectors.findings import FindingsCollector
     from bidoctor.monitor.collectors.perf import PerfCollector
     from bidoctor.monitor.collectors.settings import SettingsCollector, SysinfoCollector
@@ -100,4 +101,5 @@ def build(
     collectors.append(SettingsCollector())
     collectors.append(SysinfoCollector())
     collectors.append(FindingsCollector(paths, devices, probe_names(bi), api_collector))
+    collectors.append(CrashPagesCollector(paths, probe_names(bi)))
     return MonitorPlan(collectors, notes, cfg.retention_days)

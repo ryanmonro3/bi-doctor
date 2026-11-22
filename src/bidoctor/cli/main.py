@@ -20,9 +20,7 @@ from bidoctor.core import selftest
 Handler = Callable[[argparse.Namespace], int]
 
 # Commands that exist in the plan but are not implemented yet: name -> (help, version).
-PLANNED = {
-    "note": ("add a timestamped note to the monitoring timeline", "0.2"),
-}
+PLANNED: dict[str, tuple[str, str]] = {}
 
 
 def _cmd_selftest(args: argparse.Namespace) -> int:
@@ -646,9 +644,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sysinfo", type=Path, help=argparse.SUPPRESS)  # saved sysinfo JSON
     p.set_defaults(handler=_cmd_discover)
 
-    from bidoctor.cli import monitor_cmd
+    from bidoctor.cli import incident_cmd, monitor_cmd
 
     monitor_cmd.add_parser(sub)
+    incident_cmd.add_parsers(sub)
 
     for name, (help_text, version) in PLANNED.items():
         p = sub.add_parser(name, help=f"{help_text} (planned for v{version})")
