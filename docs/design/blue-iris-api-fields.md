@@ -97,7 +97,7 @@ Camera fields:
 | `optionValue` | string | Short name (stable key) |
 | `optionDisplay` | string | Display name |
 | `FPS`, `FPS2` | number | Current frame rate, main and sub stream |
-| `BPS`, `BPS2` | number | Current data rate, main and sub stream. Unit not confirmed (bits or bytes per second); check against the camera before showing a unit. |
+| `BPS`, `BPS2` | number | Current data rate, main and sub stream, in **bytes** per second. Checked against retention: on a system recording both streams of every camera, the sum (1.85 MB/s) fills the 900 GB New folder in 5.8 days, and the log shows Blue Iris deleting files about 5.5 days old. Bits per second would give 46 days. |
 | `width`, `height` | number | Main stream size |
 | `width2`, `height2` | number | Sub stream size. Equal to the main size when the sub stream is the same as the main. |
 | `nNoSignal` | number | No-signal events since Blue Iris started |

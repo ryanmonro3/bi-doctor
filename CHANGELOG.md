@@ -21,7 +21,15 @@ All notable changes to this project are documented here. The format follows
 - `docs/design/blue-iris-api-fields.md`: what a limited Blue Iris user can read
   through the JSON API, measured on Blue Iris 6. `camconfig`, `sysconfig` and
   `log` need an administrator; `status.disks` confirms Blue Iris's
-  over-allocation formula.
+  over-allocation formula. `BPS` is bytes per second (checked against retention).
+- `docs/design/research-0.2.md`: what one Blue Iris 6 system shows (log formats,
+  registry values, counters, crash timing).
+- `docs/best-practice.md`: the checklist planned for the 0.4 analyzer, each item
+  marked built, verified, needs evidence or not possible.
+- `docs/design/0.2-monitor.md` updated with the research: more metrics (bitrate,
+  AI check times, GPU use), a `series` table so per-minute rows stay small, new
+  log and System-log events, and a "just before the crash" section for crash
+  pages.
 
 ### Fixed
 - CAM-003 reads the watchdog timeout of Blue Iris's active profile. Blue Iris can
