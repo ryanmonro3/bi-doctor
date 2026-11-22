@@ -28,7 +28,7 @@ Administrators:
 |---|---|
 | `config` | Your answers to `bidoctor setup` (camera tags, location) |
 | `reports` | Scan reports (`findings.html`, `findings.json`) |
-| `data` | API login state (failure count and time only) |
+| `data` | API login state (failure count and time only); with the monitor installed, its database (`monitor.db`: measurements, events, settings snapshots, findings), status file and log |
 | `secret` | The Blue Iris user's password, encrypted with Windows DPAPI |
 
 Reports contain your camera names, addresses and Blue Iris details, because that is
