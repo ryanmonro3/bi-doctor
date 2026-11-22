@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `docs/design/blue-iris-api-fields.md`: what a limited Blue Iris user can read
+  through the JSON API, measured on Blue Iris 6. `camconfig`, `sysconfig` and
+  `log` need an administrator; `status.disks` confirms Blue Iris's
+  over-allocation formula.
+
 ## [0.1.0] - 2026-11-21
 
 First release: a one-off scan of a Blue Iris PC with 32 checks, an HTML and JSON
