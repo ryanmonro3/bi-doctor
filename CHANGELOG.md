@@ -13,7 +13,9 @@ All notable changes to this project are documented here. The format follows
     crashes within 10 s after its stream loss or reconnect, compared with
     chance. Reconnects in the first 2 minutes after Blue Iris starts are ignored.
   - LOG-001 "Blue Iris reported decoder or recording errors" (hardware decoding
-    failures, hung decoders, clip write errors, out of memory).
+    failures, hung decoders, clip write errors, out of memory). Recordings cut
+    short by a crash ("possibly corrupt" just after Blue Iris starts) are not
+    counted.
   - DB-001 "Blue Iris could not write to its database".
   - SEC-006 "Failed logins to the Blue Iris web server", counted as this PC, local
     network or outside. Addresses and user names are not shown or stored.

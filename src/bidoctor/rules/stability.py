@@ -325,8 +325,14 @@ RECORDING_ISSUES = {"clip_corrupt", "clip_write_error", "out_of_memory"}
 def decoder_errors(ctx: Context):
     if not ctx.logs:
         return
+    # After a crash, Blue Iris cannot extend the recordings it was writing and logs
+    # "possibly corrupt" for each camera as it starts (seen live: all 45 such lines
+    # within a minute of a start). Those are an effect of the crash (STB-001).
+    starts = sorted(ctx.logs.starts)
     by_obj: dict[str, list] = {}
     for i in recent_items(ctx, ctx.logs.decoder_issues):
+        if i.kind == "clip_corrupt" and _after_start(starts, i.time):
+            continue
         by_obj.setdefault(i.obj, []).append(i)
     for obj, items in sorted(by_obj.items()):
         cam = ctx.camera_for_log_name(obj)

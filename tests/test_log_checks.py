@@ -266,6 +266,19 @@ def test_log001_per_camera_with_severity_by_recording_errors():
     assert f.severity.label == "low" and "graphics driver" in " ".join(f.fix)
 
 
+def test_log001_ignores_recordings_cut_short_by_a_crash():
+    # Seen live: every "possibly corrupt" line came within a minute after Blue Iris
+    # restarted from a crash, for each camera that was recording.
+    t = T0 + timedelta(days=1)
+    restart = (2, t, "App", "Restarted after unexpected shutdown (6.0.9.17/1/2)")
+    cut = [(2, t + timedelta(seconds=20), cam, "Clip: Cannot append; possibly corrupt")
+           for cam in ("camA", "camB", "camC")]  # fmt: skip
+    assert run(Context(logs=issue_logs(restart, *cut)), "LOG-001") == []
+    later = (2, t + timedelta(hours=3), "camA", "Clip: Cannot append; possibly corrupt")
+    (f,) = run(Context(logs=issue_logs(restart, *cut, later)), "LOG-001")
+    assert f.subject == "camA" and f.summary.startswith("Blue Iris logged 1 ")
+
+
 # --- AI-001 and AI-002 --------------------------------------------------------------
 
 
