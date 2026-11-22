@@ -15,7 +15,7 @@ def _volumes(ctx: Context) -> dict[str, dict]:
     return {str(v.get("drive", "")).upper(): v for v in vols if v.get("drive")}
 
 
-@rule("STO-001", "Storage limits are larger than the drive", CAT)
+@rule("STO-001", "Storage limits are larger than the drive", CAT, thresholds={"warn_pct": 95})
 def caps_exceed_drive(ctx: Context):
     if not ctx.bi:
         return
@@ -31,7 +31,7 @@ def caps_exceed_drive(ctx: Context):
             continue
         total = sum(f.size_limit_gb for f in folders)
         size = vol["size_gb"]
-        if total <= size * 0.95:
+        if total <= size * ctx.threshold("STO-001", "warn_pct") / 100:
             continue
         over = total > size
         yield make(

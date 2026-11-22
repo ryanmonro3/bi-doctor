@@ -56,7 +56,12 @@ def no_sub_stream(ctx: Context):
             )
 
 
-@rule("CAM-003", "Short watchdog timeout on a camera that drops often", CAT)
+@rule(
+    "CAM-003",
+    "Short watchdog timeout on a camera that drops often",
+    CAT,
+    thresholds={"short_timeout": 20, "losses_per_day": 3},
+)
 def short_watchdog(ctx: Context):
     if not ctx.bi or not ctx.logs:
         return
@@ -68,10 +73,10 @@ def short_watchdog(ctx: Context):
         if not cam or not cam.enabled or not cam.watchdog or not cam.watchdog.enabled:
             continue
         t = cam.watchdog.timeout
-        if t is None or t >= 20:
+        if t is None or t >= ctx.threshold("CAM-003", "short_timeout"):
             continue
         losses = recent_losses(ctx, sig)
-        if days <= 0 or len(losses) / days < 3:
+        if days <= 0 or len(losses) / days < ctx.threshold("CAM-003", "losses_per_day"):
             continue
         ev = [f"Watchdog timeout setting: {t}", f"Stream losses: {fmt_rate(len(losses), days)}"]
         if typical and typical != t:

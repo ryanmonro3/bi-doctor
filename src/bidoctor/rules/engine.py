@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from enum import IntEnum
 from typing import Any
 
@@ -46,6 +46,10 @@ class Finding:
     # Stable identity of the thing the finding is about, e.g. "camera:frontgate".
     # Set by the rule (``make(subject_key=...)``) or derived in ``run_rules``.
     subject_key: str = ""
+    # Muted in config.json: still reported, but listed apart and not counted.
+    muted: bool = False
+    muted_until: date | None = None
+    mute_reason: str = ""
 
     @property
     def docs(self) -> str:
@@ -64,6 +68,7 @@ class Finding:
         d = asdict(self)
         d["key"] = self.key
         d["severity"] = self.severity.label
+        d["muted_until"] = self.muted_until.isoformat() if self.muted_until else None
         d["docs"] = self.docs
         return d
 
@@ -120,6 +125,18 @@ class Context:
             candidates.append(self.history.last_event)
         return max(candidates) if candidates else datetime.now(UTC)
 
+    def threshold(self, rule_id: str, name: str) -> float:
+        """A check's threshold: the user's value from config.json, else the default.
+
+        Rules read every tunable number through here, so ``config.json`` can change
+        it. Asking for a name the check did not declare is a programming error.
+        """
+        default = REGISTRY[rule_id].thresholds[name]
+        setting = self.config.rules.get(rule_id)
+        if setting and name in setting.thresholds:
+            return setting.thresholds[name]
+        return default
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -127,16 +144,21 @@ class Rule:
     title: str
     category: str
     func: Callable[[Context], Iterable[Finding]]
+    # Tunable numbers and their defaults, e.g. {"p95_ms": 300}. Users change them in
+    # config.json ("rules" section); rules read them with ``ctx.threshold``.
+    thresholds: dict[str, float] = field(default_factory=dict)
 
 
 REGISTRY: dict[str, Rule] = {}
 
 
-def rule(rule_id: str, title: str, category: str) -> Callable:
+def rule(
+    rule_id: str, title: str, category: str, thresholds: dict[str, float] | None = None
+) -> Callable:
     def deco(func: Callable[[Context], Iterable[Finding]]) -> Callable:
         if rule_id in REGISTRY:
             raise ValueError(f"duplicate rule id {rule_id}")
-        REGISTRY[rule_id] = Rule(rule_id, title, category, func)
+        REGISTRY[rule_id] = Rule(rule_id, title, category, func, dict(thresholds or {}))
         return func
 
     return deco
@@ -199,11 +221,16 @@ def run_rules(
     from bidoctor.rules import catalog  # noqa: F401
 
     wanted = set(only) if only else None
+    rules_cfg = ctx.config.rules
+    today = ctx.current_time().astimezone().date()
     findings: list[Finding] = []
     errors: list[RuleError] = []
     for r in REGISTRY.values():
         if wanted and r.rule_id not in wanted:
             continue
+        setting = rules_cfg.get(r.rule_id)
+        if setting and not setting.enabled and not wanted:
+            continue  # turned off in config.json (an explicit ``only`` still runs it)
         try:
             found = list(r.func(ctx))
         except Exception as exc:  # one broken rule must not stop the scan
@@ -212,9 +239,25 @@ def run_rules(
         for f in found:
             if not f.subject_key:
                 f.subject_key = derive_subject_key(ctx, f.subject)
+            _apply_mute(f, rules_cfg, today)
         findings.extend(found)
-    findings.sort(key=lambda f: (-f.severity, f.category, f.rule_id, f.subject or ""))
+    findings.sort(key=lambda f: (f.muted, -f.severity, f.category, f.rule_id, f.subject or ""))
     return findings, errors
+
+
+def _apply_mute(f: Finding, rules_cfg: dict, today: date) -> None:
+    """Mark a finding muted by its own key, or by its check's ID. The finding's own
+    entry wins, so one camera can be unmuted while the rest of the check stays muted."""
+    for key in (f.key, f.rule_id):
+        s = rules_cfg.get(key)
+        if s is None or s.muted is None:
+            continue
+        if s.is_muted(today):
+            f.muted, f.muted_until, f.mute_reason = True, s.muted_until, s.reason
+            return
+        if s.muted is False:
+            return  # explicitly not muted, even if the whole check is
+        # A mute that has ended: fall through to the check's own entry.
 
 
 def iter_rules() -> Iterator[Rule]:

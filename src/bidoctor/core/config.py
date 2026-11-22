@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,109 @@ def _bounded(value: Any, default: int, low: int, high: int) -> int:
     return max(low, min(high, n))
 
 
+# A check ID ("NET-001") or a finding key ("NET-001@camera:pool").
+# Subject keys can contain spaces ("SEC-003@item:intel amt").
+RULE_KEY = re.compile(r"^[A-Z]{2,5}-\d{3}(@\S.*)?$")
+_RULE_FIELDS = {"enabled", "muted", "muted_until", "reason", "thresholds"}
+
+
+@dataclass
+class RuleSetting:
+    """One entry of the ``rules`` section, for a check ID or a single finding key.
+
+    ``muted`` is None when the entry says nothing about muting, False when it
+    explicitly unmutes one finding of a muted check, and True when muted (until
+    ``muted_until`` if given, otherwise until unmuted).
+    """
+
+    enabled: bool = True
+    muted: bool | None = None
+    muted_until: date | None = None
+    reason: str = ""
+    thresholds: dict[str, float] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)  # fields from newer versions
+
+    def is_muted(self, today: date) -> bool:
+        return bool(self.muted) and (self.muted_until is None or self.muted_until >= today)
+
+    @classmethod
+    def from_dict(cls, key: str, data: Any) -> RuleSetting:
+        where = f"rules > {key}"
+        if not isinstance(data, dict):
+            raise ValueError(f'{where} must be an object, for example {{"enabled": false}}')
+        enabled = data.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError(f"{where} > enabled must be true or false")
+        until = data.get("muted_until")
+        if until is not None:
+            try:
+                until = date.fromisoformat(str(until))
+            except ValueError:
+                raise ValueError(f"{where} > muted_until must be a date like 2026-12-31") from None
+        muted = data.get("muted", True if until else None)
+        if muted is not None and not isinstance(muted, bool):
+            raise ValueError(f"{where} > muted must be true or false")
+        thresholds = data.get("thresholds") or {}
+        if not isinstance(thresholds, dict):
+            raise ValueError(f"{where} > thresholds must be an object")
+        nums = {}
+        for name, v in thresholds.items():
+            if isinstance(v, bool) or not isinstance(v, int | float) or v < 0:
+                raise ValueError(f"{where} > thresholds > {name} must be a number, 0 or more")
+            nums[str(name)] = float(v)
+        if "@" in key and (nums or not enabled):
+            raise ValueError(
+                f"{where}: a single finding can only be muted. Turn off or change "
+                f"thresholds for the whole check ({key.split('@')[0]})."
+            )
+        return cls(
+            enabled=enabled,
+            muted=muted,
+            muted_until=until,
+            reason=str(data.get("reason") or ""),
+            thresholds=nums,
+            extra={k: v for k, v in data.items() if k not in _RULE_FIELDS},
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = dict(self.extra)
+        if not self.enabled:
+            out["enabled"] = False
+        if self.muted is not None:
+            out["muted"] = self.muted
+        if self.muted_until:
+            out["muted_until"] = self.muted_until.isoformat()
+        if self.reason:
+            out["reason"] = self.reason
+        if self.thresholds:
+            out["thresholds"] = {k: _plain(v) for k, v in sorted(self.thresholds.items())}
+        return out
+
+    def is_default(self) -> bool:
+        return not self.to_dict()
+
+
+def _plain(v: float) -> int | float:
+    return int(v) if float(v).is_integer() else v
+
+
+def _rules_from(data: Any) -> dict[str, RuleSetting]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("rules must be an object keyed by check ID")
+    out = {}
+    for key, entry in data.items():
+        key = str(key).strip()
+        if not RULE_KEY.match(key):
+            raise ValueError(
+                f"rules > {key!r} is not a check ID (like NET-001) or a finding key "
+                "(like NET-001@camera:pool)"
+            )
+        out[key] = RuleSetting.from_dict(key, entry)
+    return out
+
+
 @dataclass
 class Location:
     latitude: float
@@ -63,7 +168,17 @@ class Config:
     # Monitor: days of per-minute data to keep (hourly summaries are kept for a year).
     retention_days: int = DEFAULT_RETENTION_DAYS
     setup_done: bool = False
+    # Per check ID or finding key: turned off, muted, or changed thresholds.
+    rules: dict[str, RuleSetting] = field(default_factory=dict)
     config_version: int = CONFIG_VERSION  # version of the file this was read from
+
+    def rule_setting(self, key: str) -> RuleSetting:
+        """The entry for ``key``, created if missing (for editing commands)."""
+        return self.rules.setdefault(key, RuleSetting())
+
+    def prune_rules(self) -> None:
+        """Drop entries that no longer change anything."""
+        self.rules = {k: v for k, v in self.rules.items() if not v.is_default()}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Config:
@@ -86,11 +201,14 @@ class Config:
                 data.get("retention_days"), DEFAULT_RETENTION_DAYS, *RETENTION_DAYS_RANGE
             ),
             setup_done=bool(data.get("setup_done", False)),
+            rules=_rules_from(data.get("rules")),
             config_version=int(data.get("config_version", 0)),
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        d["rules"] = {k: v.to_dict() for k, v in sorted(self.rules.items()) if not v.is_default()}
+        return d
 
 
 def config_path(paths: Paths | None = None) -> Path:

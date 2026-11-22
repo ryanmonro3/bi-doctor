@@ -19,7 +19,8 @@ border-radius:3px;margin-right:.5rem}.cat{color:#666;font-size:.85rem}
 ul{margin:.3rem 0 .3rem 1.2rem;padding:0}.label{font-weight:600;margin-top:.4rem}
 table{border-collapse:collapse;margin:.5rem 0}td,th{border:1px solid #ddd;padding:.25rem .5rem;
 font-size:.9rem;text-align:left}code{font-size:.85rem;word-break:break-all}
-.note{color:#666}
+.note{color:#666}.key{color:#888;font-size:.8rem;margin-top:.4rem}
+details{margin:1.5rem 0}summary{cursor:pointer}
 """
 
 
@@ -58,28 +59,58 @@ def render(data: dict[str, Any]) -> str:
         + "</p>",
     ]
     findings = data.get("findings", [])
-    if not findings:
+    active = [f for f in findings if not f.get("muted")]
+    muted = [f for f in findings if f.get("muted")]
+    if not active:
         parts.append("<p>No problems found.</p>")
-    for f in findings:
-        color = COLORS.get(f["severity"], "#999")  # fixed palette, never user text
-        parts.append(f"<div class='f' style='border-left-color:{color}'>")
+    for f in active:
+        parts.extend(_finding(f))
+    if muted:
         parts.append(
-            f"<h2><span class='sev' style='background:{color}'>{escape(f['severity'])}</span>"
-            f"{escape(f['title'])}"
-            + (f" — {escape(f['subject'])}" if f.get("subject") else "")
-            + "</h2>"
+            f"<details><summary><b>{len(muted)} muted</b> (not counted above; "
+            "<code>bidoctor unmute &lt;key&gt;</code> shows them again)</summary>"
         )
-        docs = str(f.get("docs") or "")
-        rule = escape(str(f["rule_id"]))
-        link = f"<a href='{escape(docs)}'>{rule}</a>" if docs.startswith("https://") else rule
-        parts.append(f"<div class='cat'>{escape(str(f['category']))} · {link}</div>")
-        parts.append(f"<p>{escape(f['summary'])}</p>")
-        if f.get("evidence"):
-            parts.append("<div class='label'>Evidence</div>" + _list(f["evidence"]))
-        if f.get("fix"):
-            parts.append("<div class='label'>What to do</div>" + _list(f["fix"]))
-        parts.append("</div>")
+        for f in muted:
+            parts.extend(_finding(f))
+        parts.append("</details>")
+    _tail(parts, data)
+    return "\n".join(parts)
 
+
+def _finding(f: dict[str, Any]) -> list[str]:
+    # Colours come from a fixed palette, never from user text. Muted findings are grey.
+    color = COLORS["info"] if f.get("muted") else COLORS.get(f["severity"], "#999")
+    docs = str(f.get("docs") or "")
+    rule = escape(str(f["rule_id"]))
+    link = f"<a href='{escape(docs)}'>{rule}</a>" if docs.startswith("https://") else rule
+    parts = [
+        f"<div class='f' style='border-left-color:{color}'>",
+        f"<h2><span class='sev' style='background:{color}'>{escape(f['severity'])}</span>"
+        f"{escape(f['title'])}"
+        + (f" — {escape(f['subject'])}" if f.get("subject") else "")
+        + "</h2>",
+        f"<div class='cat'>{escape(str(f['category']))} · {link}</div>",
+    ]
+    if f.get("muted"):
+        until = f" until {f['muted_until']}" if f.get("muted_until") else ""
+        reason = f": {f['mute_reason']}" if f.get("mute_reason") else ""
+        parts.append(f"<p class='note'>Muted{escape(until)}{escape(reason)}</p>")
+    parts.append(f"<p>{escape(f['summary'])}</p>")
+    if f.get("evidence"):
+        parts.append("<div class='label'>Evidence</div>" + _list(f["evidence"]))
+    if f.get("fix"):
+        parts.append("<div class='label'>What to do</div>" + _list(f["fix"]))
+    key = escape(str(f.get("key") or f["rule_id"]))
+    verb = "unmute" if f.get("muted") else "mute"
+    parts.append(
+        f"<div class='key'>Key <code>{key}</code> · to {verb}: "
+        f"<code>bidoctor {verb} {key}</code></div>"
+    )
+    parts.append("</div>")
+    return parts
+
+
+def _tail(parts: list[str], data: dict[str, Any]) -> None:
     probes = data.get("probes") or []
     if probes:
         parts.append(
@@ -106,4 +137,3 @@ def render(data: dict[str, Any]) -> str:
         "<p class='note'>bi-doctor is not affiliated with Blue Iris or Perspective "
         "Software.</p></body></html>"
     )
-    return "\n".join(parts)

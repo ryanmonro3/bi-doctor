@@ -75,12 +75,17 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return 0
     c = result.counts()
     print(
-        f"\nFound {len(result.findings)} issues: {c['high']} high, {c['medium']} medium, "
-        f"{c['low']} low, {c['info']} info."
+        f"\nFound {len(result.active)} issues: {c['high']} high, {c['medium']} medium, "
+        f"{c['low']} low, {c['info']} info." + (f" {c['muted']} muted." if c["muted"] else "")
     )
-    for f in result.findings:
+    for f in result.active:
         subject = f" ({f.subject})" if f.subject else ""
         print(f"  [{MARK[f.severity.label]}] {f.title}{subject}")
+    if result.muted:
+        print("Muted (see 'bidoctor rules'):")
+        for f in result.muted:
+            until = f" until {f.muted_until}" if f.muted_until else ""
+            print(f"  [muted{until}] {f.title}" + (f" ({f.subject})" if f.subject else ""))
     for n in result.notes:
         print(f"Note: {n}")
     for e in result.errors:
@@ -197,11 +202,202 @@ def _cmd_api_probe(args: argparse.Namespace) -> int:
 
 
 def _cmd_rules(args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from bidoctor.core import config as config_mod
     from bidoctor.rules.engine import iter_rules
 
-    for r in iter_rules():
-        print(f"{r.rule_id}  {r.category:<13} {r.title}")
+    cfg = config_mod.load()
+    today = date.today()
+    rules = list(iter_rules())
+    if args.json:
+        out = []
+        for r in rules:
+            s = cfg.rules.get(r.rule_id)
+            out.append(
+                {
+                    "rule_id": r.rule_id,
+                    "category": r.category,
+                    "title": r.title,
+                    "enabled": s.enabled if s else True,
+                    "muted": bool(s and s.is_muted(today)),
+                    "thresholds": {
+                        k: {"default": v, "value": (s.thresholds.get(k, v) if s else v)}
+                        for k, v in r.thresholds.items()
+                    },
+                }
+            )
+        print(json.dumps(out, indent=2))
+        return 0
+    for r in rules:
+        s = cfg.rules.get(r.rule_id)
+        state = _rule_state(s, r.thresholds, today)
+        print(f"{r.rule_id}  {r.category:<13} {r.title}{'  [' + state + ']' if state else ''}")
+        if args.thresholds and r.thresholds:
+            for name, default in r.thresholds.items():
+                value = s.thresholds.get(name, default) if s else default
+                changed = f" (default {default:g})" if value != default else ""
+                print(f"           {name} = {value:g}{changed}")
+    keys = sorted(k for k in cfg.rules if "@" in k)
+    if keys:
+        print("\nSingle findings:")
+        for k in keys:
+            print(f"  {k}  [{_rule_state(cfg.rules[k], {}, today) or 'no change'}]")
+    print(
+        "\nTurn a check off or on: bidoctor rules off|on <ID>. Change a threshold: "
+        "bidoctor rules set <ID> <name> <value>\n(see them with --thresholds). "
+        "Mute a finding: bidoctor mute <key or ID>."
+    )
     return 0
+
+
+def _rule_state(s, defaults: dict, today) -> str:
+    if s is None:
+        return ""
+    parts = []
+    if not s.enabled:
+        parts.append("off")
+    if s.muted is False:
+        parts.append("not muted")
+    elif s.muted:
+        if s.is_muted(today):
+            parts.append(f"muted until {s.muted_until}" if s.muted_until else "muted")
+        else:
+            parts.append(f"mute ended {s.muted_until}")
+    changed = {k: v for k, v in s.thresholds.items() if defaults.get(k) != v}
+    if changed:
+        parts.append(", ".join(f"{k}={v:g}" for k, v in sorted(changed.items())))
+    return "; ".join(parts)
+
+
+def _edit_config(change: Callable) -> int:
+    """Load config.json, apply ``change(cfg)`` (returns a message), save, print."""
+    from bidoctor.core import config as config_mod
+
+    try:
+        cfg = config_mod.load()
+        message = change(cfg)
+        cfg.prune_rules()
+        config_mod.save(cfg)
+    except (ValueError, config_mod.ConfigError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    except PermissionError as exc:
+        print(f"Permission denied ({exc}). Run bidoctor as administrator.", file=sys.stderr)
+        return 1
+    print(message)
+    return 0
+
+
+def _check_id(key: str) -> str:
+    """Validate a check ID or finding key against the known checks; returns the ID."""
+    from bidoctor.core.config import RULE_KEY
+    from bidoctor.rules.engine import iter_rules
+
+    key = key.strip()
+    if not RULE_KEY.match(key):
+        raise ValueError(
+            f"'{key}' is not a check ID (like NET-001) or a finding key (like "
+            "NET-001@camera:pool). Keys are shown in the scan report."
+        )
+    rule_id = key.split("@")[0]
+    if rule_id not in {r.rule_id for r in iter_rules()}:
+        raise ValueError(f"There is no check {rule_id}. 'bidoctor rules' lists them.")
+    return rule_id
+
+
+def _cmd_rules_toggle(args: argparse.Namespace) -> int:
+    on = args.rules_action == "on"
+
+    def change(cfg):
+        rule_id = _check_id(args.rule_id)
+        if rule_id != args.rule_id.strip():
+            raise ValueError("Only whole checks can be turned off; use 'bidoctor mute' for one.")
+        cfg.rule_setting(rule_id).enabled = on
+        return f"{rule_id} turned {'on' if on else 'off'}. It applies from the next scan."
+
+    return _edit_config(change)
+
+
+def _cmd_rules_set(args: argparse.Namespace) -> int:
+    from bidoctor.rules.engine import REGISTRY
+
+    def change(cfg):
+        rule_id = _check_id(args.rule_id)
+        known = REGISTRY[rule_id].thresholds
+        if args.name not in known:
+            have = ", ".join(sorted(known)) or "no thresholds"
+            raise ValueError(f"{rule_id} has no threshold '{args.name}' (it has: {have}).")
+        if args.value < 0:
+            raise ValueError("Thresholds must be 0 or more.")
+        s = cfg.rule_setting(rule_id)
+        if args.value == known[args.name]:
+            s.thresholds.pop(args.name, None)
+            return f"{rule_id} {args.name} is back to its default, {args.value:g}."
+        s.thresholds[args.name] = args.value
+        return f"{rule_id} {args.name} set to {args.value:g} (default {known[args.name]:g})."
+
+    return _edit_config(change)
+
+
+def _cmd_rules_reset(args: argparse.Namespace) -> int:
+    def change(cfg):
+        rule_id = _check_id(args.rule_id)
+        s = cfg.rules.get(rule_id)
+        if s is None:
+            return f"{rule_id} already uses its defaults."
+        if args.name:
+            s.thresholds.pop(args.name, None)
+            return f"{rule_id} {args.name} is back to its default."
+        s.thresholds.clear()
+        s.enabled = True
+        return f"{rule_id} is on, with default thresholds. Mutes are unchanged."
+
+    return _edit_config(change)
+
+
+def _cmd_mute(args: argparse.Namespace) -> int:
+    from datetime import date, timedelta
+
+    def change(cfg):
+        _check_id(args.key)
+        key = args.key.strip()
+        until = None
+        if args.days is not None:
+            if args.days < 1:
+                raise ValueError("--days must be 1 or more.")
+            until = date.today() + timedelta(days=args.days)
+        elif args.until:
+            try:
+                until = date.fromisoformat(args.until)
+            except ValueError:
+                raise ValueError("--until must be a date like 2026-12-31.") from None
+            if until < date.today():
+                raise ValueError(f"{until} is in the past.")
+        s = cfg.rule_setting(key)
+        s.muted, s.muted_until, s.reason = True, until, args.reason or s.reason
+        what = "every finding of this check" if "@" not in key else "this finding"
+        return f"Muted {key} ({what}) " + (f"until {until}." if until else "until you unmute it.")
+
+    return _edit_config(change)
+
+
+def _cmd_unmute(args: argparse.Namespace) -> int:
+    def change(cfg):
+        _check_id(args.key)
+        key = args.key.strip()
+        s = cfg.rules.get(key)
+        parent = cfg.rules.get(key.split("@")[0]) if "@" in key else None
+        if parent and parent.muted:
+            # The whole check is muted: keep that, but show this one finding again.
+            cfg.rule_setting(key).muted, cfg.rules[key].muted_until = False, None
+            return f"{key} will be shown again; the rest of {key.split('@')[0]} stays muted."
+        if s is None or s.muted is None:
+            return f"{key} was not muted."
+        s.muted, s.muted_until, s.reason = None, None, ""
+        return f"{key} is no longer muted."
+
+    return _edit_config(change)
 
 
 def _cmd_discover(args: argparse.Namespace) -> int:
@@ -391,8 +587,36 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="print results as JSON")
     p.set_defaults(handler=_cmd_api_probe)
 
-    p = sub.add_parser("rules", help="list every check bi-doctor makes")
+    p = sub.add_parser("rules", help="list the checks; turn them off or change thresholds")
+    p.add_argument("--thresholds", action="store_true", help="also show each check's thresholds")
+    p.add_argument("--json", action="store_true", help="print as JSON")
     p.set_defaults(handler=_cmd_rules)
+    rsub = p.add_subparsers(dest="rules_action", metavar="<action>")
+    for action, text in (("off", "turn a check off"), ("on", "turn a check back on")):
+        a = rsub.add_parser(action, help=text)
+        a.add_argument("rule_id", help="check ID, for example NET-006")
+        a.set_defaults(handler=_cmd_rules_toggle)
+    a = rsub.add_parser("set", help="change a check's threshold")
+    a.add_argument("rule_id", help="check ID, for example NET-003")
+    a.add_argument("name", help="threshold name (see 'bidoctor rules --thresholds')")
+    a.add_argument("value", type=float, help="new value")
+    a.set_defaults(handler=_cmd_rules_set)
+    a = rsub.add_parser("reset", help="turn a check on and restore its default thresholds")
+    a.add_argument("rule_id", help="check ID")
+    a.add_argument("name", nargs="?", help="only this threshold")
+    a.set_defaults(handler=_cmd_rules_reset)
+
+    p = sub.add_parser("mute", help="stop counting a finding (or a whole check) as a problem")
+    p.add_argument("key", help="finding key from the report (NET-001@camera:pool) or check ID")
+    when = p.add_mutually_exclusive_group()
+    when.add_argument("--days", type=int, help="mute for this many days")
+    when.add_argument("--until", help="mute until this date (YYYY-MM-DD)")
+    p.add_argument("--reason", help="why, shown in reports")
+    p.set_defaults(handler=_cmd_mute)
+
+    p = sub.add_parser("unmute", help="count a muted finding or check again")
+    p.add_argument("key", help="finding key or check ID")
+    p.set_defaults(handler=_cmd_unmute)
 
     p = sub.add_parser("discover", help="show what bi-doctor finds about this Blue Iris install")
     p.add_argument("--json", action="store_true", help="print results as JSON")

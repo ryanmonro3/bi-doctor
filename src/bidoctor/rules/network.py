@@ -29,20 +29,27 @@ WIRED_FIX = [
 ]
 
 
-@rule("NET-001", "Camera loses its stream often", CAT)
+@rule(
+    "NET-001",
+    "Camera loses its stream often",
+    CAT,
+    thresholds={"losses_per_day": FREQUENT_LOSSES_PER_DAY, "high_losses_per_day": 50},
+)
 def frequent_loss(ctx: Context):
     if not ctx.logs:
         return
     days = window_days(ctx)
+    low = ctx.threshold("NET-001", "losses_per_day")
+    high = ctx.threshold("NET-001", "high_losses_per_day")
     for log_name, sig in sorted(ctx.logs.signal.items()):
         losses = recent_losses(ctx, sig)
         rate = per_day(len(losses), days)
-        if rate < FREQUENT_LOSSES_PER_DAY:
+        if rate < low or rate == 0:
             continue
         cam = ctx.camera_for_log_name(log_name)
         name = cam.name if cam else log_name
         link = ctx.connection(cam) if cam else None
-        sev = Severity.HIGH if rate >= 50 else Severity.MEDIUM
+        sev = Severity.HIGH if rate >= high else Severity.MEDIUM
         yield make(
             "NET-001",
             sev,
@@ -99,16 +106,27 @@ def daylight_losses(ctx: Context):
         )
 
 
-@rule("NET-003", "High latency or packet loss to a device", CAT)
+PING_THRESHOLDS = {"loss_pct": 5, "p95_ms": 300, "high_loss_pct": 20, "high_p95_ms": 1000}
+
+
+def poor_link(ctx: Context, loss: float, p95: float) -> bool:
+    """NET-003's limits for a poor link. API-002 uses them too, so the two agree."""
+    return loss >= ctx.threshold("NET-003", "loss_pct") or p95 >= ctx.threshold("NET-003", "p95_ms")
+
+
+@rule("NET-003", "High latency or packet loss to a device", CAT, thresholds=PING_THRESHOLDS)
 def ping_quality(ctx: Context):
     for p in ctx.probes:
         if not p.sent or not p.reachable:
             continue
         p95 = p.percentile(95) or 0
         loss = p.loss_pct
-        if loss < 5 and p95 < 300:
+        if not poor_link(ctx, loss, p95):
             continue
-        sev = Severity.HIGH if loss >= 20 or p95 >= 1000 else Severity.MEDIUM
+        high = loss >= ctx.threshold("NET-003", "high_loss_pct") or p95 >= ctx.threshold(
+            "NET-003", "high_p95_ms"
+        )
+        sev = Severity.HIGH if high else Severity.MEDIUM
         yield make(
             "NET-003",
             sev,
@@ -173,7 +191,8 @@ def unstable_wired(ctx: Context):
             continue
         losses = recent_losses(ctx, sig)
         rate = per_day(len(losses), days)
-        if rate < 1 or rate >= FREQUENT_LOSSES_PER_DAY:  # those are reported by NET-001
+        # From NET-001's limit up, NET-001 reports the camera.
+        if rate < 1 or rate >= ctx.threshold("NET-001", "losses_per_day"):
             continue
         yield make(
             "NET-005",

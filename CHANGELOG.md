@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Rules settings (`docs/settings.md`): `bidoctor mute <key or ID>` (with `--days`,
+  `--until`, `--reason`) and `bidoctor unmute`; `bidoctor rules off|on <ID>`;
+  `bidoctor rules set <ID> <name> <value>` and `rules reset`; `bidoctor rules
+  --thresholds` shows each check's thresholds. Stored in a new `rules` section of
+  `config.json`.
+- Muted findings stay in the report, greyed out in a "muted" section, and are not
+  counted. Every finding in the report shows its key and the command to mute it.
+- Thresholds for NET-001, NET-003, API-002, CAM-003 and STO-001. API-002 and
+  NET-005 follow NET-003's and NET-001's limits, so related checks agree.
+- Scan notes list checks that are turned off, and `rules` entries that do
+  nothing (unknown checks, thresholds a check does not have).
 - `docs/design/blue-iris-api-fields.md`: what a limited Blue Iris user can read
   through the JSON API, measured on Blue Iris 6. `camconfig`, `sysconfig` and
   `log` need an administrator; `status.disks` confirms Blue Iris's

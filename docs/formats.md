@@ -47,6 +47,10 @@ Each finding:
 | `subject` | Display name of the camera, drive or service, or `null` |
 | `subject_key` | Stable identity of the subject, or `""` |
 | `docs` | Link to the rule's page |
+| `muted` | `true` when muted in `config.json`. Muted findings are listed last and not included in `counts` |
+| `muted_until`, `mute_reason` | End date (`YYYY-MM-DD`) or `null`, and the reason given, or `""` |
+
+`counts` also has `muted`: the number of muted findings.
 
 ### Finding keys
 
@@ -87,6 +91,7 @@ possible.
 | `monitor_ping_seconds` | Monitor: seconds between pings to each device, 1–60 (default 1) |
 | `retention_days` | Monitor: days of per-minute data to keep, 7–365 (default 30). Hourly summaries are kept for a year |
 | `setup_done` | `true` after `bidoctor setup` has run |
+| `rules` | Per check ID or finding key: `enabled`, `muted`, `muted_until` (date), `reason`, `thresholds`. See [settings.md](settings.md). Missing means no changes |
 
 Number settings outside their range are clamped to the nearest limit. Unreadable
 values use the default.
@@ -107,6 +112,8 @@ defaults, because that would lose your settings.
 All of it is readable only by SYSTEM and Administrators.
 
 ## Commands
+
+`rules`, `rules off|on|set|reset`, `mute` and `unmute` are stable too.
 
 Command names and options used by the Start menu shortcuts (`scan`, `open`,
 `setup`, `set-credentials`, `monitor status`, `note`, `--pause`,

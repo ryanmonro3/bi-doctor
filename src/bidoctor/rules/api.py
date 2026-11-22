@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import (
-    FREQUENT_LOSSES_PER_DAY,
-    per_day,
-    recent_losses,
-    window_days,
-)
+from bidoctor.rules.helpers import per_day, recent_losses, window_days
+from bidoctor.rules.network import poor_link
 
 CAT = "Live status"
 
@@ -38,19 +34,20 @@ def no_signal_now(ctx: Context):
             )
 
 
-@rule("API-002", "Camera is losing frames", CAT)
+@rule("API-002", "Camera is losing frames", CAT, thresholds={"fps_pct": 60, "min_max_fps": 5})
 def low_fps(ctx: Context):
     snap = ctx.api
     if not snap or not snap.ok or not ctx.bi:
         return
+    pct = ctx.threshold("API-002", "fps_pct")
+    floor = ctx.threshold("API-002", "min_max_fps")
     for cam in ctx.bi.cameras:
         live = snap.camera(cam.short_name)
         if not cam.enabled or not live or live.paused or live.no_signal:
             continue
-        if not cam.expected_fps or cam.expected_fps < 5 or live.fps is None:
+        if not cam.expected_fps or cam.expected_fps < floor or live.fps is None:
             continue
-        ratio = live.fps / cam.expected_fps
-        if ratio >= 0.6:
+        if live.fps / cam.expected_fps * 100 >= pct:
             continue
         # For a network camera, expected_fps is Blue Iris's "max frame rate": the
         # highest rate it has seen from the camera. Blue Iris raises it by itself but
@@ -135,7 +132,7 @@ def _link_trouble(ctx: Context, cam, live) -> bool:
     nNoSignal count.)
     """
     p = _probe_for(ctx, cam)
-    return bool(p and p.sent and (p.loss_pct >= 5 or (p.percentile(95) or 0) >= 300))
+    return bool(p and p.sent and poor_link(ctx, p.loss_pct, p.percentile(95) or 0))
 
 
 def _trouble_evidence(ctx: Context, cam, live) -> list[str]:
@@ -153,7 +150,7 @@ def _history_note(ctx: Context, cam) -> list[str]:
     rate = _recent_loss_rate(ctx, cam)
     if rate < 1:
         return []
-    see = " (see NET-001)" if rate >= FREQUENT_LOSSES_PER_DAY else ""
+    see = " (see NET-001)" if rate >= ctx.threshold("NET-001", "losses_per_day") else ""
     return [f"Also lost its stream {rate:.0f} times a day over the last 30 days{see}"]
 
 

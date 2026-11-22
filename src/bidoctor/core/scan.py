@@ -49,10 +49,20 @@ class ScanResult:
     report_dir: Path | None = None
     notes: list[str] = field(default_factory=list)
 
+    @property
+    def active(self) -> list[Finding]:
+        return [f for f in self.findings if not f.muted]
+
+    @property
+    def muted(self) -> list[Finding]:
+        return [f for f in self.findings if f.muted]
+
     def counts(self) -> dict[str, int]:
+        """Findings per severity, not counting muted ones (those are under "muted")."""
         out = {s.label: 0 for s in Severity}
-        for f in self.findings:
+        for f in self.active:
             out[f.severity.label] += 1
+        out["muted"] = len(self.muted)
         return out
 
     def to_dict(self) -> dict[str, Any]:
@@ -174,11 +184,37 @@ def run_scan(
         api=api,
     )
     say("Checking for problems")
+    notes.extend(rule_config_notes(cfg))
     findings, errors = run_rules(ctx)
     result = ScanResult(started, datetime.now(UTC), findings, errors, ctx, stats, notes=notes)
     if write_report:
         result.report_dir = write_scan_report(result, out_dir or _default_dir(paths, started))
     return result
+
+
+def rule_config_notes(cfg: config_mod.Config) -> list[str]:
+    """Plain-language notes about the ``rules`` section: what is off, and entries that
+    do nothing (an unknown or retired check, a threshold the check does not have)."""
+    from bidoctor.rules.engine import iter_rules
+
+    known = {r.rule_id: r for r in iter_rules()}
+    notes = []
+    off = sorted(k for k, s in cfg.rules.items() if not s.enabled and k in known)
+    if off:
+        notes.append(f"Turned off in config.json: {', '.join(off)}.")
+    for key, s in sorted(cfg.rules.items()):
+        rule_id = key.split("@")[0]
+        r = known.get(rule_id)
+        if r is None:
+            notes.append(f"config.json mentions {key}, but there is no check {rule_id}; ignored.")
+            continue
+        for name in sorted(set(s.thresholds) - set(r.thresholds)):
+            have = ", ".join(sorted(r.thresholds)) or "none"
+            notes.append(
+                f"config.json sets threshold '{name}' for {rule_id}, which it does not have "
+                f"(it has: {have}); ignored."
+            )
+    return notes
 
 
 def _live_api(
