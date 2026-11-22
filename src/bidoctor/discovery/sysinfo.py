@@ -19,10 +19,11 @@ SysInfo = dict[str, Any]
 
 
 def _as_list(v: Any) -> list[Any]:
-    """ConvertTo-Json turns one-element arrays into objects and empty ones into null."""
-    if v is None:
+    """ConvertTo-Json turns one-element arrays into objects, and empty ones into null or,
+    when a section produced no output at all, into ``{}`` (seen live)."""
+    if v is None or v == {}:
         return []
-    return v if isinstance(v, list) else [v]
+    return [x for x in v if x != {}] if isinstance(v, list) else [v]
 
 
 LIST_SECTIONS = (

@@ -225,6 +225,9 @@ def test_stb006_section_from_the_script_is_a_list():
     one = normalize({"system_events": sys_event("disk_error", 5)})
     assert isinstance(one["system_events"], list) and len(one["system_events"]) == 1
     assert normalize({"system_events": None})["system_events"] == []
+    # Seen live: a section with no output at all comes back as {} from Windows PowerShell.
+    assert normalize({"system_events": {}})["system_events"] == []
+    assert normalize({"firewall_rules": [{}]})["firewall_rules"] == []
 
 
 # --- DB-001 -----------------------------------------------------------------------
