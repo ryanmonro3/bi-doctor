@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The 0.2 monitor's data store (`bidoctor.monitor.store`, not used yet): SQLite in
+  WAL mode with a store version; per-minute summaries, hourly roll-ups and
+  retention; events, notes and settings snapshots; a damaged file is moved aside,
+  a newer one is never written, and below 1 GB free only events are kept.
+  `tools/monitor_size.py` measures it: 58 bytes a row, about 153 MB for 30 days on
+  an 8-camera system.
 - The installed build is identifiable: `bidoctor --version` and `bidoctor
   selftest` show the commit it was built from (for example `0.1.0 (build 6a39730,
   2026-11-22)`, with `+changes` if it included uncommitted changes), and
