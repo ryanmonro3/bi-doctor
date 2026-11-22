@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The monitor's collectors (`bidoctor monitor run [--minutes N]`, `bidoctor
+  monitor status [--json]`): ping and port checks of each camera (every second by
+  default), the Blue Iris API (frame rates, bitrates, cameras down, disks and
+  folders), the Blue Iris log (followed as it grows), Windows events, the Blue
+  Iris process and GPU counters, and settings snapshots with differences. Each
+  collector backs off (1, 2, 5, 15 minutes) when it fails; one thread writes to
+  the store; a heartbeat file and a lock stop two monitors running at once. A
+  soak test in CI checks that memory, handles and threads stay flat.
+  `monitor install` and `uninstall` are not available yet.
 - The 0.2 monitor's data store (`bidoctor.monitor.store`, not used yet): SQLite in
   WAL mode with a store version; per-minute summaries, hourly roll-ups and
   retention; events, notes and settings snapshots; a damaged file is moved aside,

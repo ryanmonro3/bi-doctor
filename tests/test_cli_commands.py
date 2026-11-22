@@ -34,7 +34,7 @@ def test_every_command_has_help():
     sub = next(a for a in parser._actions if a.dest == "command")
     names = set(sub.choices)
     expected = {"selftest", "scan", "setup", "open", "rules", "discover",
-                "set-credentials", "api-probe", "mute", "unmute", *PLANNED}  # fmt: skip
+                "set-credentials", "api-probe", "mute", "unmute", "monitor", *PLANNED}  # fmt: skip
     assert names == expected
     helps = {a.dest: a.help for a in sub._choices_actions}
     assert set(helps) == names
@@ -129,6 +129,41 @@ def test_rules_lists_every_rule(capsys):
     out = capsys.readouterr().out
     for r in iter_rules():
         assert r.rule_id in out
+
+
+def test_monitor_status_before_the_first_run(capsys, isolated_home):
+    assert main(["monitor", "status"]) == 1
+    assert "has not run yet" in capsys.readouterr().out
+    assert main(["monitor", "status", "--json"]) == 0
+    assert '"alive": false' in capsys.readouterr().out
+
+
+def test_monitor_status_reads_the_heartbeat(capsys, isolated_home):
+    import json
+    import time
+
+    data = isolated_home / "data"
+    data.mkdir()
+    beat = {
+        "pid": 1234, "started": time.time() - 600, "updated": time.time(),
+        "collectors": {
+            "ping": {"runs": 120, "records": 2400, "last_ok": time.time(), "failures_in_a_row": 0},
+            "api": {"runs": 3, "records": 0, "last_ok": None, "failures_in_a_row": 3,
+                    "last_error": "ApiError: Blue Iris refused the login"},
+        },
+        "warnings": ["The monitor database was damaged"],
+    }  # fmt: skip
+    (data / "monitor.heartbeat.json").write_text(json.dumps(beat))
+    assert main(["monitor", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "Monitor: running" in out and "process 1234" in out
+    assert "FAILING (3x): ApiError: Blue Iris refused the login" in out
+    assert "Warning: The monitor database was damaged" in out
+
+
+def test_monitor_install_is_not_there_yet(capsys):
+    assert main(["monitor", "install"]) == 2
+    assert "monitor run" in capsys.readouterr().out
 
 
 def test_open_without_reports_exits_1(capsys):

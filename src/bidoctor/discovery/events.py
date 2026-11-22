@@ -51,6 +51,7 @@ class Event:
     time: datetime  # UTC
     data: dict[str, str] = field(default_factory=dict)
     items: tuple[str, ...] = ()  # unnamed <Data> values (older event formats)
+    level: int = 0  # 1 critical, 2 error, 3 warning, 4 information
 
 
 def _text(el: ET.Element | None) -> str:
@@ -92,6 +93,7 @@ def parse_events(xml_text: str) -> list[Event]:
                 time=parse_system_time(stamp),
                 data=data,
                 items=tuple(items),
+                level=int(_text(sysel.find("e:Level", NS)) or 0),
             )
         )
     return sorted(events, key=lambda e: e.time)

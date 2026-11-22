@@ -33,6 +33,8 @@ jobs:
 
       - name: Tests with coverage (fails below the floor in pyproject.toml)
         run: python -m pytest --cov --cov-report=term
+      - name: Monitor soak test (memory, handles and threads stay flat)
+        run: python tools/monitor_soak.py 600
 
       - name: PowerShell tests (Pester 5)
         shell: pwsh

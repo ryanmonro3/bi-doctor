@@ -114,7 +114,8 @@ All of it is readable only by SYSTEM and Administrators.
 
 ## Commands
 
-`rules`, `rules off|on|set|reset`, `mute` and `unmute` are stable too.
+`rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]` and
+`monitor status [--json]` are stable too.
 
 Command names and options used by the Start menu shortcuts (`scan`, `open`,
 `setup`, `set-credentials`, `monitor status`, `note`, `--pause`,
