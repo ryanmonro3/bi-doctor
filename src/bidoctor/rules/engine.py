@@ -125,6 +125,20 @@ class Context:
             candidates.append(self.history.last_event)
         return max(candidates) if candidates else datetime.now(UTC)
 
+    def active_profile(self) -> tuple[int, bool]:
+        """Blue Iris's active profile, and whether it is known (from the live API).
+
+        Without the API, profile 1 is assumed: it is Blue Iris's default.
+        """
+        snap = self.api
+        status = getattr(snap, "status", None) if snap is not None and snap.ok else None
+        raw = status.get("profile") if isinstance(status, dict) else None
+        try:
+            n = int(raw)
+        except (TypeError, ValueError):
+            return 1, False
+        return (n, True) if 1 <= n <= 7 else (1, False)
+
     def threshold(self, rule_id: str, name: str) -> float:
         """A check's threshold: the user's value from config.json, else the default.
 

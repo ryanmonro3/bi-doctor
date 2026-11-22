@@ -48,7 +48,9 @@ def test_known_answers(scan):
     for rule_id in ("STB-001", "STB-002", "SEC-001", "SEC-002", "SEC-003", "SEC-004", "SYS-001"):
         assert rule_id in found, rule_id
     subj = ids(scan.findings, subject=True)
-    assert ("CAM-003", "cam-5") in subj  # Front Gate: watchdog 10 and frequent losses
+    # Front Gate drops often and has watchdog timeout 10 at the top level, but 30 in
+    # every profile, and Blue Iris uses the profile value. Not reported (seen live).
+    assert ("CAM-003", "cam-5") not in subj
     assert ("NET-002", "cam-5") in subj  # daylight-concentrated losses
     assert ("NET-002", "cam-6") in subj
     assert ("SEC-003", "Remote Desktop") in subj and ("SEC-003", "Intel AMT") in subj
@@ -77,7 +79,7 @@ def test_report_files(scan):
 def test_finding_keys_are_stable(scan):
     keys = {f.key for f in scan.findings}
     # Front Gate is "cam-5" in the fixture, short name "cam5": the key uses the short name.
-    assert "CAM-003@camera:cam5" in keys
+    assert "NET-002@camera:cam5" in keys
     assert "SEC-003@item:remote desktop" in keys
     assert "STB-001" in keys  # findings without a subject use the rule ID alone
     # Renaming a camera's display name keeps the key.
@@ -199,6 +201,32 @@ def test_cam003_short_watchdog():
     assert not run(Context(bi=bi, logs=logs_with("a", 1)), "CAM-003")
     long = bi_with(camera("a", watchdog={"enabled": 1, "timeout": 30}))
     assert not run(Context(bi=long, logs=logs_with("a", 5)), "CAM-003")
+
+
+def test_cam003_uses_the_active_profile():
+    from bidoctor.api.snapshot import ApiSnapshot
+
+    # Seen live: top-level timeout 10, every profile 30, Blue Iris shows 30.
+    name, cam = camera("a", watchdog={"enabled": 1, "timeout": 10})
+    cam["keys"]["Watchdog"]["keys"] = {
+        "1": {"values": {"enabled": 1, "timeout": 30}, "keys": {}},
+        "2": {"values": {"enabled": 1, "timeout": 5}, "keys": {}},
+        "OnLoss": {"values": {"timeout": 1}, "keys": {}},
+    }
+    bi = bi_with((name, cam))
+    logs = logs_with("a", 5)
+    assert not run(Context(bi=bi, logs=logs), "CAM-003")  # no API: profile 1 assumed
+
+    def in_profile(p):
+        return Context(bi=bi, logs=logs, api=ApiSnapshot(ok=True, status={"profile": p}))
+
+    assert not run(in_profile(1), "CAM-003")
+    (f,) = run(in_profile(2), "CAM-003")
+    assert "5 seconds" in f.summary
+    assert "Setting from the active profile, 2" in f.evidence
+    # A profile without its own values uses the top level.
+    (f,) = run(in_profile(3), "CAM-003")
+    assert "10 seconds" in f.summary
 
 
 def test_cam004_duplicates():

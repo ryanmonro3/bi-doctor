@@ -9,8 +9,10 @@ Field mapping notes (verified on Blue Iris 6.0.9.17, compatible with 5.x):
     records the highest rate it has seen and only ever raises it (Blue Iris guide,
     camera Video tab). ``Camera.expected_fps`` holds it as frames per second.
   * ``clips\\db`` is the Blue Iris database folder.
-  * ``Watchdog\\timeout`` is stored as-is; how it maps to the seconds shown in the
-    UI is not yet verified, so rules treat it with care.
+  * ``Watchdog\\timeout`` is in seconds. ``Watchdog\\1`` ... ``\\7`` hold
+    per-profile values, which win over the top-level ones for that profile
+    (verified on Blue Iris 6: top level 10, profiles 30, the UI shows 30). Use
+    ``Camera.watchdog_for(profile)``.
 """
 
 from __future__ import annotations
@@ -74,6 +76,18 @@ class Watchdog:
     reboot: bool | None
     raw: dict[str, Any] = field(default_factory=dict, compare=False)
 
+    def over(self, base: Watchdog | None) -> Watchdog:
+        """These settings, with any value this one does not set taken from ``base``."""
+        if base is None:
+            return self
+        return Watchdog(
+            enabled=self.enabled if self.enabled is not None else base.enabled,
+            timeout=self.timeout if self.timeout is not None else base.timeout,
+            retries=self.retries if self.retries is not None else base.retries,
+            reboot=self.reboot if self.reboot is not None else base.reboot,
+            raw={**base.raw, **self.raw},
+        )
+
 
 @dataclass(frozen=True)
 class Camera:
@@ -97,8 +111,22 @@ class Camera:
     device_type: int | None
     mac: str | None
     last_error: str | None
-    watchdog: Watchdog | None
+    watchdog: Watchdog | None  # values directly under the camera's Watchdog key
     connection: str | None = None  # "wifi", "wired" or None (from bi-doctor config)
+    # Blue Iris profile number -> that profile's watchdog values (Watchdog\1 ... \7).
+    watchdog_profiles: dict[int, Watchdog] = field(default_factory=dict)
+
+    def watchdog_for(self, profile: int | None) -> Watchdog | None:
+        """The watchdog settings Blue Iris uses in ``profile``.
+
+        A profile's own values win; anything it does not set comes from the
+        top-level values. Seen live: top-level timeout 10, every profile 30, and
+        Blue Iris showing 30.
+        """
+        per_profile = self.watchdog_profiles.get(profile) if profile is not None else None
+        if per_profile is None:
+            return self.watchdog
+        return per_profile.over(self.watchdog)
 
     @property
     def has_sub_stream(self) -> bool:
@@ -164,6 +192,10 @@ class BlueIris:
         for cam in data["cameras"]:
             if cam.get("watchdog"):
                 cam["watchdog"].pop("raw", None)
+            profiles = cam.get("watchdog_profiles") or {}
+            for wd in profiles.values():
+                wd.pop("raw", None)
+            cam["watchdog_profiles"] = {str(k): v for k, v in profiles.items()}  # JSON keys
         return data
 
 
@@ -182,17 +214,27 @@ def _fps(interval: Any) -> float | None:
     return round(10_000_000 / i, 1)
 
 
+def _watchdog(t: Tree) -> Watchdog | None:
+    if not t["values"]:
+        return None
+    return Watchdog(
+        enabled=_bool(value(t, "enabled")),
+        timeout=_int(value(t, "timeout")),
+        retries=_int(value(t, "retries")),
+        reboot=_bool(value(t, "reboot")),
+        raw=dict(t["values"]),
+    )
+
+
 def camera_from_tree(name: str, t: Tree) -> Camera:
     wd_tree = subtree(t, "Watchdog")
-    watchdog = None
-    if wd_tree["values"]:
-        watchdog = Watchdog(
-            enabled=_bool(value(wd_tree, "enabled")),
-            timeout=_int(value(wd_tree, "timeout")),
-            retries=_int(value(wd_tree, "retries")),
-            reboot=_bool(value(wd_tree, "reboot")),
-            raw=dict(wd_tree["values"]),
-        )
+    watchdog = _watchdog(wd_tree)
+    # Numbered subkeys are per-profile settings; others (e.g. "OnLoss") are not.
+    profiles = {}
+    for key, sub in wd_tree["keys"].items():
+        number, wd = _int(key), _watchdog(sub)
+        if number is not None and wd is not None:
+            profiles[number] = wd
     sub_path = _str(value(t, "ip_subpath"))
     main = _res(value(t, "mainxres"), value(t, "mainyres")) or _res(
         value(t, "xres"), value(t, "yres")
@@ -219,6 +261,7 @@ def camera_from_tree(name: str, t: Tree) -> Camera:
         mac=_str(value(t, "mac")),
         last_error=_str(value(t, "err_text")),
         watchdog=watchdog,
+        watchdog_profiles=profiles,
     )
 
 

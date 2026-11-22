@@ -46,7 +46,18 @@ def test_streams_and_watchdog(bi):
     assert yard.main_path == "/stream1" and yard.sub_path == "/stream2"
     assert not yard.same_main_and_sub
     gate = cam(bi, "cam-5")
+    # Top level 10, every profile 30; Blue Iris shows 30 (seen live).
     assert gate.watchdog and gate.watchdog.timeout == 10
+    assert sorted(gate.watchdog_profiles) == [1, 2, 3, 4, 5, 6, 7]  # "OnLoss" is not a profile
+    assert gate.watchdog_for(1).timeout == 30
+    assert gate.watchdog_for(None).timeout == 10
+    # A profile subkey without a timeout falls back to the top-level value.
+    drive = cam(bi, "cam-3")
+    assert drive.watchdog_for(1).timeout == 10 and drive.watchdog_for(1).enabled
+    # Only profile values, no top level.
+    front = cam(bi, "cam-4")
+    assert front.watchdog is None and front.watchdog_for(1).timeout == 30
+    assert front.watchdog_for(None) is None
     assert gate.expected_fps == 17.0
     assert cam(bi, "cam-1").expected_fps == 30.0
 

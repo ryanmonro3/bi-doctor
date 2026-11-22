@@ -24,6 +24,11 @@ All notable changes to this project are documented here. The format follows
   over-allocation formula.
 
 ### Fixed
+- CAM-003 reads the watchdog timeout of Blue Iris's active profile. Blue Iris can
+  keep watchdog settings per profile (`Watchdog\1` to `\7`), and they win over the
+  camera's general ones. Seen live: general timeout 10, every profile 30, Blue Iris
+  showing 30, and CAM-003 reporting 10. The active profile comes from the web API;
+  without it, profile 1 is assumed.
 - API-001 no longer reports a camera that Blue Iris is reconnecting. When a camera
   shows no signal, the scan asks again every 15 seconds for up to 60 seconds and
   reports it only if it is still down. A camera that comes back is mentioned in

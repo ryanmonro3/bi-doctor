@@ -65,28 +65,35 @@ def no_sub_stream(ctx: Context):
 def short_watchdog(ctx: Context):
     if not ctx.bi or not ctx.logs:
         return
-    timeouts = [c.watchdog.timeout for c in ctx.bi.cameras if c.watchdog and c.watchdog.timeout]
+    # Blue Iris can store watchdog settings per profile; use the active profile's.
+    profile, live = ctx.active_profile()
+    settings = {c.name: c.watchdog_for(profile) for c in ctx.bi.cameras}
+    timeouts = [w.timeout for w in settings.values() if w and w.timeout]
     typical = max(set(timeouts), key=timeouts.count) if timeouts else None
     days = window_days(ctx)
     for log_name, sig in ctx.logs.signal.items():
         cam = ctx.camera_for_log_name(log_name)
-        if not cam or not cam.enabled or not cam.watchdog or not cam.watchdog.enabled:
+        wd = settings.get(cam.name) if cam else None
+        if not cam or not cam.enabled or not wd or not wd.enabled:
             continue
-        t = cam.watchdog.timeout
+        t = wd.timeout
         if t is None or t >= ctx.threshold("CAM-003", "short_timeout"):
             continue
         losses = recent_losses(ctx, sig)
         if days <= 0 or len(losses) / days < ctx.threshold("CAM-003", "losses_per_day"):
             continue
-        ev = [f"Watchdog timeout setting: {t}", f"Stream losses: {fmt_rate(len(losses), days)}"]
+        ev = [f"Watchdog timeout: {t} seconds", f"Stream losses: {fmt_rate(len(losses), days)}"]
+        if profile in cam.watchdog_profiles:
+            which = "active profile" if live else "profile 1 (Blue Iris was not asked)"
+            ev.append(f"Setting from the {which}, {profile}")
         if typical and typical != t:
-            ev.append(f"Most cameras on this system use {typical}")
+            ev.append(f"Most cameras on this system use {typical} seconds")
         yield make(
             "CAM-003",
             Severity.MEDIUM,
-            f"{cam.name} has a short watchdog timeout ({t}) and loses its stream often. "
-            "On a slow or lossy link, short delays are then treated as outages and the "
-            "camera is reconnected each time.",
+            f"{cam.name} has a short watchdog timeout ({t} seconds) and loses its "
+            "stream often. On a slow or lossy link, short delays are then treated as "
+            "outages and the camera is reconnected each time.",
             evidence=ev,
             fix=[
                 "In the camera's settings > Watchdog, raise the timeout (for example to 30 "
