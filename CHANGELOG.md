@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Checks from the Blue Iris log, in the formats documented in
+  `docs/design/research-0.2.md`:
+  - STB-007 "Blue Iris crashes soon after a camera's stream drops": per camera,
+    crashes within 10 s after its stream loss or reconnect, compared with
+    chance. Reconnects in the first 2 minutes after Blue Iris starts are ignored.
+  - LOG-001 "Blue Iris reported decoder or recording errors" (hardware decoding
+    failures, hung decoders, clip write errors, out of memory).
+  - DB-001 "Blue Iris could not write to its database".
+  - SEC-006 "Failed logins to the Blue Iris web server", counted as this PC, local
+    network or outside. Addresses and user names are not shown or stored.
+  - AI-001 "AI is slow to check alerts" and AI-002 "Blue Iris's AI reported
+    errors", for the built-in AI only. The old remote-AI settings are ignored.
 - Rules settings (`docs/settings.md`): `bidoctor mute <key or ID>` (with `--days`,
   `--until`, `--reason`) and `bidoctor unmute`; `bidoctor rules off|on <ID>`;
   `bidoctor rules set <ID> <name> <value>` and `rules reset`; `bidoctor rules

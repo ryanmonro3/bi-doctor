@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import timedelta
 
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import drive_of, sysinfo_section
+from bidoctor.rules.helpers import (
+    count_by,
+    drive_of,
+    plural,
+    recent_items,
+    span_line,
+    sysinfo_section,
+)
 
 CAT = "Storage"
 
@@ -116,3 +124,41 @@ def nearly_full(ctx: Context):
                 fix=["Set a size limit on the folders on this drive in Settings > Storage."],
                 subject=d,
             )
+
+
+DB_LABELS = {
+    "add_failed": "A clip could not be added to the database (AddToBIDB failed)",
+    "live_sem_stuck": "The database lock was stuck (live.sem stuck)",
+    "no_exclusive_access": "A database repair could not get exclusive access",
+}
+
+
+@rule("DB-001", "Blue Iris could not write to its database", CAT)
+def database_errors(ctx: Context):
+    if not ctx.logs or not ctx.logs.last:
+        return
+    items = recent_items(ctx, ctx.logs.db_issues)
+    if not items:
+        return
+    ongoing = ctx.logs.last - items[-1].time <= timedelta(days=1)
+    ev = count_by(items, DB_LABELS) + [span_line(items)]
+    if not ongoing:
+        ev.append(f"Not seen in the last {(ctx.logs.last - items[-1].time).days} days")
+    if ctx.bi and ctx.bi.db_path:
+        ev.append(f"Database folder: {ctx.bi.db_path}")
+    yield make(
+        "DB-001",
+        Severity.HIGH if ongoing else Severity.MEDIUM,
+        f"Blue Iris logged {plural(len(items), 'database error')} in the last 30 days"
+        + (", and they are still happening. " if ongoing else ". ")
+        + "Clips that are not in the database do not show in the clip list or on the "
+        "timeline, although the files may still be on disk.",
+        evidence=ev,
+        fix=[
+            "Check that the database folder's drive has free space and that antivirus does "
+            "not scan the folder (SYS-003).",
+            "Use Blue Iris's own database repair (it rebuilds the clip list from the "
+            "files) at a quiet time; recording can pause while it runs.",
+            "If the errors continue, send these log lines to Blue Iris support.",
+        ],
+    )

@@ -6,6 +6,7 @@ Times stay as they appear in the log (local time, naive datetimes).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -13,6 +14,22 @@ from datetime import datetime
 
 from bidoctor.discovery.bilog import LogEntry
 
+# Line formats below are documented in docs/design/research-0.2.md.
+_AI_MS = re.compile(r"(\d+)\s*ms\s*$")
+_ADDR = re.compile(r"^\[([0-9A-Fa-f:.]*)\]:")
+# message prefix -> issue kind. Checked in order; the first match wins.
+DECODER_ISSUES = (
+    ("HW decode could not start", "hw_decode_failed"),
+    ("Abandoning deadlocked decoder thread", "decoder_deadlock"),
+    ("Clip: Cannot append", "clip_corrupt"),
+    ("Clip: write error", "clip_write_error"),
+    ("Clip: Unsupported hardware compression", "clip_unsupported_hw"),
+)  # "Signal: Out of memory" is handled with the other Signal lines
+DB_ISSUES = (
+    ("AddToBIDB failed", "add_failed"),
+    ("live.sem stuck", "live_sem_stuck"),
+    ("DBRegenerate: could not obtain exclusive DB access", "no_exclusive_access"),
+)
 _VERSION_AVAILABLE = re.compile(r"Version (\d+(?:\.\d+){2,3}) is now available")
 _RESTART_VERSION = re.compile(r"Restarted after unexpected shutdown \((\d+(?:\.\d+){2,3})")
 _DELETE = re.compile(
@@ -29,10 +46,49 @@ class CameraSignal:
     restored: int = 0
     socket_errors: int = 0
     timeouts: int = 0
+    restores: list[datetime] = field(default_factory=list)  # "Signal: restored" times
 
     @property
     def events(self) -> int:
         return len(self.losses) + self.retries + self.socket_errors + self.timeouts
+
+
+@dataclass(frozen=True, slots=True)
+class AiCheck:
+    time: datetime
+    ms: int
+    found: bool  # False for "Alert canceled [nothing found]"
+
+
+@dataclass(frozen=True, slots=True)
+class LogIssue:
+    time: datetime
+    obj: str  # camera short name, or "App", "AI", "DB"
+    kind: str
+
+
+@dataclass(frozen=True, slots=True)
+class Login:
+    time: datetime
+    ok: bool
+    where: str  # "this PC", "local network", "outside" or "unknown"
+
+
+def classify_address(text: str) -> str:
+    """Where a web client was, from Blue Iris's bracketed address. Never stored."""
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return "unknown"
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_unspecified:
+        return "unknown"
+    if ip.is_loopback:
+        return "this PC"
+    if ip.is_private or ip.is_link_local:
+        return "local network"
+    return "outside"
 
 
 @dataclass
@@ -58,6 +114,12 @@ class LogSummary:
     security_notice: datetime | None = None
     folders: dict[str, FolderUsage] = field(default_factory=dict)
     entries: int = 0
+    starts: list[datetime] = field(default_factory=list)  # Blue Iris started or restarted
+    ai_checks: dict[str, list[AiCheck]] = field(default_factory=dict)  # per camera log name
+    ai_errors: list[LogIssue] = field(default_factory=list)
+    decoder_issues: list[LogIssue] = field(default_factory=list)
+    db_issues: list[LogIssue] = field(default_factory=list)
+    logins: list[Login] = field(default_factory=list)
 
     @property
     def days(self) -> float:
@@ -71,6 +133,7 @@ class LogSummary:
 
 def summarize(entries: Iterable[LogEntry]) -> LogSummary:
     s = LogSummary()
+    ai_seen: set[tuple[str, datetime]] = set()
     for e in entries:
         s.entries += 1
         if s.first is None or e.time < s.first:
@@ -85,17 +148,36 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
                 cam.losses.append(e.time)
             elif "restored" in low:
                 cam.restored += 1
+                cam.restores.append(e.time)
             elif "retry" in low:
                 cam.retries += 1
             elif "socket" in low:
                 cam.socket_errors += 1
             elif "timeout" in low or "12002" in low:
                 cam.timeouts += 1
+            elif "out of memory" in low:
+                s.decoder_issues.append(LogIssue(e.time, e.obj, "out_of_memory"))
+        elif msg.startswith(("AI:", "Trigger: Alert canceled")):
+            _ai_line(s, ai_seen, e)
+        elif e.obj == "AI" and "fail" in msg.lower():
+            kind = "model_failed" if msg.startswith(("Init", "KnownFaces")) else "detection_failed"
+            s.ai_errors.append(LogIssue(e.time, e.obj, kind))
         elif msg.startswith("Restarted after unexpected shutdown"):
             s.restarts.append(e.time)
+            s.starts.append(e.time)
             m = _RESTART_VERSION.search(msg)
             if m:
                 s.versions_seen.add(m.group(1))
+        elif msg.startswith("Started version"):
+            s.starts.append(e.time)
+        elif msg.startswith("[") and ("]: Login" in msg or "]: AuthFailed" in msg):
+            m = _ADDR.match(msg)
+            where = classify_address(m.group(1)) if m else "unknown"
+            s.logins.append(Login(e.time, "AuthFailed" not in msg, where))
+        elif (kind := _issue(msg, DECODER_ISSUES)) is not None:
+            s.decoder_issues.append(LogIssue(e.time, e.obj, kind))
+        elif (kind := _issue(msg, DB_ISSUES)) is not None:
+            s.db_issues.append(LogIssue(e.time, e.obj, kind))
         elif "is now available" in msg:
             m = _VERSION_AVAILABLE.search(msg)
             if m and (s.update_seen is None or e.time >= s.update_seen):
@@ -116,6 +198,28 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
                     hours_cap=int(h.group("cap")) if h else None,
                 )
     return s
+
+
+def _issue(msg: str, table: tuple[tuple[str, str], ...]) -> str | None:
+    for prefix, kind in table:
+        if msg.startswith(prefix):
+            return kind
+    return None
+
+
+def _ai_line(s: LogSummary, seen: set[tuple[str, datetime]], e: LogEntry) -> None:
+    """One AI check per camera and timestamp: its Faces and Objects lines share both."""
+    msg = e.message
+    if msg.startswith(("AI: error", "AI: not responding")):
+        kind = "not_responding" if "not responding" in msg else "error"
+        s.ai_errors.append(LogIssue(e.time, e.obj, kind))
+        return
+    m = _AI_MS.search(msg)
+    if not m or (e.obj, e.time) in seen:
+        return
+    seen.add((e.obj, e.time))
+    found = msg.startswith("AI:")
+    s.ai_checks.setdefault(e.obj, []).append(AiCheck(e.time, int(m.group(1)), found))
 
 
 def version_tuple(v: str | None) -> tuple[int, ...]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bidoctor.analysis.logsummary import version_tuple
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import sysinfo_section
+from bidoctor.rules.helpers import recent_items, sysinfo_section
 
 CAT = "Security"
 
@@ -155,3 +155,69 @@ def no_auth(ctx: Context):
             evidence=["Settings > Web server: authentication is off"],
             fix=["Turn on authentication for all connections in Settings > Web server.", VPN_FIX],
         )
+
+
+@rule(
+    "SEC-006",
+    "Failed logins to the Blue Iris web server",
+    CAT,
+    thresholds={"min_local": 3, "min_outside": 1, "high_outside": 10},
+)
+def failed_logins(ctx: Context):
+    """Counts only: where a failed login came from is reduced to this PC, the local
+    network or outside. Addresses and user names are never shown or stored."""
+    if not ctx.logs:
+        return
+    failed = [x for x in recent_items(ctx, ctx.logs.logins) if not x.ok]
+    if not failed:
+        return
+    where: dict[str, int] = {}
+    for x in failed:
+        where[x.where] = where.get(x.where, 0) + 1
+    outside = where.get("outside", 0)
+    local = len(failed) - outside
+    if outside >= ctx.threshold("SEC-006", "min_outside"):
+        sev = (
+            Severity.HIGH
+            if outside >= ctx.threshold("SEC-006", "high_outside")
+            else Severity.MEDIUM
+        )
+        summary = (
+            f"{outside} failed logins to Blue Iris came from outside your network in the "
+            "last 30 days. Someone on the internet can reach the web server and is trying "
+            "passwords."
+        )
+        fix = [
+            "Check that your router does not forward the Blue Iris port, or that you meant it to.",
+            VPN_FIX,
+            "Turn on Blue Iris's option to ban an address after repeated failed logins "
+            "(web server settings).",
+        ]
+    elif local >= ctx.threshold("SEC-006", "min_local"):
+        sev = Severity.LOW
+        summary = (
+            f"{local} failed logins to Blue Iris came from your own network in the last "
+            "30 days. Usually an app or browser has an old saved password."
+        )
+        fix = [
+            "Check which phone app, browser or tool connects to Blue Iris with an old "
+            "password, and update it.",
+        ]
+    else:
+        return
+    per_day: dict = {}
+    for x in failed:
+        per_day[x.time.date()] = per_day.get(x.time.date(), 0) + 1
+    day, most = max(per_day.items(), key=lambda kv: kv[1])
+    order = ("outside", "local network", "this PC", "unknown")
+    ev = [
+        "Failed logins: " + ", ".join(f"{w} {where[w]}" for w in order if where.get(w)),
+        f"Most in one day: {most} on {day:%Y-%m-%d}",
+        f"Last: {failed[-1].time:%Y-%m-%d %H:%M} (Blue Iris log time)",
+    ]
+    web = ctx.bi.web if ctx.bi else None
+    if web and web.autoban is False:
+        ev.append("Blue Iris does not ban addresses after failed logins")
+    elif web and web.autoban and web.ban_attempts:
+        ev.append(f"Blue Iris bans an address after {web.ban_attempts} failed attempts")
+    yield make("SEC-006", sev, summary, evidence=ev, fix=fix)

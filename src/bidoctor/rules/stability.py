@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from bisect import bisect_right
+from datetime import datetime, timedelta
 from statistics import median
 
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import sysinfo_section
+from bidoctor.rules.helpers import count_by, plural, recent_items, span_line, sysinfo_section
 
 CAT = "Stability"
 WINDOW = timedelta(days=30)
@@ -198,3 +199,168 @@ def no_dumps(ctx: Context):
             "about the size of Blue Iris's memory use, so keep room for 10 on that drive.",
         ],
     )
+
+
+# Cameras reconnect when Blue Iris starts; those reconnects are not dropouts.
+STARTUP_GRACE = timedelta(minutes=2)
+
+
+def _coverage(times: list[datetime], window: float, start: datetime, end: datetime) -> float:
+    """Share of [start, end] that lies within ``window`` seconds after one of ``times``."""
+    span = (end - start).total_seconds()
+    if span <= 0:
+        return 0.0
+    covered, cur_s, cur_e = 0.0, None, None
+    for t in times:
+        s, e = t.timestamp(), min(t.timestamp() + window, end.timestamp())
+        if cur_e is None or s > cur_e:
+            if cur_e is not None:
+                covered += cur_e - cur_s
+            cur_s, cur_e = s, e
+        else:
+            cur_e = max(cur_e, e)
+    if cur_e is not None:
+        covered += cur_e - cur_s
+    return covered / span
+
+
+def _after_start(starts: list[datetime], t: datetime) -> bool:
+    i = bisect_right(starts, t)
+    return bool(i) and t - starts[i - 1] <= STARTUP_GRACE
+
+
+@rule(
+    "STB-007",
+    "Blue Iris crashes soon after a camera's stream drops",
+    CAT,
+    thresholds={"window_s": 10, "min_crashes": 5, "min_ratio": 5},
+)
+def crash_after_dropout(ctx: Context):
+    """Timing evidence, not proof of cause: crashes that follow a camera's stream loss
+    or reconnect within ``window_s`` seconds, against how many would by chance."""
+    logs = ctx.logs
+    if not logs or not ctx.history or not logs.first or not logs.last:
+        return
+    window = ctx.threshold("STB-007", "window_s")
+    min_n = ctx.threshold("STB-007", "min_crashes")
+    min_ratio = ctx.threshold("STB-007", "min_ratio")
+    end = ctx.aware(logs.last)
+    start = max(ctx.aware(logs.first), ctx.current_time() - WINDOW)
+    if end <= start:
+        return
+    crashes = sorted(c.time for c in ctx.history.unplanned() if start <= c.time <= end)
+    if not crashes or len(crashes) < min_n:
+        return
+    starts = sorted(ctx.aware(t) for t in logs.starts)
+    days = (end - start).total_seconds() / 86400
+    for log_name, sig in sorted(logs.signal.items()):
+        marks = sorted(
+            [(ctx.aware(t), "loss") for t in sig.losses]
+            + [(ctx.aware(t), "reconnect") for t in sig.restores]
+        )
+        marks = [(t, k) for t, k in marks if start <= t <= end and not _after_start(starts, t)]
+        if not marks:
+            continue
+        times = [t for t, _ in marks]
+        hits = []
+        for c in crashes:
+            i = bisect_right(times, c)
+            if i and (c - times[i - 1]).total_seconds() <= window:
+                hits.append(((c - times[i - 1]).total_seconds(), marks[i - 1][1]))
+        if len(hits) < min_n:
+            continue
+        share = _coverage(times, window, start, end)
+        expected = share * len(crashes)
+        if expected > 0 and len(hits) / expected < min_ratio:
+            continue
+        cam = ctx.camera_for_log_name(log_name)
+        name = cam.name if cam else log_name
+        delays = sorted(d for d, _ in hits)
+        after_loss = sum(1 for _, k in hits if k == "loss")
+        ratio = f"{len(hits) / expected:.0f} times" if expected > 0 else "far"
+        yield make(
+            "STB-007",
+            Severity.MEDIUM,
+            f"{len(hits)} of {len(crashes)} Blue Iris crashes in the last {days:.0f} days came "
+            f"within {window:g} seconds after {name} lost its stream or reconnected. That is "
+            f"{ratio} more than chance would give. This shows timing, not proof, but it "
+            "points to Blue Iris failing while it handles this camera's dropouts.",
+            evidence=[
+                f"The {window:g} seconds after this camera's dropouts and reconnects make up "
+                f"{share:.1%} of the time, so by chance about {expected:.1f} crashes would "
+                "fall in them",
+                f"Delay from the dropout to the crash: median {median(delays):.0f} s, "
+                f"from {delays[0]:.0f} to {delays[-1]:.0f} s",
+                f"After a stream loss: {after_loss}; after a reconnect: {len(hits) - after_loss}",
+                "Reconnects in the first 2 minutes after Blue Iris starts are not counted",
+            ],
+            fix=[
+                "To test it, disable this camera in Blue Iris for a day or two and compare "
+                "the number of crashes (STB-001). Turn it back on afterwards.",
+                "Report it to Blue Iris support with a crash dump from one of these crashes "
+                "(see STB-002 and STB-005), and say the crashes follow this camera's dropouts.",
+                "Make the camera drop less often: see the NET-001 and NET-003 findings for it.",
+            ],
+            subject=name,
+        )
+
+
+ISSUE_LABELS = {
+    "hw_decode_failed": "Hardware decoding could not start",
+    "decoder_deadlock": "A decoder hung and was abandoned",
+    "clip_corrupt": "A recording could not be extended (possibly corrupt)",
+    "clip_write_error": "A recording could not be written",
+    "clip_unsupported_hw": "Unsupported hardware compression in a recording",
+    "out_of_memory": "The camera's stream ran out of memory",
+}
+RECORDING_ISSUES = {"clip_corrupt", "clip_write_error", "out_of_memory"}
+
+
+@rule(
+    "LOG-001",
+    "Blue Iris reported decoder or recording errors",
+    CAT,
+    thresholds={"medium_recording_errors": 3},
+)
+def decoder_errors(ctx: Context):
+    if not ctx.logs:
+        return
+    by_obj: dict[str, list] = {}
+    for i in recent_items(ctx, ctx.logs.decoder_issues):
+        by_obj.setdefault(i.obj, []).append(i)
+    for obj, items in sorted(by_obj.items()):
+        cam = ctx.camera_for_log_name(obj)
+        name = cam.name if cam else obj
+        kinds = {i.kind for i in items}
+        fix = []
+        if "hw_decode_failed" in kinds:
+            fix.append(
+                "Hardware decoding failed: update the graphics driver, or turn hardware "
+                "decoding off for this camera (camera settings > Video)."
+            )
+        if "decoder_deadlock" in kinds:
+            fix.append(
+                "A hung decoder usually means a bad stream or a decoder bug: update Blue "
+                "Iris and the graphics driver, and report repeated hangs to Blue Iris support."
+            )
+        if kinds & {"clip_corrupt", "clip_write_error", "clip_unsupported_hw"}:
+            fix.append(
+                "Recording errors: check the recording drive's health (STO-003) and free "
+                "space, and that antivirus does not scan it (SYS-003)."
+            )
+        if "out_of_memory" in kinds:
+            fix.append(
+                "Out of memory: check Blue Iris's memory use and STB-004; sub streams "
+                "(CAM-002) reduce it."
+            )
+        recording = sum(1 for i in items if i.kind in RECORDING_ISSUES)
+        medium = recording >= ctx.threshold("LOG-001", "medium_recording_errors")
+        yield make(
+            "LOG-001",
+            Severity.MEDIUM if medium else Severity.LOW,
+            f"Blue Iris logged {plural(len(items), 'decoder or recording error')} for "
+            f"{name} in the last 30 days.",
+            evidence=count_by(items, ISSUE_LABELS) + [span_line(items)],
+            fix=fix,
+            subject=name,
+        )
