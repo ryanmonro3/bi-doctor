@@ -23,6 +23,7 @@ Written next to `findings.html` in every scan folder.
 | `schema` | Always `"bi-doctor/findings"` |
 | `schema_version` | `1` |
 | `bi_doctor` | bi-doctor version that wrote the file |
+| `bi_doctor_build` | The build: `commit` (short ID), `dirty` (built with uncommitted changes), `built` (UTC). `null` when run from a source checkout |
 | `started`, `finished` | ISO 8601 times with offset |
 | `blue_iris_version` | For example `"6.0.9.17"` |
 | `cameras` | Number of cameras configured |

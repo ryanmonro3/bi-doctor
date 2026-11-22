@@ -39,6 +39,16 @@ def _list(items: list[str]) -> str:
     )
 
 
+def _build_text(data: dict[str, Any]) -> str:
+    """The version and build that wrote the report, from the report itself."""
+    version = str(data.get("bi_doctor", ""))
+    info = data.get("bi_doctor_build")
+    if not isinstance(info, dict) or not info.get("commit"):
+        return version
+    commit = str(info["commit"]) + ("+changes" if info.get("dirty") else "")
+    return f"{version} (build {commit})"
+
+
 def render(data: dict[str, Any]) -> str:
     counts = data.get("counts", {})
     parts = [
@@ -50,7 +60,7 @@ def render(data: dict[str, Any]) -> str:
         f"<p class='meta'>Blue Iris {escape(str(data.get('blue_iris_version') or '?'))}, "
         f"{escape(str(data.get('cameras', 0)))} cameras. "
         f"Scanned {escape(str(data.get('started', ''))[:19])} UTC "
-        f"with bi-doctor {escape(str(data.get('bi_doctor', '')))}.</p>",
+        f"with bi-doctor {escape(_build_text(data))}.</p>",
         "<p class='counts'>"
         + "".join(
             f"<span style='color:{COLORS[k]}'>{escape(str(counts.get(k, 0)))} {k}</span>"

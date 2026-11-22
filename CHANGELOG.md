@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The installed build is identifiable: `bidoctor --version` and `bidoctor
+  selftest` show the commit it was built from (for example `0.1.0 (build 6a39730,
+  2026-11-22)`, with `+changes` if it included uncommitted changes), and
+  `findings.json` records it as `bi_doctor_build`.
 - Checks from the Blue Iris log, in the formats documented in
   `docs/design/research-0.2.md`:
   - STB-007 "Blue Iris crashes soon after a camera's stream drops": per camera,

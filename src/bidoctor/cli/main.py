@@ -14,7 +14,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from bidoctor import __version__
+from bidoctor import __version__, build
 from bidoctor.core import selftest
 
 Handler = Callable[[argparse.Namespace], int]
@@ -542,7 +542,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="bidoctor",
         description="Diagnostics and monitoring for Blue Iris (not affiliated with Blue Iris).",
     )
-    parser.add_argument("--version", action="version", version=f"bi-doctor {__version__}")
+    parser.add_argument("--version", action="version", version=f"bi-doctor {build.describe()}")
     pause = parser.add_mutually_exclusive_group()
     pause.add_argument(
         "--pause", action="store_true", help="wait for Enter before exiting (for shortcuts)"

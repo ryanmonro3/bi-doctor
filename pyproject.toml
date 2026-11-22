@@ -34,6 +34,7 @@ version = { attr = "bidoctor.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
+"bidoctor" = ["build.json"]
 "bidoctor.discovery" = ["*.ps1"]
 
 [tool.pytest.ini_options]

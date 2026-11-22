@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from bidoctor import __version__
+from bidoctor.build import describe
 from bidoctor.core.paths import Paths
 
 SID_SYSTEM = "S-1-5-18"
@@ -122,7 +122,7 @@ def run_selftest(
         acl_reader = read_acl_windows
 
     checks = [
-        Check("bi-doctor", OK, __version__),
+        Check("bi-doctor", OK, describe()),
         Check(
             "platform",
             OK if sys.platform == "win32" else FAIL,

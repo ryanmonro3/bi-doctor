@@ -28,8 +28,21 @@ try {
     if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
 
-    & $Python -m pip wheel --disable-pip-version-check --no-deps --no-build-isolation --quiet -w $folder .
-    if ($LASTEXITCODE -ne 0) { throw 'Building the wheel failed.' }
+    # Which build this is (shown by 'bidoctor --version'): short commit ID, whether
+    # there were uncommitted changes, build time. Only written for the wheel.
+    $buildFile = Join-Path $root 'src\bidoctor\build.json'
+    $commit = $null; $dirty = $false
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $commit = (git rev-parse --short=7 HEAD 2>$null)
+        $dirty = [bool](git status --porcelain 2>$null)  # ignored files do not count
+    }
+    $build = [ordered]@{ commit = $commit; dirty = $dirty; built = (Get-Date).ToUniversalTime().ToString('o') }
+    [IO.File]::WriteAllText($buildFile, ($build | ConvertTo-Json -Compress))
+    try {
+        & $Python -m pip wheel --disable-pip-version-check --no-deps --no-build-isolation --quiet -w $folder .
+        if ($LASTEXITCODE -ne 0) { throw 'Building the wheel failed.' }
+    }
+    finally { Remove-Item -LiteralPath $buildFile -Force -ErrorAction SilentlyContinue }
     Get-ChildItem -LiteralPath $root -Directory -Filter '*.egg-info' -Recurse -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     if (Test-Path build) { Remove-Item build -Recurse -Force }

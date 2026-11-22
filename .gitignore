@@ -15,6 +15,8 @@ private-blocklist.txt
 .venv/
 dev-setup.log
 
+# Written by scripts/build-release.ps1 for the wheel only
+/src/bidoctor/build.json
 # Python
 __pycache__/
 *.py[cod]

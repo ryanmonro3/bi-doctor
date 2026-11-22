@@ -11,6 +11,7 @@ from typing import Any
 
 from bidoctor import __version__
 from bidoctor.analysis.logsummary import LogSummary, summarize
+from bidoctor.build import build_info
 from bidoctor.core import config as config_mod
 from bidoctor.core.paths import Paths
 from bidoctor.core.probe import ProbeResult, Target, probe
@@ -72,6 +73,7 @@ class ScanResult:
             "schema": FINDINGS_SCHEMA,
             "schema_version": FINDINGS_SCHEMA_VERSION,
             "bi_doctor": __version__,
+            "bi_doctor_build": build_info(),
             "started": self.started.isoformat(),
             "finished": self.finished.isoformat(),
             "blue_iris_version": bi.version if bi else None,
