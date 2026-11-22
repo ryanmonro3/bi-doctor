@@ -25,6 +25,7 @@ if (-not (Test-IsAdmin)) {
 function Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
 Step 'Scheduled tasks'
+[void](Stop-BiDoctorMonitor -DataDir $DataDir)  # lets the monitor save its last data
 $tasks = @(Get-ScheduledTask -TaskPath '\bi-doctor\' -ErrorAction SilentlyContinue)
 foreach ($t in $tasks) {
     Stop-ScheduledTask -InputObject $t -ErrorAction SilentlyContinue

@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The monitor runs in the background: `bidoctor monitor install` (asks first; `--yes`
+  skips the question) creates a scheduled task that runs as SYSTEM at below-normal
+  priority, starts with Windows and restarts the monitor within 5 minutes if it
+  stops. `bidoctor setup` ends by offering it (default no). `bidoctor monitor
+  uninstall` stops the monitor cleanly and removes the task; the data is kept.
+  `monitor status` shows whether the task is installed and the account the monitor
+  runs as. Upgrades stop the monitor and start it again; the uninstaller stops it
+  before removing the task.
 - The monitor's collectors (`bidoctor monitor run [--minutes N]`, `bidoctor
   monitor status [--json]`): ping and port checks of each camera (every second by
   default), the Blue Iris API (frame rates, bitrates, cameras down, disks and
@@ -15,7 +23,6 @@ All notable changes to this project are documented here. The format follows
   collector backs off (1, 2, 5, 15 minutes) when it fails; one thread writes to
   the store; a heartbeat file and a lock stop two monitors running at once. A
   soak test in CI checks that memory, handles and threads stay flat.
-  `monitor install` and `uninstall` are not available yet.
 - The 0.2 monitor's data store (`bidoctor.monitor.store`, not used yet): SQLite in
   WAL mode with a store version; per-minute summaries, hourly roll-ups and
   retention; events, notes and settings snapshots; a damaged file is moved aside,

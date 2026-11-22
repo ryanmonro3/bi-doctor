@@ -107,6 +107,25 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     except PermissionError as exc:
         print(f"Permission denied ({exc}). Run bidoctor as administrator.", file=sys.stderr)
         return 1
+    if not args.registry:
+        return _offer_monitor()
+    return 0
+
+
+def _offer_monitor() -> int:
+    """The end of setup: offer the background monitor if it is not installed (default no)."""
+    from bidoctor.cli.monitor_cmd import offer_install
+    from bidoctor.core.paths import Paths
+    from bidoctor.monitor import task
+
+    if task.is_installed() is not False or not task.is_admin():
+        return 0
+    print("\n3. Background monitor (optional)")
+    try:
+        offer_install(Paths.default(), input, print)
+    except task.TaskError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     return 0
 
 

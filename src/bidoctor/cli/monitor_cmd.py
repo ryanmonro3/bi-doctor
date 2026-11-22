@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import signal
 import sys
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -36,14 +38,46 @@ def _ago(ts, now) -> str:
     return f"{s} s ago" if s < 120 else f"{s // 60} min ago" if s < 7200 else f"{s // 3600} h ago"
 
 
+def _below_normal_priority() -> None:
+    """The task sets this already; set it again in case the task was edited."""
+    try:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+    except (AttributeError, OSError):
+        pass
+
+
 def cmd_run(args: argparse.Namespace) -> int:
+    if args.home:
+        os.environ["BIDOCTOR_HOME"] = args.home
     from bidoctor.core.paths import Paths
-    from bidoctor.monitor.runtime import Monitor, MonitorAlreadyRunning
-    from bidoctor.monitor.setup import build
 
     paths = Paths.default()
     paths.data.mkdir(parents=True, exist_ok=True)
     log = _file_log(paths.data)
+    if not args.task:
+        return _run(args, paths, log)
+    # Started by the scheduled task: nobody sees the output, so everything goes to the log.
+    from bidoctor.monitor.runtime import lock_held
+
+    if lock_held(paths.data):
+        return 0  # already running; the 5-minute trigger found it alive
+    _below_normal_priority()
+    try:
+        return _run(args, paths, log)
+    except Exception:  # noqa: BLE001 - recorded, and the task tries again in 5 minutes
+        log("failed:\n" + traceback.format_exc())
+        return 1
+
+
+def _run(args: argparse.Namespace, paths, log) -> int:
+    from bidoctor.monitor.runtime import Monitor, MonitorAlreadyRunning
+    from bidoctor.monitor.setup import build
+
     plan = build(paths, say=lambda m: print(f"... {m}", flush=True))
     for n in plan.notes:
         print(f"Note: {n}")
@@ -64,7 +98,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         monitor.run(seconds)
     except MonitorAlreadyRunning as exc:
         print(exc, file=sys.stderr)
-        return 1
+        return 0 if args.task else 1
     finally:
         signal.signal(signal.SIGINT, previous)
         log("stopped")
@@ -74,6 +108,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_status(args: argparse.Namespace) -> int:
     from bidoctor.core.paths import Paths
+    from bidoctor.monitor import task
     from bidoctor.monitor.runtime import is_alive, read_heartbeat
     from bidoctor.monitor.store import Store, StoreError, default_path
 
@@ -87,12 +122,22 @@ def cmd_status(args: argparse.Namespace) -> int:
     except StoreError as exc:
         info = {"error": str(exc)}
     if args.json:
-        print(
-            json.dumps(
-                {"alive": is_alive(hb, now), "heartbeat": hb, "store": info}, indent=2, default=str
-            )
-        )
+        out = {
+            "alive": is_alive(hb, now),
+            "task_installed": task.is_installed(),
+            "heartbeat": hb,
+            "store": info,
+        }
+        print(json.dumps(out, indent=2, default=str))
         return 0
+    installed = task.is_installed()
+    if installed is not None:
+        print(
+            "Scheduled task: installed (starts with Windows, checked every "
+            f"{task.REPEAT_MINUTES} minutes)"
+            if installed
+            else "Scheduled task: not installed ('bidoctor monitor install' adds it)"
+        )
     if not hb:
         print("The monitor has not run yet on this PC.")
         return 1
@@ -111,6 +156,8 @@ def cmd_status(args: argparse.Namespace) -> int:
     if started:
         when = datetime.fromtimestamp(float(started))
         print(f"  Started {when:%Y-%m-%d %H:%M}, process {hb.get('pid')}")
+    if hb.get("account"):
+        print(f"  Account {hb['account']}")
     print("\nCollectors:")
     for name, st in (hb.get("collectors") or {}).items():
         last_ok = _ago(st.get("last_ok"), now)
@@ -134,12 +181,75 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0 if alive else 1
 
 
-def cmd_later(args: argparse.Namespace) -> int:
+def offer_install(paths, ask, say, *, assume_yes: bool = False) -> bool:
+    """Explain the task, ask (default no), install. True if it was installed."""
+    from bidoctor.core import config as config_mod
+    from bidoctor.monitor import task
+
+    for line in task.consent_text(paths, config_mod.load(paths).retention_days):
+        say(line)
+    if not assume_yes:
+        answer = ask("Install the monitor? [y/N]: ").strip().lower()
+        if answer not in ("y", "yes"):
+            say("The monitor was not installed. 'bidoctor monitor install' adds it later.")
+            return False
+    started = time.time()
+    task.install(paths)
+    say("Scheduled task installed and started.")
+    from bidoctor.monitor.runtime import read_heartbeat
+
+    deadline = started + 30
+    while time.time() < deadline:
+        hb = read_heartbeat(paths.data) or {}
+        if float(hb.get("started") or 0) >= started - 1:
+            say(f"The monitor is running as {hb.get('account') or 'SYSTEM'}.")
+            return True
+        time.sleep(1)
+    say("The monitor has not reported yet; check 'bidoctor monitor status' in a minute.")
+    return True
+
+
+def cmd_install(args: argparse.Namespace) -> int:
+    from bidoctor.core.paths import Paths
+    from bidoctor.discovery import registry
+    from bidoctor.monitor import task
+
+    if not task.is_admin():
+        print("Administrator rights are needed: use 'Run as administrator'.", file=sys.stderr)
+        return 1
+    try:
+        registry.read_windows_registry()
+    except registry.RegistryNotFound as exc:
+        print(f"Blue Iris was not found on this PC ({exc}).", file=sys.stderr)
+        return 1
+    paths = Paths.default()
+    try:
+        return 0 if offer_install(paths, input, print, assume_yes=args.yes) else 1
+    except task.TaskError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    from bidoctor.core.paths import Paths
+    from bidoctor.monitor import task
+
+    if not task.is_admin():
+        print("Administrator rights are needed: use 'Run as administrator'.", file=sys.stderr)
+        return 1
+    paths = Paths.default()
+    try:
+        removed = task.uninstall(paths)
+    except task.TaskError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     print(
-        f"'bidoctor monitor {args.monitor_action}' is not available yet: the scheduled task "
-        "comes in the next step of 0.2. Use 'bidoctor monitor run' for now."
+        "The monitor was stopped and its scheduled task removed."
+        if removed
+        else "The monitor's scheduled task is not installed."
     )
-    return 2
+    print(f"Its data is kept in {paths.data}.")
+    return 0
 
 
 def add_parser(sub) -> None:
@@ -147,10 +257,14 @@ def add_parser(sub) -> None:
     msub = p.add_subparsers(dest="monitor_action", metavar="<action>", required=True)
     a = msub.add_parser("run", help="run the monitor in this window (for testing)")
     a.add_argument("--minutes", type=int, help="stop after this many minutes")
+    a.add_argument("--task", action="store_true", help=argparse.SUPPRESS)
+    a.add_argument("--home", help=argparse.SUPPRESS)
     a.set_defaults(handler=cmd_run)
     a = msub.add_parser("status", help="is the monitor running, and what has it collected")
     a.add_argument("--json", action="store_true", help="print as JSON")
     a.set_defaults(handler=cmd_status)
-    for name, text in (("install", "install the scheduled task"), ("uninstall", "remove it")):
-        a = msub.add_parser(name, help=f"{text} (coming next)")
-        a.set_defaults(handler=cmd_later)
+    a = msub.add_parser("install", help="run the monitor in the background (scheduled task)")
+    a.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    a.set_defaults(handler=cmd_install)
+    a = msub.add_parser("uninstall", help="stop the monitor and remove its scheduled task")
+    a.set_defaults(handler=cmd_uninstall)

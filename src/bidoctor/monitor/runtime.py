@@ -31,6 +31,7 @@ from bidoctor.monitor.summary import MinuteSummarizer, Sample, Series
 
 HEARTBEAT = "monitor.heartbeat.json"
 LOCK = "monitor.lock"
+STOP = "monitor.stop"  # created by uninstall and upgrades to ask the monitor to stop
 BACKOFF = (60, 120, 300, 900)  # seconds after the 1st, 2nd, 3rd, 4th+ failure in a row
 FLUSH_EVERY = 10  # seconds between writes
 MAINTAIN_EVERY = HOUR  # roll-up, retention and checkpoint
@@ -229,6 +230,7 @@ class Monitor:
         warnings = list(self.notes) + (list(self.writer.store.warnings) if self.writer else [])
         return {
             "pid": os.getpid(),
+            "account": _account(),
             "version": __version__,
             "build": build_info(),
             "started": self.started,
@@ -309,8 +311,11 @@ class Monitor:
         """Run until ``stop()`` (or for ``seconds``). The store lives on this thread."""
         if not self.acquire_lock():
             raise MonitorAlreadyRunning(f"Another monitor is running ({self.data_dir / LOCK}).")
+        stop_file = self.data_dir / STOP
         try:
+            stop_file.unlink(missing_ok=True)  # a request left over from before this run
             self.open()
+            self.write_heartbeat(self.clock())
             threads = [
                 threading.Thread(target=self._collector_loop, args=(c,), name=c.name, daemon=True)
                 for c in self.collectors
@@ -321,6 +326,9 @@ class Monitor:
             next_flush = self.clock() + self.flush_every
             while not self.stopping.is_set():
                 if end is not None and self.clock() >= end:
+                    break
+                if stop_file.exists():
+                    self._log("stop requested")
                     break
                 try:
                     _, records = self.queue.get(timeout=1)
@@ -339,6 +347,7 @@ class Monitor:
                 self.writer.add(self.queue.get_nowait()[1])
         finally:
             self.close()
+            stop_file.unlink(missing_ok=True)
             self.release_lock()
 
     def stop(self) -> None:
@@ -393,3 +402,59 @@ def is_alive(heartbeat: dict[str, Any] | None, now: float, slack: float = 3 * FL
     if not heartbeat or heartbeat.get("stopped"):
         return False
     return now - float(heartbeat.get("updated") or 0) <= slack
+
+
+def _account() -> str:
+    """The Windows account the monitor runs as ("SYSTEM" for the scheduled task)."""
+    try:
+        import ctypes
+
+        buf = ctypes.create_unicode_buffer(257)
+        size = ctypes.c_uint32(257)
+        if ctypes.windll.advapi32.GetUserNameW(buf, ctypes.byref(size)):
+            return buf.value
+    except (AttributeError, OSError):
+        pass
+    return os.environ.get("USERNAME", "")
+
+
+def lock_held(data_dir: Path) -> bool:
+    """Another process holds the monitor lock (it is running)."""
+    path = Path(data_dir) / LOCK
+    if not path.exists():
+        return False
+    try:
+        import msvcrt
+    except ImportError:  # not Windows: no locking, so nothing can be running
+        return False
+    try:
+        f = open(path, "r+b")  # noqa: SIM115 - closed below
+    except OSError:
+        return True
+    try:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        return True
+    else:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        return False
+    finally:
+        f.close()
+
+
+def request_stop(
+    data_dir: Path, timeout: float = 30.0, sleep: Callable[[float], None] = time.sleep
+) -> bool:
+    """Ask a running monitor to stop and wait for it. True if none is running now."""
+    data_dir = Path(data_dir)
+    if not lock_held(data_dir):
+        return True
+    (data_dir / STOP).write_text("stop\n", encoding="ascii")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not lock_held(data_dir):
+            return True
+        sleep(0.5)
+    return False

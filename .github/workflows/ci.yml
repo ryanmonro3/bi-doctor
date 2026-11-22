@@ -87,6 +87,9 @@ jobs:
       - name: Saved password is readable by SYSTEM (the monitor's account)
         shell: powershell
         run: .\tests\ci\system-credentials.ps1 -Phase Save
+      - name: Monitor scheduled task runs as SYSTEM and writes data
+        shell: powershell
+        run: .\tests\ci\monitor-task.ps1 -Phase Install
 
       - name: Upgrade (re-run install)
         shell: powershell
@@ -100,6 +103,12 @@ jobs:
       - name: Saved password survives the upgrade
         shell: powershell
         run: .\tests\ci\system-credentials.ps1 -Phase Verify
+      - name: Monitor restarted after the upgrade
+        shell: powershell
+        run: .\tests\ci\monitor-task.ps1 -Phase AfterUpgrade
+      - name: Monitor uninstall stops it cleanly
+        shell: powershell
+        run: .\tests\ci\monitor-task.ps1 -Phase Uninstall
 
       - name: Uninstall keeps data, then remove data
         shell: powershell

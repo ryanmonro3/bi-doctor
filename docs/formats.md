@@ -88,7 +88,7 @@ possible.
 | `location` | `latitude`, `longitude`, `source` (`"user"` or `"blue-iris"`), or `null` |
 | `scan_ping_seconds` | Length of the scan's network test (default 60) |
 | `internet_target` | Address pinged as "Internet" (default `1.1.1.1`) |
-| `monitor_enabled` | Reserved for the 0.2 monitor |
+| `monitor_enabled` | Reserved. Whether the monitor runs is decided by its scheduled task (`\bi-doctor\Monitor`) |
 | `monitor_ping_seconds` | Monitor: seconds between pings to each device, 1–60 (default 1) |
 | `retention_days` | Monitor: days of per-minute data to keep, 7–365 (default 30). Hourly summaries are kept for a year |
 | `setup_done` | `true` after `bidoctor setup` has run |
@@ -114,8 +114,8 @@ All of it is readable only by SYSTEM and Administrators.
 
 ## Commands
 
-`rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]` and
-`monitor status [--json]` are stable too.
+`rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]`,
+`monitor status [--json]`, `monitor install [--yes]` and `monitor uninstall` are stable too.
 
 Command names and options used by the Start menu shortcuts (`scan`, `open`,
 `setup`, `set-credentials`, `monitor status`, `note`, `--pause`,

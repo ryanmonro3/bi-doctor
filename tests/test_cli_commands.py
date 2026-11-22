@@ -161,9 +161,13 @@ def test_monitor_status_reads_the_heartbeat(capsys, isolated_home):
     assert "Warning: The monitor database was damaged" in out
 
 
-def test_monitor_install_is_not_there_yet(capsys):
-    assert main(["monitor", "install"]) == 2
-    assert "monitor run" in capsys.readouterr().out
+def test_monitor_install_and_uninstall_need_admin(capsys, monkeypatch):
+    from bidoctor.monitor import task
+
+    monkeypatch.setattr(task, "is_admin", lambda: False)
+    assert main(["monitor", "install", "--yes"]) == 1
+    assert main(["monitor", "uninstall"]) == 1
+    assert "Administrator rights" in capsys.readouterr().err
 
 
 def test_open_without_reports_exits_1(capsys):

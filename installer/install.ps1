@@ -53,6 +53,23 @@ if (-not (Test-IsAdmin)) {
 
 function Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
+# An upgrade stops the monitor first (its Python files are in use), and starts it again
+# at the end, also if the upgrade fails.
+$monitorTask = $null
+if (Get-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' -ErrorAction SilentlyContinue) {
+    Step 'Stopping the monitor for the upgrade'
+    $monitorTask = Stop-BiDoctorMonitor -DataDir $DataDir
+}
+function Restart-Monitor {
+    if ($script:monitorTask) {
+        Enable-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' | Out-Null
+        Start-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor'
+        $script:monitorTask = $null
+        Write-Host '  Monitor started again'
+    }
+}
+trap { if (Get-Command Restart-Monitor -ErrorAction SilentlyContinue) { Restart-Monitor }; break }
+
 if (-not $Wheel) {
     $Wheel = Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'bi_doctor-*.whl' |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
@@ -156,6 +173,11 @@ if (-not $SkipSelfTest) {
     Step 'Self-test'
     & $shim selftest
     if ($LASTEXITCODE -ne 0) { throw 'Self-test failed. See the messages above.' }
+}
+
+if ($monitorTask) {
+    Step 'Monitor'
+    Restart-Monitor
 }
 
 Write-Host ''

@@ -206,6 +206,41 @@ function Get-ShortcutDefinition {
     )
 }
 
+function Stop-BiDoctorMonitor {
+    <#
+    .SYNOPSIS
+        Stops the monitor cleanly (it saves its last data) and disables its scheduled task.
+        Returns the task if there is one, so the caller can enable and start it again.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$DataDir,
+        [int]$TimeoutSeconds = 30
+    )
+    $task = Get-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' -ErrorAction SilentlyContinue
+    if ($task) { $task | Disable-ScheduledTask | Out-Null }  # no restart by the 5-minute trigger
+    $data = Join-Path $DataDir 'data'
+    $heartbeat = Join-Path $data 'monitor.heartbeat.json'
+    $monitorPid = $null
+    if (Test-Path -LiteralPath $heartbeat) {
+        try {
+            $hb = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
+            $stopped = $hb.PSObject.Properties['stopped']
+            if (-not ($stopped -and $stopped.Value)) { $monitorPid = [int]$hb.pid }
+        }
+        catch { $monitorPid = $null }
+    }
+    $proc = if ($monitorPid) { Get-Process -Id $monitorPid -ErrorAction SilentlyContinue } else { $null }
+    if ($proc -and $proc.ProcessName -like 'python*') {
+        Set-Content -LiteralPath (Join-Path $data 'monitor.stop') -Value 'stop' -Encoding ASCII
+        if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
+            Stop-Process -Id $monitorPid -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($task) { Stop-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' -ErrorAction SilentlyContinue }
+    return $task
+}
+
 Export-ModuleMember -Function Test-IsAdmin, Assert-PsfSignature, Get-PrivatePythonVersion,
 Install-PrivatePython, Set-PrivateAcl, Get-PrivateAclProblem, Add-PathEntry, Remove-PathEntry,
-Update-MachinePath, New-BiDoctorShortcut, Test-ShortcutRunAsAdmin, Get-ShortcutDefinition
+Update-MachinePath, New-BiDoctorShortcut, Test-ShortcutRunAsAdmin, Get-ShortcutDefinition,
+Stop-BiDoctorMonitor
