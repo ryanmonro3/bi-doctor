@@ -30,6 +30,12 @@ def devices_from(bi, info: dict, internet: str) -> list[Device]:
     ]
 
 
+def probe_names(bi) -> dict[str, str]:
+    """Subject key -> the name the scan gives that device's network result."""
+    names = {f"camera:{c.short_name.lower()}": c.name for c in bi.cameras}
+    return names | {"device:router": "Router", "device:internet": "Internet"}
+
+
 def build(
     paths: Paths | None = None, *, say: Callable[[str], None] = lambda _m: None
 ) -> MonitorPlan:
@@ -38,6 +44,7 @@ def build(
     from bidoctor.discovery import model, registry, sysinfo
     from bidoctor.monitor.collectors.api import ApiCollector
     from bidoctor.monitor.collectors.bilog import BilogCollector
+    from bidoctor.monitor.collectors.findings import FindingsCollector
     from bidoctor.monitor.collectors.perf import PerfCollector
     from bidoctor.monitor.collectors.settings import SettingsCollector, SysinfoCollector
     from bidoctor.monitor.collectors.winevents import WinEventsCollector
@@ -58,6 +65,7 @@ def build(
         PingCollector(devices, cfg.monitor_ping_seconds),
         PortCollector(devices),
     ]
+    api_collector = None
     try:
         creds = secrets.load(paths)
     except secrets.SecretError as exc:
@@ -70,7 +78,8 @@ def build(
     elif not bi.web.enabled or not bi.web.port:
         notes.append("The Blue Iris web server is off: live camera data is not collected.")
     else:
-        collectors.append(ApiCollector(BlueIrisApi.local(bi.web.port, creds, paths)))
+        api_collector = ApiCollector(BlueIrisApi.local(bi.web.port, creds, paths))
+        collectors.append(api_collector)
     names = {c.short_name: c.short_name for c in bi.cameras} | {
         c.name: c.short_name for c in bi.cameras
     }
@@ -90,4 +99,5 @@ def build(
         notes.append(f"Process and GPU use are not collected: {exc}")
     collectors.append(SettingsCollector())
     collectors.append(SysinfoCollector())
+    collectors.append(FindingsCollector(paths, devices, probe_names(bi), api_collector))
     return MonitorPlan(collectors, notes, cfg.retention_days)

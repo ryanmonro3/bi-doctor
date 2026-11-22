@@ -9,6 +9,7 @@ import signal
 import sys
 import time
 import traceback
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -116,9 +117,11 @@ def cmd_status(args: argparse.Namespace) -> int:
     hb = read_heartbeat(paths.data)
     now = time.time()
     info = None
+    tracked = []
     try:
         with Store(default_path(paths), readonly=True) as st:
             info = st.info()
+            tracked = st.findings()
     except StoreError as exc:
         info = {"error": str(exc)}
     if args.json:
@@ -127,6 +130,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             "task_installed": task.is_installed(),
             "heartbeat": hb,
             "store": info,
+            "findings": [asdict(f) for f in tracked],
         }
         print(json.dumps(out, indent=2, default=str))
         return 0
@@ -176,9 +180,44 @@ def cmd_status(args: argparse.Namespace) -> int:
         )
     elif info:
         print(f"\nStore: {info['error']}")
+    _print_findings(tracked, now)
     for w in hb.get("warnings") or []:
         print(f"Warning: {w}")
     return 0 if alive else 1
+
+
+SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+
+
+def _print_findings(tracked, now: float) -> None:
+    open_ = [f for f in tracked if f.state == "open"]
+    if not tracked:
+        return
+    open_.sort(
+        key=lambda f: (
+            f.muted,
+            SEVERITY_ORDER.index(f.severity) if f.severity in SEVERITY_ORDER else 9,
+            f.first_seen,
+        )
+    )
+    muted = sum(1 for f in open_ if f.muted)
+    extra = f", {muted} muted" if muted else ""
+    print(f"\nOpen findings ({len(open_)}{extra}):")
+    for f in open_:
+        subject = f" ({f.subject})" if f.subject else ""
+        first = datetime.fromtimestamp(f.first_seen)
+        flag = " [muted]" if f.muted else ""
+        print(
+            f"  [{f.severity.upper():<6}] {f.title}{subject}{flag}\n"
+            f"           first seen {first:%Y-%m-%d %H:%M}, last seen {_ago(f.last_seen, now)}"
+        )
+    week = now - 7 * 86400
+    resolved = [f for f in tracked if f.state == "resolved" and (f.resolved_at or 0) >= week]
+    if resolved:
+        print(f"Resolved in the last 7 days: {len(resolved)}")
+        for f in resolved:
+            subject = f" ({f.subject})" if f.subject else ""
+            print(f"  {f.title}{subject}, resolved {_ago(f.resolved_at, now)}")
 
 
 def offer_install(paths, ask, say, *, assume_yes: bool = False) -> bool:

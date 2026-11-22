@@ -37,6 +37,8 @@ class ScanInputs:
     now: datetime | None = None
     api: Any = None  # a saved ApiSnapshot (tests); live scans log in if credentials exist
     use_api: bool = True
+    probes: list[ProbeResult] | None = None  # the monitor's ping data, instead of a test
+    store: Any = None  # the monitor's store, read-only
 
 
 @dataclass
@@ -161,8 +163,8 @@ def run_scan(
         notes.append(f"Windows information unavailable: {exc}")
 
     seconds = cfg.scan_ping_seconds if inputs.ping_seconds is None else inputs.ping_seconds
-    probes: list[ProbeResult] = []
-    if seconds > 0:
+    probes: list[ProbeResult] = list(inputs.probes or [])
+    if inputs.probes is None and seconds > 0:
         targets = _targets(bi, info, cfg.internet_target)
         say(f"Testing the network to {len(targets)} devices for {seconds} seconds")
         try:
@@ -184,6 +186,7 @@ def run_scan(
         now=inputs.now,
         tz=inputs.tz,
         api=api,
+        store=inputs.store,
     )
     say("Checking for problems")
     notes.extend(rule_config_notes(cfg))

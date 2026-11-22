@@ -25,7 +25,7 @@ from typing import Any
 from bidoctor import __version__
 from bidoctor.monitor.summary import Sample, Series, percentile
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DB_NAME = "monitor.db"
 
 HOUR = 3600
@@ -72,12 +72,22 @@ CREATE INDEX notes_ts ON notes (ts);
 CREATE TABLE findings (
     key TEXT PRIMARY KEY, rule_id TEXT NOT NULL,
     first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
-    severity TEXT NOT NULL, state TEXT NOT NULL, muted_until TEXT
+    severity TEXT NOT NULL, state TEXT NOT NULL, muted_until TEXT,
+    subject TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
+    muted INTEGER NOT NULL DEFAULT 0, resolved_at INTEGER, times_opened INTEGER NOT NULL DEFAULT 1
 );
 """
 
 # schema version -> SQL that upgrades a database from the version before it.
-MIGRATIONS: dict[int, str] = {}
+MIGRATIONS: dict[int, str] = {
+    2: """
+ALTER TABLE findings ADD COLUMN subject TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN title TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE findings ADD COLUMN resolved_at INTEGER;
+ALTER TABLE findings ADD COLUMN times_opened INTEGER NOT NULL DEFAULT 1;
+""",
+}
 
 
 class StoreError(Exception):
@@ -101,6 +111,27 @@ class Event:
 class Note:
     ts: int
     text: str
+
+
+@dataclass(frozen=True, slots=True)
+class TrackedFinding:
+    """A finding as the monitor tracks it over time (the ``findings`` table)."""
+
+    key: str
+    rule_id: str
+    subject: str
+    title: str
+    severity: str
+    state: str  # "open" or "resolved"
+    first_seen: int
+    last_seen: int
+    muted: bool
+    muted_until: str | None
+    resolved_at: int | None
+    times_opened: int
+
+
+RESOLVE_AFTER = DAY  # an open finding not seen for this long is resolved
 
 
 def utc_now() -> int:
@@ -172,6 +203,7 @@ class Store:
         elif version < SCHEMA_VERSION and not self.readonly:
             self._migrate(db, version)
         elif version < SCHEMA_VERSION:
+            db.close()
             raise StoreError(f"{self.path} is an older store version; the monitor upgrades it.")
         return db
 
@@ -325,6 +357,99 @@ class Store:
                 (kind, kind, SNAPSHOTS_KEEP),
             )
         return True
+
+    # --- findings over time ----------------------------------------------------------
+
+    def update_findings(
+        self, seen: Iterable[dict[str, Any]], now: int, resolve_after: int = RESOLVE_AFTER
+    ) -> dict[str, list[str]]:
+        """Record one evaluation of the checks (``Finding.to_dict()`` items).
+
+        A new key opens a finding; a resolved one seen again opens it again; an open
+        one not seen for ``resolve_after`` seconds is resolved. Opening and resolving
+        are also stored as events. Returns the keys opened and resolved.
+        """
+        self._writable()
+        now = int(now)
+        current = {f.key: f for f in self.findings()}
+        seen_keys: set[str] = set()
+        opened: list[str] = []
+        resolved: list[str] = []
+        events: list[Event] = []
+        with self.db:
+            for f in seen:
+                key = str(f["key"])
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                vals = (
+                    str(f["rule_id"]),
+                    str(f.get("subject") or ""),
+                    str(f.get("title") or ""),
+                    str(f.get("severity") or ""),
+                    int(bool(f.get("muted"))),
+                    f.get("muted_until"),
+                )
+                old = current.get(key)
+                if old is None:
+                    self.db.execute(
+                        "INSERT INTO findings (key, rule_id, subject, title, severity, muted, "
+                        "muted_until, first_seen, last_seen, state) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')",
+                        (key, *vals, now, now),
+                    )
+                elif old.state != "open":
+                    self.db.execute(
+                        "UPDATE findings SET rule_id=?, subject=?, title=?, severity=?, muted=?, "
+                        "muted_until=?, first_seen=?, last_seen=?, state='open', "
+                        "resolved_at=NULL, times_opened=times_opened+1 WHERE key=?",
+                        (*vals, now, now, key),
+                    )
+                else:
+                    self.db.execute(
+                        "UPDATE findings SET rule_id=?, subject=?, title=?, severity=?, muted=?, "
+                        "muted_until=?, last_seen=? WHERE key=?",
+                        (*vals, now, key),
+                    )
+                    continue
+                opened.append(key)
+                events.append(
+                    Event(now, "findings", "finding_opened", key,
+                          {"rule_id": vals[0], "severity": vals[3], "muted": bool(vals[4])})
+                )  # fmt: skip
+            for f in current.values():
+                if (
+                    f.state == "open"
+                    and f.key not in seen_keys
+                    and f.last_seen <= now - resolve_after
+                ):
+                    self.db.execute(
+                        "UPDATE findings SET state='resolved', resolved_at=? WHERE key=?",
+                        (now, f.key),
+                    )
+                    resolved.append(f.key)
+                    events.append(
+                        Event(now, "findings", "finding_resolved", f.key, {"rule_id": f.rule_id})
+                    )
+        if events:
+            self.write(events=events)
+        return {"opened": opened, "resolved": resolved}
+
+    def findings(self, state: str | None = None) -> list[TrackedFinding]:
+        sql = (
+            "SELECT key, rule_id, subject, title, severity, state, first_seen, last_seen, muted, "
+            "muted_until, resolved_at, times_opened FROM findings"
+        )
+        args: tuple[Any, ...] = ()
+        if state is not None:
+            sql += " WHERE state=?"
+            args = (state,)
+        sql += " ORDER BY first_seen, key"
+        return [
+            TrackedFinding(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], bool(r[8]), r[9],
+                           r[10], r[11])
+            for r in self.db.execute(sql, args)
+        ]  # fmt: skip
 
     # --- hourly summaries and retention -------------------------------------------
 
@@ -492,7 +617,7 @@ class Store:
         """Size and row counts, for 'bidoctor monitor status'."""
         counts = {
             t: self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: S608 - fixed names
-            for t in ("series", "samples", "hourly", "events", "snapshots", "notes")
+            for t in ("series", "samples", "hourly", "events", "snapshots", "notes", "findings")
         }
         size = sum(
             Path(str(self.path) + s).stat().st_size

@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Findings over time: every 15 minutes the monitor runs the scan's checks on its own
+  data (the last 15 minutes of pings instead of a network test, and its open Blue
+  Iris API session instead of a new login) and tracks each finding: open when first
+  seen, still open while it keeps appearing, resolved after 24 hours unseen, open
+  again if it comes back. Muted findings are tracked too. `bidoctor monitor status`
+  lists the open findings with when they were first and last seen, and those
+  resolved in the last 7 days. The monitor's store moves to version 2 (upgraded
+  automatically).
 - The monitor runs in the background: `bidoctor monitor install` (asks first; `--yes`
   skips the question) creates a scheduled task that runs as SYSTEM at below-normal
   priority, starts with Windows and restarts the monitor within 5 minutes if it

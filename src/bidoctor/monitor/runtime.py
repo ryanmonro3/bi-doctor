@@ -55,7 +55,15 @@ class Snapshot:
     ts: float
 
 
-Record = Reading | Sample | Event | Snapshot
+@dataclass(frozen=True, slots=True)
+class FindingsUpdate:
+    """One evaluation of the checks: `Finding.to_dict()` for each finding."""
+
+    ts: float
+    findings: list[dict[str, Any]]
+
+
+Record = Reading | Sample | Event | Snapshot | FindingsUpdate
 
 
 class Collector:
@@ -67,6 +75,7 @@ class Collector:
 
     name = "collector"
     interval = 60.0
+    first_delay = 0.0  # seconds after the monitor starts before the first run
 
     def start(self) -> None:  # noqa: B027 - optional hook
         """Called once before the first ``collect`` (start background work here)."""
@@ -145,6 +154,8 @@ class Writer:
                 self.pending_events.append(r)
             elif isinstance(r, Snapshot):
                 self._snapshot(r)
+            elif isinstance(r, FindingsUpdate):
+                self.store.update_findings(r.findings, int(r.ts))
 
     def _snapshot(self, s: Snapshot) -> None:
         previous = self.store.latest_snapshot(s.kind)
@@ -187,8 +198,11 @@ class Monitor:
         self.retention_days = retention_days
         self.clock = clock
         self.store_factory = store_factory or (lambda p: Store(p))
-        self.status = {c.name: CollectorStatus() for c in collectors}
         self.started = clock()
+        self.status = {
+            c.name: CollectorStatus(next_run=self.started + c.first_delay if c.first_delay else 0.0)
+            for c in collectors
+        }
         self.queue: queue.Queue[tuple[str, list[Record]]] = queue.Queue(maxsize=10_000)
         self.stopping = threading.Event()
         self.lock = threading.Lock()

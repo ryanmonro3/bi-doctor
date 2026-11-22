@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from bidoctor.api.snapshot import CameraState, is_group
+from bidoctor.api.snapshot import STATUS_KEYS, ApiSnapshot, CameraState, is_group
 from bidoctor.monitor.runtime import Collector, Reading, Record
 from bidoctor.monitor.store import Event
 from bidoctor.monitor.summary import Sample, Series
@@ -40,18 +40,50 @@ class ApiCollector(Collector):
         self.no_signal: dict[str, int] = {}
         self.profile: int | None = None
         self.last_slow = 0.0
+        self.last_up: dict[str, CameraState] = {}
+        # The latest poll as the scan's ApiSnapshot, for the monitor's checks. A camera that
+        # has had no signal for less than DOWN_AFTER is shown as it was last seen up,
+        # like the scan's recheck, so a normal reconnect is not reported.
+        self.snapshot: ApiSnapshot | None = None
+        self.snapshot_ts = 0.0
 
     def collect(self, now: float) -> list[Record]:
         cams = self.api.call("camlist")
         status = self.api.call("status")
         out: list[Record] = []
+        shown: list[CameraState] = []
         if isinstance(cams, list):
             for raw in cams:
                 if isinstance(raw, dict) and not is_group(raw):
-                    out += self._camera(CameraState.from_api(raw), raw, now)
+                    c = CameraState.from_api(raw)
+                    out += self._camera(c, raw, now)
+                    shown.append(self._as_shown(c))
         if isinstance(status, dict):
             out += self._status(status, now)
+        self.snapshot = self._snapshot(shown, status if isinstance(status, dict) else {})
+        self.snapshot_ts = now
         return out
+
+    def _as_shown(self, c: CameraState) -> CameraState:
+        key = f"camera:{c.short_name.lower()}"
+        if not _is_down(c):
+            self.last_up[key] = c
+            return c
+        if key in self.reported_down:
+            return c
+        return self.last_up.get(key, c)
+
+    def _snapshot(self, cams: list[CameraState], status: dict) -> ApiSnapshot:
+        session = getattr(self.api, "session", None)
+        data = getattr(session, "data", None) or {}
+        return ApiSnapshot(
+            ok=True,
+            admin=getattr(session, "admin", None),
+            server_version=str(data.get("version") or "") or None,
+            cameras=cams,
+            status={k: status[k] for k in STATUS_KEYS if k in status},
+            commands={"status": "ok", "camlist": "ok"},
+        )
 
     def _camera(self, c: CameraState, raw: dict, now: float) -> list[Record]:
         key = f"camera:{c.short_name.lower()}"
