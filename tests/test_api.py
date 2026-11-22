@@ -191,11 +191,13 @@ def test_api002_low_fps_against_registry_setting():
     assert sev == "low"
     assert "fewer frames" in title
 
-    # Same rate, but Blue Iris counted no-signal events: frames are being lost.
-    lossy = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)])
-    assert api002(Context(bi=bi, api=lossy)) == [("medium", "Camera is losing frames")]
+    # No-signal events since Blue Iris started are dropouts (NET-001), not lost
+    # frames, so they alone do not make it medium.
+    dropouts = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)])
+    ((sev, _),) = api002(Context(bi=bi, api=dropouts))
+    assert sev == "low"
 
-    # Or the ping test shows loss.
+    # The ping test showing loss does.
     from bidoctor.core.probe import ProbeResult
 
     bad_ping = ProbeResult("cam1", "192.0.2.10", 554, 60, 50, [20.0] * 50)
@@ -235,10 +237,13 @@ def test_api002_log_history_alone_does_not_mean_losing_frames():
     assert "Link now:" in text and "3% loss" in text
     assert "12 times a day over the last 30 days" in text  # history kept as context
 
-    # The same camera with no-signal events since Blue Iris started is losing frames.
-    flaky = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.1, no_signal_count=15)])
+    # Seen live: a camera that drops for ~30 s every hour (26 no-signal events since
+    # Blue Iris started) but sends a steady 15 fps with a clean ping is not losing
+    # frames. The count is shown as context only.
+    flaky = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.1, no_signal_count=26)])
     (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=flaky), only=["API-002"])[0]
-    assert f.severity.label == "medium"
+    assert f.severity.label == "low"
+    assert "26 no-signal events" in " ".join(f.evidence)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")

@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
   reports it only if it is still down. A camera that comes back is mentioned in
   the scan notes. (Seen live: a camera that drops for about 30 seconds every hour
   was reported as high because the scan looked during one of those gaps.)
+- API-002 uses only the scan's ping test to decide that a camera is "losing
+  frames". Blue Iris's no-signal count since it started counts dropouts, which
+  NET-001 already reports; it is now shown as context only. (Seen live: the same
+  hourly-dropout camera, steady at 15 fps, was reported as medium "losing
+  frames".)
 
 ## [0.1.0] - 2026-11-21
 

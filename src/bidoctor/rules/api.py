@@ -99,13 +99,19 @@ def _probe_for(ctx: Context, cam):
 
 def _live_ok_line(ctx: Context, cam, live) -> str:
     p = _probe_for(ctx, cam)
-    parts = ["no no-signal events since Blue Iris started"]
+    parts = []
     if p and p.sent:
         p95 = p.percentile(95) or 0
         parts.append(f"ping test {p.loss_pct:.0f}% loss, 95th percentile {p95:.0f} ms")
     else:
         parts.append("no network test in this scan")
-    return "Link now: " + "; ".join(parts)
+    line = "Link now: " + "; ".join(parts)
+    if live.no_signal_count:
+        line += (
+            f". Blue Iris counted {live.no_signal_count} no-signal events since it started; "
+            "those are dropouts, not lost frames"
+        )
+    return line
 
 
 def _recent_loss_rate(ctx: Context, cam) -> float:
@@ -120,21 +126,20 @@ def _recent_loss_rate(ctx: Context, cam) -> float:
 def _link_trouble(ctx: Context, cam, live) -> bool:
     """Live signs that frames are being lost right now, rather than never sent.
 
-    Only current evidence counts: no-signal events since Blue Iris last started, and
-    the scan's ping test. The 30-day log history is deliberately not used here. A
-    camera that dropped often last week but delivers a steady, low frame rate now is
-    a settings mismatch today (NET-001 already reports the history).
+    Only the scan's own ping test counts. Two things are deliberately not used:
+    the 30-day log history, and Blue Iris's no-signal count since it started
+    (``nNoSignal``). Both count dropouts, where the stream stops and Blue Iris
+    reconnects. NET-001 already reports those. A camera that drops for 30 seconds
+    every hour but otherwise sends a steady 15 fps is not losing frames.
+    (Seen live: such a camera was reported as "losing frames" because of its
+    nNoSignal count.)
     """
-    if (live.no_signal_count or 0) > 0:
-        return True
     p = _probe_for(ctx, cam)
     return bool(p and p.sent and (p.loss_pct >= 5 or (p.percentile(95) or 0) >= 300))
 
 
 def _trouble_evidence(ctx: Context, cam, live) -> list[str]:
     out = []
-    if live.no_signal_count:
-        out.append(f"No-signal events since Blue Iris started: {live.no_signal_count}")
     p = _probe_for(ctx, cam)
     if p and p.sent:
         out.append(
