@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-21
+
+First release: a one-off scan of a Blue Iris PC with 32 checks, an HTML and JSON
+report, and optional live checks through the Blue Iris web API.
+
 ### Added
 - Project skeleton, CI on Windows, and personal-data guards (pre-commit hook,
   commit-message check, CI scan, release scan).
