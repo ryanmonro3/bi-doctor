@@ -72,7 +72,15 @@ def drive_of(path: str | None) -> str | None:
     return path[0].upper() + ":"
 
 
-LIST_SECTIONS = {"firewall_rules", "listening", "volumes", "physical_disks", "adapters", "gpus"}
+LIST_SECTIONS = {
+    "firewall_rules",
+    "listening",
+    "volumes",
+    "physical_disks",
+    "adapters",
+    "gpus",
+    "system_events",
+}
 
 
 def sysinfo_section(ctx: Context, name: str):

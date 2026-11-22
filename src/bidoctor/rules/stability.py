@@ -201,6 +201,89 @@ def no_dumps(ctx: Context):
     )
 
 
+SYSTEM_EVENT_LABELS = {
+    "hardware_error": "Uncorrected hardware errors (WHEA)",
+    "hardware_corrected": "Corrected hardware errors (WHEA)",
+    "display_reset": "Graphics driver resets (Display 4101)",
+    "disk_error": "Disk or storage driver errors",
+}
+SYSTEM_EVENT_FIX = {
+    "hardware_error": "Windows recorded hardware errors it could not correct. Event Viewer > "
+    "System > WHEA-Logger names the part (processor, memory, PCIe device). Run Windows "
+    "Memory Diagnostic, check temperatures and the power supply, and update the BIOS.",
+    "hardware_corrected": "Many corrected hardware errors can be the first sign of failing "
+    "memory, a processor problem or a PCIe device. Check the WHEA-Logger events in Event "
+    "Viewer and update the BIOS and chipset drivers.",
+    "display_reset": "The graphics driver stopped responding and Windows reset it. Update the "
+    "graphics driver from the PC or chip maker. If Blue Iris uses hardware decoding, turning "
+    "it off for a few days shows whether it is involved.",
+    "disk_error": "Windows logged disk or storage errors. Check the disk's health (STO-003), "
+    "its cable and the storage driver, and back up recordings you need.",
+}
+
+
+@rule(
+    "STB-006",
+    "Windows reported hardware errors or graphics driver resets",
+    CAT,
+    thresholds={"min_corrected": 10, "near_crash_s": 300},
+)
+def system_log_errors(ctx: Context):
+    events = []
+    cutoff = ctx.current_time() - WINDOW
+    for e in sysinfo_section(ctx, "system_events") or []:
+        kind, when = e.get("kind"), _utc(e.get("time"))
+        if kind in SYSTEM_EVENT_LABELS and when and when >= cutoff:
+            events.append((when, kind))
+    if not events:
+        return
+    counts: dict[str, int] = {}
+    for _, kind in events:
+        counts[kind] = counts.get(kind, 0) + 1
+    if counts.get("hardware_corrected", 0) < ctx.threshold("STB-006", "min_corrected"):
+        counts.pop("hardware_corrected", None)
+    if not counts:
+        return
+    near = timedelta(seconds=ctx.threshold("STB-006", "near_crash_s"))
+    crashes = sorted(c.time for c in _recent_crashes(ctx))
+    ev = []
+    for kind in SYSTEM_EVENT_LABELS:
+        if kind not in counts:
+            continue
+        times = [t for t, k in events if k == kind]
+        before = sum(
+            1
+            for t in times
+            if (i := bisect_right(crashes, t)) < len(crashes) and crashes[i] - t <= near
+        )
+        line = f"{SYSTEM_EVENT_LABELS[kind]}: {counts[kind]} in the last 30 days"
+        if crashes:
+            line += f", {before} followed by a Blue Iris crash within {near.seconds // 60} minutes"
+        ev.append(line)
+    sev = Severity.MEDIUM
+    if "hardware_error" in counts:
+        sev = Severity.HIGH
+    elif set(counts) == {"hardware_corrected"}:
+        sev = Severity.LOW
+    yield make(
+        "STB-006",
+        sev,
+        "Windows logged hardware or driver problems in the last 30 days. Faulty hardware, "
+        "graphics driver resets and disk errors can freeze or crash Blue Iris and look like "
+        "a Blue Iris problem.",
+        evidence=ev,
+        fix=[SYSTEM_EVENT_FIX[k] for k in SYSTEM_EVENT_LABELS if k in counts],
+    )
+
+
+def _utc(text) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
 # Cameras reconnect when Blue Iris starts; those reconnects are not dropouts.
 STARTUP_GRACE = timedelta(minutes=2)
 

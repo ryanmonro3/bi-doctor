@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The format follows
     network or outside. Addresses and user names are not shown or stored.
   - AI-001 "AI is slow to check alerts" and AI-002 "Blue Iris's AI reported
     errors", for the built-in AI only. The old remote-AI settings are ignored.
+- STB-006 "Windows reported hardware errors or graphics driver resets": the
+  Windows data script also reads the System log for the last 30 days (WHEA
+  hardware errors, Display 4101 driver resets, disk and storage driver errors),
+  and the check says how many came shortly before a Blue Iris crash.
 - Rules settings (`docs/settings.md`): `bidoctor mute <key or ID>` (with `--days`,
   `--until`, `--reason`) and `bidoctor unmute`; `bidoctor rules off|on <ID>`;
   `bidoctor rules set <ID> <name> <value>` and `rules reset`; `bidoctor rules

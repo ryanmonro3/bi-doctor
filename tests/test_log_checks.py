@@ -178,6 +178,55 @@ def test_stb007_needs_crashes_and_logs():
     assert run(Context(history=History([], [], [], [], None, None)), "STB-007") == []
 
 
+# --- STB-006 (System log, from the Windows data script) -------------------------------
+
+
+NOW = datetime(2026, 11, 20, tzinfo=UTC)
+
+
+def sys_event(kind, minutes_before_now):
+    t = NOW - timedelta(minutes=minutes_before_now)
+    return {"kind": kind, "provider": "x", "id": 1, "level": 2, "time": t.isoformat()}
+
+
+def stb006(events, crashes=()):
+    history = History([crash(NOW - timedelta(minutes=m)) for m in crashes], [], [], [], None, None)
+    ctx = Context(sysinfo={"system_events": events}, history=history, now=NOW)
+    return run(ctx, "STB-006")
+
+
+def test_stb006_severity_by_kind_and_events_before_crashes():
+    (f,) = stb006([sys_event("hardware_error", 60)])
+    assert f.severity.label == "high" and "WHEA-Logger" in " ".join(f.fix)
+    # A driver reset 2 minutes before a crash, another one not near any crash.
+    (f,) = stb006([sys_event("display_reset", 62), sys_event("display_reset", 600)], crashes=[60])
+    assert f.severity.label == "medium"
+    assert (
+        "Graphics driver resets (Display 4101): 2 in the last 30 days, 1 followed by a "
+        "Blue Iris crash within 5 minutes" in f.evidence
+    )
+    (f,) = stb006([sys_event("disk_error", 10)])
+    assert f.severity.label == "medium" and "STO-003" in " ".join(f.fix)
+
+
+def test_stb006_corrected_errors_need_a_count_and_old_events_are_ignored():
+    assert stb006([sys_event("hardware_corrected", m) for m in range(9)]) == []
+    (f,) = stb006([sys_event("hardware_corrected", m) for m in range(10)])
+    assert f.severity.label == "low"
+    assert stb006([sys_event("display_reset", 31 * 24 * 60)]) == []  # over 30 days ago
+    assert stb006([{"kind": "display_reset", "time": "not a time"}]) == []
+    assert stb006([]) == []
+
+
+def test_stb006_section_from_the_script_is_a_list():
+    from bidoctor.discovery.sysinfo import normalize
+
+    # ConvertTo-Json turns one event into an object and none into null.
+    one = normalize({"system_events": sys_event("disk_error", 5)})
+    assert isinstance(one["system_events"], list) and len(one["system_events"]) == 1
+    assert normalize({"system_events": None})["system_events"] == []
+
+
 # --- DB-001 -----------------------------------------------------------------------
 
 

@@ -54,6 +54,29 @@ function ConvertTo-FirewallInfo {
     }
 }
 
+function Get-SystemEventKind {
+    <#
+        What a System-log event means for bi-doctor, or $null to skip it.
+        Level: 1 critical, 2 error, 3 warning, 4 information. WHEA logs corrected
+        errors as warnings and uncorrected ones as errors. Disk-related providers count
+        from warning up, so NTFS's routine "volume is healthy" (information) is skipped.
+    #>
+    param([string]$Provider, [int]$Id, [int]$Level)
+    if ($Provider -eq 'Microsoft-Windows-WHEA-Logger') {
+        if ($Level -ge 1 -and $Level -le 2) { return 'hardware_error' }
+        return 'hardware_corrected'
+    }
+    if ($Provider -eq 'Display' -and $Id -eq 4101) { return 'display_reset' }
+    if ($Provider -in (Get-DiskProvider) -and $Level -ge 1 -and $Level -le 3) { return 'disk_error' }
+    $null
+}
+
+function Get-DiskProvider {
+    # StorPort is not here: it writes to its own log, and asking for it in the System
+    # log throws "The parameter is incorrect".
+    'disk', 'stornvme', 'storahci', 'Microsoft-Windows-Ntfs'
+}
+
 if ($FunctionsOnly) { return }
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -155,6 +178,25 @@ Try-Section 'local_dumps' {
         $v = Get-ItemProperty $k
         [ordered]@{ folder = $v.DumpFolder; type = $v.DumpType; count = $v.DumpCount }
     } else { $null }
+}
+Try-Section 'system_events' {
+    # One query per provider, each in its own try: a provider that is missing or
+    # rejected on this PC must not hide the others.
+    $since = (Get-Date).AddDays(-30)
+    $queries = @(@{ ProviderName = 'Microsoft-Windows-WHEA-Logger' }, @{ ProviderName = 'Display'; Id = 4101 }) +
+        @(Get-DiskProvider | ForEach-Object { @{ ProviderName = $_; Level = 1, 2, 3 } })
+    @(foreach ($q in $queries) {
+            $q.LogName = 'System'; $q.StartTime = $since
+            try { $found = @(Get-WinEvent -FilterHashtable $q -MaxEvents 200 -ErrorAction Stop) }
+            catch { $found = @() }  # includes "No events were found"
+            foreach ($e in $found) {
+                $kind = Get-SystemEventKind -Provider $e.ProviderName -Id $e.Id -Level $e.Level
+                if ($kind) {
+                    [ordered]@{ kind = $kind; provider = $e.ProviderName; id = $e.Id; level = [int]$e.Level
+                        time = $e.TimeCreated.ToUniversalTime().ToString('o') }
+                }
+            }
+        })
 }
 Try-Section 'elevated' {
     ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(

@@ -34,6 +34,7 @@ LIST_SECTIONS = (
     "firewall_profiles",
     "listening",
     "adapters",
+    "system_events",
 )
 
 

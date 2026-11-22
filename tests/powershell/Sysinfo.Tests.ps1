@@ -70,6 +70,27 @@ Describe 'ConvertTo-FirewallInfo' {
     }
 }
 
+Describe 'Get-SystemEventKind' {
+    It 'splits WHEA errors into uncorrected and corrected' {
+        Get-SystemEventKind -Provider 'Microsoft-Windows-WHEA-Logger' -Id 18 -Level 2 | Should -Be 'hardware_error'
+        Get-SystemEventKind -Provider 'Microsoft-Windows-WHEA-Logger' -Id 1 -Level 1 | Should -Be 'hardware_error'
+        Get-SystemEventKind -Provider 'Microsoft-Windows-WHEA-Logger' -Id 17 -Level 3 | Should -Be 'hardware_corrected'
+    }
+    It 'keeps only display driver resets (4101) from Display' {
+        Get-SystemEventKind -Provider 'Display' -Id 4101 -Level 3 | Should -Be 'display_reset'
+        Get-SystemEventKind -Provider 'Display' -Id 4100 -Level 3 | Should -BeNullOrEmpty
+    }
+    It 'counts disk events from warning up and skips information' {
+        Get-SystemEventKind -Provider 'disk' -Id 7 -Level 2 | Should -Be 'disk_error'
+        Get-SystemEventKind -Provider 'stornvme' -Id 11 -Level 3 | Should -Be 'disk_error'
+        # Seen live: 34 "volume is healthy" NTFS notices a month, all information.
+        Get-SystemEventKind -Provider 'Microsoft-Windows-Ntfs' -Id 98 -Level 4 | Should -BeNullOrEmpty
+    }
+    It 'skips other providers' {
+        Get-SystemEventKind -Provider 'Service Control Manager' -Id 7031 -Level 2 | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Whole script on this PC' {
     It 'prints one JSON object with every section, each data or an error' {
         $saved = $env:PSModulePath  # Windows PowerShell must not load PowerShell 7 modules
@@ -81,7 +102,7 @@ Describe 'Whole script on this PC' {
         $line = @($out | Where-Object { "$_".StartsWith('{') })[-1]
         $line | Should -Not -BeNullOrEmpty
         $data = $line | ConvertFrom-Json
-        foreach ($name in 'os', 'power', 'volumes', 'gateway', 'timezone', 'firewall_rules', 'listening', 'adapters') {
+        foreach ($name in 'os', 'power', 'volumes', 'gateway', 'timezone', 'firewall_rules', 'listening', 'adapters', 'system_events') {
             $data.PSObject.Properties.Name | Should -Contain $name
         }
         $data.os.caption | Should -Match 'Windows'
