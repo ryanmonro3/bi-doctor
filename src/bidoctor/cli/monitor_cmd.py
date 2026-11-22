@@ -97,8 +97,16 @@ def cmd_status(args: argparse.Namespace) -> int:
         print("The monitor has not run yet on this PC.")
         return 1
     alive = is_alive(hb, now)
-    state = "running" if alive else "not running"
-    print(f"Monitor: {state} (last update {_ago(hb.get('updated'), now)})")
+    if alive:
+        state = "running"
+    elif hb.get("stopped"):
+        state = f"stopped {_ago(hb.get('stopped'), now)}"
+    else:
+        state = "not running"
+    print(
+        f"Monitor: {state}"
+        + ("" if hb.get("stopped") else f" (last update {_ago(hb.get('updated'), now)})")
+    )
     started = hb.get("started")
     if started:
         when = datetime.fromtimestamp(float(started))

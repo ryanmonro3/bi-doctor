@@ -180,6 +180,9 @@ def test_threaded_run_writes_a_heartbeat_and_stops(tmp_path):
     assert not runner.is_alive()
     hb = read_heartbeat(tmp_path)
     assert hb["collectors"]["ticker"]["runs"] >= 1
+    assert hb["stopped"] == hb["updated"]
+    assert not is_alive(hb, hb["updated"] + 5)
+    hb["stopped"] = None
     assert is_alive(hb, hb["updated"] + 5) and not is_alive(hb, hb["updated"] + 300)
     assert is_alive(None, 0) is False
 

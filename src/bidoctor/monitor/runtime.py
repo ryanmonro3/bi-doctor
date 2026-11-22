@@ -194,6 +194,7 @@ class Monitor:
         self.notes: list[str] = []
         self._log = log or (lambda _m: None)
         self.writer: Writer | None = None
+        self.stopped: float | None = None
         self._lock_file = None
 
     # --- shared by the threaded run and step() --------------------------------
@@ -232,6 +233,7 @@ class Monitor:
             "build": build_info(),
             "started": self.started,
             "updated": now,
+            "stopped": self.stopped,
             "collectors": {name: st.to_dict() for name, st in self.status.items()},
             "state": {c.name: c.state() for c in self.collectors},
             "store": info,
@@ -280,6 +282,7 @@ class Monitor:
                 c.stop()
             except Exception as exc:  # noqa: BLE001
                 self._log(f"{c.name} did not stop cleanly: {exc}")
+        self.stopped = now
         if self.writer is not None:
             self.writer.flush(now, everything=True)
             self.write_heartbeat(now)
@@ -386,5 +389,7 @@ def read_heartbeat(data_dir: Path) -> dict[str, Any] | None:
 
 
 def is_alive(heartbeat: dict[str, Any] | None, now: float, slack: float = 3 * FLUSH_EVERY) -> bool:
-    """The monitor wrote its heartbeat recently."""
-    return bool(heartbeat) and now - float(heartbeat.get("updated") or 0) <= slack
+    """The monitor wrote its heartbeat recently and did not say it stopped."""
+    if not heartbeat or heartbeat.get("stopped"):
+        return False
+    return now - float(heartbeat.get("updated") or 0) <= slack
