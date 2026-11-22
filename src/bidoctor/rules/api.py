@@ -52,22 +52,25 @@ def low_fps(ctx: Context):
         ratio = live.fps / cam.expected_fps
         if ratio >= 0.6:
             continue
+        # For a network camera, expected_fps is Blue Iris's "max frame rate": the
+        # highest rate it has seen from the camera. Blue Iris raises it by itself but
+        # never lowers it, so it is a reference point, not a setting.
         evidence = [
             f"Live frame rate {live.fps:g} fps (Blue Iris API)",
-            f"Blue Iris setting {cam.expected_fps:g} fps",
+            f"Blue Iris max frame rate {cam.expected_fps:g} fps (the highest rate it "
+            "has seen from this camera)",
         ]
         if _link_trouble(ctx, cam, live):
             yield make(
                 "API-002",
                 Severity.MEDIUM,
-                f"{cam.name} delivers {live.fps:g} frames per second, but Blue Iris is set "
-                f"for {cam.expected_fps:g}, and the camera's link is unstable right now. "
-                "Frames are probably being lost on the way.",
+                f"{cam.name} delivers {live.fps:g} frames per second, well below the "
+                f"{cam.expected_fps:g} Blue Iris has seen from it, and the camera's link is "
+                "unstable right now. Frames are probably being lost on the way.",
                 evidence=evidence + _trouble_evidence(ctx, cam, live) + _history_note(ctx, cam),
                 fix=[
                     "Improve the camera's network link (Wi-Fi signal, cable, switch port).",
-                    "Lower the camera's bitrate or frame rate in its own web page, then set "
-                    "the same frame rate in Blue Iris.",
+                    "Lower the camera's bitrate or frame rate in its own web page.",
                 ],
                 subject=cam.name,
             )
@@ -76,16 +79,17 @@ def low_fps(ctx: Context):
                 "API-002",
                 Severity.LOW,
                 f"{cam.name} delivers a steady {live.fps:g} frames per second, but Blue Iris "
-                f"is set for {cam.expected_fps:g}. The link is fine right now, so the camera "
-                "is most likely configured for a lower frame rate than Blue Iris expects.",
+                f"has seen up to {cam.expected_fps:g} from it. The link is fine right now, so "
+                "the camera is most likely set to a lower frame rate than it used to send.",
                 evidence=evidence + [_live_ok_line(ctx, cam, live)] + _history_note(ctx, cam),
                 fix=[
-                    "Set the same frame rate in the camera's own web page and in Blue Iris "
-                    "(camera settings, Video tab). A mismatch can upset motion detection "
-                    "timing and the recorded frame rate.",
+                    "If you lowered the camera's frame rate on purpose, recording is fine. "
+                    "Blue Iris never lowers its max frame rate by itself; set it to the "
+                    "camera's rate in camera settings > Video to clear this finding.",
+                    "If you did not, check the frame rate in the camera's own web page.",
                 ],
                 subject=cam.name,
-                title="Camera frame rate does not match its Blue Iris setting",
+                title="Camera sends fewer frames than Blue Iris has seen from it",
             )
 
 

@@ -192,7 +192,9 @@ def no_dumps(ctx: Context):
             r'reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
             r'\BlueIris.exe" /v DumpType /t REG_DWORD /d 2 /f',
             r'reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
-            r'\BlueIris.exe" /v DumpCount /t REG_DWORD /d 3 /f',
-            "Full dumps can be several GB each; keep DumpCount small.",
+            r'\BlueIris.exe" /v DumpCount /t REG_DWORD /d 10 /f',
+            "These are the values the Blue Iris guide suggests, with a fixed folder that "
+            "works whether Blue Iris runs as a service or on the desktop. A full dump is "
+            "about the size of Blue Iris's memory use, so keep room for 10 on that drive.",
         ],
     )

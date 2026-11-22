@@ -1,5 +1,6 @@
 """Rules: a known-answer test on the sanitised real system plus pass/fail cases per rule."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -185,8 +186,10 @@ def test_cam002_no_sub_stream():
     bad = bi_with(camera("a", mainxres=2560, mainyres=1440))
     good = bi_with(camera("a", mainxres=2560, mainyres=1440, ip_subpath="/s2"))
     small = bi_with(camera("a", mainxres=640, mainyres=360))
+    hd = bi_with(camera("a", mainxres=1920, mainyres=1080))  # "2 MP": guide says over 2 MP
     assert run(Context(bi=bad), "CAM-002")
     assert not run(Context(bi=good), "CAM-002") and not run(Context(bi=small), "CAM-002")
+    assert not run(Context(bi=hd), "CAM-002")
 
 
 def test_cam003_short_watchdog():
@@ -400,6 +403,14 @@ def test_sys003_defender():
     covered = {"defender": {"exclusion_paths": ["E:\\"], "exclusion_processes": ["BlueIris.exe"]}}
     assert run(Context(bi=bi, sysinfo=missing), "SYS-003")
     assert not run(Context(bi=bi, sysinfo=covered), "SYS-003")
+    clips = {"clips": {"values": {"db": "C:\\BlueIris\\db"}, "keys": {}}}
+    assert model.from_tree({"values": {}, "keys": clips}).db_path == "C:\\BlueIris\\db"
+    # The database folder must be excluded too; the program folder need not be.
+    with_db = replace(bi, db_path="C:\\BlueIris\\db", install_path="C:\\Program Files\\Blue Iris 5")
+    (f,) = run(Context(bi=with_db, sysinfo=covered), "SYS-003")
+    assert f.evidence == ["Not excluded: C:\\BlueIris\\db"]
+    db_too = {"defender": {**covered["defender"], "exclusion_paths": ["E:\\", "C:\\BlueIris"]}}
+    assert not run(Context(bi=with_db, sysinfo=db_too), "SYS-003")
 
 
 def test_sys004_log():

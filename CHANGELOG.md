@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format follows
   after two failures and wait 15 minutes to avoid a Blue Iris ban.
 - Start menu shortcut "Set Blue Iris user".
 - API-002 separates frames lost on an unstable link (medium) from a camera that
-  steadily sends fewer frames than Blue Iris is set for (low). Only live evidence
+  steadily sends fewer frames than Blue Iris has seen from it (low). Only live evidence
   (no-signal events since Blue Iris started, the scan's ping test) decides; the
   30-day log history is shown as context only.
 
@@ -89,6 +89,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - README: Blue Iris 5 is described as tested with synthetic data only.
+- Checks reviewed against the Blue Iris 6 user guide:
+  - API-002 compares with the camera's max frame rate, which for a network camera
+    is the highest rate Blue Iris has seen, not a setting. Wording and advice now
+    say so; the low form is titled "Camera sends fewer frames than Blue Iris has
+    seen from it".
+  - CAM-002 reports cameras over 2 MP, as the guide recommends, so 1080p cameras
+    without a sub stream are no longer reported.
+  - SYS-003 asks for the exclusions the guide lists: the `BlueIris.exe` process,
+    the database folder and the storage folders. The program folder is no longer
+    required. The database folder is read from the registry (`clips\db`).
+  - STB-005 suggests 10 dumps (was 3), as the guide does.
+  - STO-001's page explains how it differs from Blue Iris's own over-allocation
+    warning.
 
 ### Fixed
 - The Blue Iris API client now logs in again once when its session expires,

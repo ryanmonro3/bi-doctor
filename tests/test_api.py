@@ -185,11 +185,11 @@ def test_api002_low_fps_against_registry_setting():
     def api002(ctx):
         return [(f.severity.label, f.title) for f in run_rules(ctx, only=["API-002"])[0]]
 
-    # Steady low rate on a healthy link: a settings mismatch, reported as low.
+    # Steady low rate on a healthy link: fewer frames than before, reported as low.
     steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0)])
     ((sev, title),) = api002(Context(bi=bi, api=steady))
     assert sev == "low"
-    assert "does not match" in title
+    assert "fewer frames" in title
 
     # Same rate, but Blue Iris counted no-signal events: frames are being lost.
     lossy = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)])
@@ -230,7 +230,7 @@ def test_api002_log_history_alone_does_not_mean_losing_frames():
         0
     ]
     assert f.severity.label == "low"
-    assert "does not match" in f.title
+    assert "fewer frames" in f.title
     text = " ".join(f.evidence)
     assert "Link now:" in text and "3% loss" in text
     assert "12 times a day over the last 30 days" in text  # history kept as context

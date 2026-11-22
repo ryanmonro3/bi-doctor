@@ -76,8 +76,10 @@ def defender_exclusions(ctx: Context):
     paths = [p for p in d.get("exclusion_paths", []) if p and not str(p).startswith("N/A")]
     if any(str(p).startswith("N/A") for p in d.get("exclusion_paths", [])):
         return  # not readable without admin rights
-    wanted = [p for p in [ctx.bi.install_path] + [f.path for f in ctx.bi.storage] if p]
-    missing = [p for p in wanted if not _covered(p, paths)]
+    # The Blue Iris guide asks for the process plus the database and recording
+    # folders. The program folder is not on its list.
+    wanted = [p for p in [ctx.bi.db_path] + [f.path for f in ctx.bi.storage] if p]
+    missing = list(dict.fromkeys(p for p in wanted if not _covered(p, paths)))
     procs = [str(x).lower() for x in d.get("exclusion_processes", [])]
     proc_missing = not any(x.endswith("blueiris.exe") for x in procs)
     if not missing and not proc_missing:
@@ -88,8 +90,8 @@ def defender_exclusions(ctx: Context):
     yield make(
         "SYS-003",
         Severity.LOW,
-        "Microsoft Defender scans Blue Iris's program or recording folders. Scanning "
-        "every video file as it is written costs CPU and disk time.",
+        "Microsoft Defender scans Blue Iris or its database and recording folders. "
+        "Scanning every video file as it is written costs CPU and disk time.",
         evidence=ev,
         fix=[
             "Windows Security > Virus & threat protection > Manage settings > Exclusions: "

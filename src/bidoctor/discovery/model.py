@@ -4,8 +4,11 @@ Field mapping notes (verified on Blue Iris 6.0.9.17, compatible with 5.x):
   * ``mainxres/mainyres`` is the camera's main-stream resolution.
   * ``fullxres/fullyres`` is the sub-stream resolution when a sub stream is set.
   * ``xres/yres`` is the size Blue Iris processes and displays.
-  * ``interval`` is the expected frame interval in units of 100 ns
-    (333334 = 30 fps).
+  * ``interval`` is the camera's "max frame rate" as a frame interval in units of
+    100 ns (333334 = 30 fps). For network cameras this is not a setting: Blue Iris
+    records the highest rate it has seen and only ever raises it (Blue Iris guide,
+    camera Video tab). ``Camera.expected_fps`` holds it as frames per second.
+  * ``clips\\db`` is the Blue Iris database folder.
   * ``Watchdog\\timeout`` is stored as-is; how it maps to the seconds shown in the
     UI is not yet verified, so rules treat it with care.
 """
@@ -154,6 +157,7 @@ class BlueIris:
     ai: dict[str, Any]
     hardware_decode_global: int | None
     auto_update: bool | None
+    db_path: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -300,4 +304,5 @@ def from_tree(
         ai=dict(subtree(tree, "AI")["values"]),
         hardware_decode_global=_int(value(options, "hwaccel")),
         auto_update=_bool(value(options, "autoupdate")),
+        db_path=_str(value(subtree(tree, "clips"), "db")),
     )

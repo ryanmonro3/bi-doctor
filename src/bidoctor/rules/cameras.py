@@ -9,6 +9,8 @@ from bidoctor.rules.helpers import fmt_rate, recent_losses, window_days
 
 CAT = "Camera setup"
 
+SUB_STREAM_ABOVE_PIXELS = 1920 * 1088  # 1080p, allowing for encoders that pad to 1088
+
 
 @rule("CAM-001", "Main and sub stream are the same", CAT)
 def same_main_and_sub(ctx: Context):
@@ -35,7 +37,10 @@ def same_main_and_sub(ctx: Context):
 def no_sub_stream(ctx: Context):
     for c in ctx.bi.cameras if ctx.bi else []:
         res = c.main_resolution
-        if c.enabled and c.ip and not c.has_sub_stream and res and res.megapixels >= 2:
+        # The Blue Iris guide recommends a sub stream for cameras over 2 MP. A
+        # 1080p camera (sold as "2 MP", 2.07 million pixels) is not reported.
+        big = res and res.width * res.height > SUB_STREAM_ABOVE_PIXELS
+        if c.enabled and c.ip and not c.has_sub_stream and big:
             yield make(
                 "CAM-002",
                 Severity.LOW,
