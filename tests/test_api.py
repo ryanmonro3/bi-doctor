@@ -345,6 +345,69 @@ def test_damaged_guard_file_is_ignored(tmp_path, content):
     BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer()).login()
 
 
+class ReconnectingServer(FakeServer):
+    """camlist answers come from a list, one per call: a camera that drops and returns."""
+
+    def __init__(self, answers):
+        super().__init__()
+        self.answers = answers
+
+    def __call__(self, req, timeout=None):
+        if json.loads(req.data)["cmd"] == "camlist":
+            self.cams = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        return super().__call__(req, timeout)
+
+
+def _cam(name, ok):
+    return {
+        "optionValue": name,
+        "optionDisplay": name.title(),
+        "isEnabled": True,
+        "isOnline": ok,
+        "isNoSignal": not ok,
+        "FPS": 15.0 if ok else 0.0,
+        "error": "" if ok else "Failed to connect",
+    }
+
+
+def test_reconnecting_camera_is_rechecked_not_reported():
+    # Seen live: a camera that drops for ~30 s every hour was caught mid-reconnect
+    # and reported as "no signal right now" (high) although it was back seconds later.
+    from bidoctor.rules.engine import run_rules
+
+    answers = [
+        [_cam("cam2", False), _cam("cam3", True)],
+        [_cam("cam2", False), _cam("cam3", True)],
+        [_cam("cam2", True), _cam("cam3", True)],
+    ]
+    waits = []
+    api = BlueIrisApi("http://x", CREDS, opener=ReconnectingServer(answers))
+    snap = take_snapshot(api, recheck_seconds=60, recheck_step=15, sleep=waits.append)
+    assert waits == [15, 15]
+    assert snap.recovered == {"Cam2": 30}
+    assert snap.camera("cam2").fps == 15.0
+    assert run_rules(Context(api=snap), only=["API-001"])[0] == []
+
+
+def test_camera_still_down_after_recheck_is_reported():
+    from bidoctor.rules.engine import run_rules
+
+    waits = []
+    api = BlueIrisApi("http://x", CREDS, opener=ReconnectingServer([[_cam("cam2", False)]]))
+    snap = take_snapshot(api, recheck_seconds=60, recheck_step=15, sleep=waits.append)
+    assert waits == [15, 15, 15, 15]
+    assert snap.recovered == {}
+    (f,) = run_rules(Context(api=snap), only=["API-001"])[0]
+    assert f.severity.label == "high"
+
+
+def test_no_recheck_when_all_cameras_are_fine():
+    waits = []
+    api = BlueIrisApi("http://x", CREDS, opener=ReconnectingServer([[_cam("cam3", True)]]))
+    take_snapshot(api, recheck_seconds=60, sleep=waits.append)
+    assert waits == []
+
+
 def test_snapshot_always_logs_out():
     server = FakeServer(cams=[{"optionValue": "a", "isEnabled": True}])
     take_snapshot(BlueIrisApi("http://x", CREDS, opener=server))

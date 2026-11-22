@@ -203,7 +203,20 @@ def _live_api(
         notes.append("Live camera checks skipped: the Blue Iris web server is off.")
         return None
     say("Asking Blue Iris for live camera status")
-    return take_snapshot(BlueIrisApi.local(bi.web.port, creds, paths))
+    snap = take_snapshot(
+        BlueIrisApi.local(bi.web.port, creds, paths), recheck_seconds=RECHECK_SECONDS, say=say
+    )
+    for name, secs in snap.recovered.items():
+        notes.append(
+            f"{name} had no signal at first, but Blue Iris had it back {secs:.0f} seconds "
+            "later (it was reconnecting). Its stream losses are counted in the other checks."
+        )
+    return snap
+
+
+# How long a scan keeps looking at a camera that shows no signal before reporting it.
+# Blue Iris usually reconnects a dropped camera within about 30 seconds.
+RECHECK_SECONDS = 60
 
 
 def _default_dir(paths: Paths | None, started: datetime) -> Path:

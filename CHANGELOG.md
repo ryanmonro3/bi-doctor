@@ -12,6 +12,13 @@ All notable changes to this project are documented here. The format follows
   `log` need an administrator; `status.disks` confirms Blue Iris's
   over-allocation formula.
 
+### Fixed
+- API-001 no longer reports a camera that Blue Iris is reconnecting. When a camera
+  shows no signal, the scan asks again every 15 seconds for up to 60 seconds and
+  reports it only if it is still down. A camera that comes back is mentioned in
+  the scan notes. (Seen live: a camera that drops for about 30 seconds every hour
+  was reported as high because the scan looked during one of those gaps.)
+
 ## [0.1.0] - 2026-11-21
 
 First release: a one-off scan of a Blue Iris PC with 32 checks, an HTML and JSON
