@@ -1,141 +1,191 @@
-# bi-doctor
+<div align="center">
+
+# 🩺 bi-doctor
+
+**Find out why your Blue Iris PC drops cameras, misses recordings or crashes.**
+
+Diagnostics and background monitoring for [Blue Iris](https://blueirissoftware.com/)
+video surveillance PCs on Windows. Read-only, local, open source.
 
 [![CI](https://github.com/ryanmonro3/bi-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/ryanmonro3/bi-doctor/actions/workflows/ci.yml)
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
+![Blue Iris 6](https://img.shields.io/badge/Blue%20Iris-6-2E86C1)
+![Python 3.14](https://img.shields.io/badge/Python-3.14%20(bundled)-3776AB?logo=python&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Diagnostics and monitoring for [Blue Iris](https://blueirissoftware.com/) video
-surveillance PCs.
+[Install](#-install) · [What it checks](#-what-it-checks) · [The monitor](#-the-monitor) ·
+[Privacy](docs/privacy.md) · [Roadmap](ROADMAP.md) · [Docs](docs/README.md)
 
-bi-doctor helps you work out whether recording gaps, camera dropouts or crashes come
-from Blue Iris itself, from the Windows PC it runs on, or from the network and the
-cameras. It has two parts:
+</div>
 
-* **A scan** reads your Blue Iris settings and logs, Windows' crash history and
-  settings, tests the network to every camera, and gives you a list of findings.
-  Each finding comes with the evidence and what to do about it.
-* **A monitor** runs in the background and records camera, network and Blue Iris
-  health around the clock, so that when something goes wrong, the minutes before it
-  are on record. It runs the same checks every 15 minutes and tracks when each
-  problem started and whether it has gone away.
+---
 
-It only reads. It never changes Blue Iris, Windows or camera settings, and never logs
-in to your cameras.
+When a camera goes black or a recording has a gap, the cause can be in three places:
+**Blue Iris itself**, the **Windows PC** it runs on, or the **network and the
+cameras**. bi-doctor gathers the evidence from all three and tells you which one it
+is, what it found and what to do about it.
 
-> **Status:** 0.1 (the scan) is released. The monitor is in development for 0.2:
-> recording, findings over time, crash pages, notes and the daily report work now. A
-> week of testing on a real Blue Iris PC comes before the release.
-> See the [roadmap](ROADMAP.md).
+- **🔍 Scan:** reads your Blue Iris settings and logs, Windows' crash history and
+  settings, tests the network to every camera, and gives you a report of findings.
+  Each finding comes with the evidence and the fix.
+- **📈 Monitor** *(coming in 0.2)*: runs in the background and keeps a record of camera,
+  network, memory and Blue Iris health. When Blue Iris crashes, you get a page
+  showing the half hour before it. Every night, a daily report.
 
-## Install
+> [!IMPORTANT]
+> **bi-doctor only reads.** It never changes Blue Iris, Windows or camera settings,
+> never logs in to your cameras, and sends nothing anywhere.
+
+> [!NOTE]
+> **Status:** 0.1 (the scan) is released. The monitor (0.2) is built and in a
+> week-long test on a real Blue Iris PC before its release. See the
+> [roadmap](ROADMAP.md).
+
+## ✨ What a finding looks like
+
+Every finding says what is wrong, shows the evidence, and says what to do. For example:
+
+```text
+[MEDIUM] Blue Iris crashes soon after a camera's stream drops (Garage)
+  31 of 140 Blue Iris crashes in the last 30 days came within 10 seconds after
+  Garage lost its stream or reconnected. That is 9 times more than chance would
+  give. This shows timing, not proof, but it points to Blue Iris failing while it
+  handles this camera's dropouts.
+  Evidence
+   - The 10 seconds after this camera's dropouts and reconnects make up 0.8% of the
+     time, so by chance about 3.4 crashes would fall in them
+   - Delay from the dropout to the crash: median 4 s, from 1 to 9 s
+   - After a stream loss: 22; after a reconnect: 9
+  What to do
+   - To test it, disable this camera in Blue Iris for a day or two and compare the
+     number of crashes (STB-001). Turn it back on afterwards.
+   - Make the camera drop less often: see the NET-001 and NET-003 findings for it.
+  Key STB-007@camera:garage · to mute: bidoctor mute STB-007@camera:garage
+```
+
+*(Camera names and numbers are made up for this example.)*
+
+The report opens in your browser. Findings you have dealt with can be muted, and
+every check can be turned off or tuned ([settings](docs/settings.md)).
+
+## 🚀 Install
 
 1. Download the latest `bi-doctor-<version>.zip` from
-   [Releases](https://github.com/ryanmonro3/bi-doctor/releases) and check it against
-   `SHA256SUMS` if you like:
-   `Get-FileHash .\bi-doctor-<version>.zip -Algorithm SHA256`
-2. Right-click the zip > Properties > tick **Unblock** if shown > OK, then extract it.
+   [Releases](https://github.com/ryanmonro3/bi-doctor/releases). If you like, check it
+   against `SHA256SUMS`: `Get-FileHash .\bi-doctor-<version>.zip -Algorithm SHA256`
+2. Right-click the zip > **Properties** > tick **Unblock** if shown > **OK**, then
+   extract it.
 3. Double-click **install.cmd** and allow the administrator prompt.
 
 The installer downloads a private copy of Python from python.org's official package,
-checks its signature, and installs everything in `C:\Program Files\bi-doctor`. It
-does not change your system Python or install anything else. Running it again
-upgrades bi-doctor and keeps your settings, data and reports.
+checks its signature, and installs everything in `C:\Program Files\bi-doctor`. Your
+system Python, if you have one, is not touched. Running the installer again upgrades
+bi-doctor and keeps your settings, data and reports.
 
-## Use
+**Requirements:** Windows 10 or 11 · Blue Iris 6 (tested on 6.0.9 and 6.1.6) · internet
+access during installation. Blue Iris 5 should work but has only been tested with
+synthetic data; reports from 5.x users are welcome.
+
+## 🧭 Use
 
 Everything is in **Start > All apps > bi-doctor**. Each shortcut asks for
 administrator rights, because bi-doctor's data is readable only by administrators.
 
 | Shortcut | What it does |
 |---|---|
-| **Run setup** | Tag each camera as wired or Wi-Fi and set your location (used to tell day from night). Do this first. Setup ends by offering to install the monitor. |
-| **Run scan** | Checks Blue Iris, Windows and the cameras. Takes about 1½ minutes, mostly a 60-second network test. |
-| **Open latest report** | Opens the last scan's report in your browser. |
-| **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
-| **Monitor status** | Shows whether the monitor is running, what it has recorded, and the open findings with when each was first and last seen. |
-| **Add note** | Puts a timestamped note on the monitor's timeline, for example after moving an access point, so you can match a change to what happened next. |
-| **Uninstall bi-doctor** | Removes the program and the monitor. Your settings, data and reports stay unless you choose to remove them. |
+| ⚙️ **Run setup** | Tag each camera as wired or Wi-Fi and set your location (used to tell day from night). Do this first. Setup ends by offering to install the monitor. |
+| 🔍 **Run scan** | Checks Blue Iris, Windows and the cameras. About 1½ minutes, mostly a 60-second network test. |
+| 📄 **Open latest report** | Opens the last scan's report in your browser. |
+| 👤 **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
+| 📈 **Monitor status** | Whether the monitor is running, what it has recorded, and the open findings with when each was first and last seen. |
+| 📝 **Add note** | Puts a timestamped note on the monitor's timeline, for example "moved the access point", so you can match a change to what happened next. |
+| 🗑️ **Uninstall bi-doctor** | Removes the program and the monitor. Your settings, data and reports stay unless you choose to remove them. |
 
+> [!TIP]
+> A good routine: run a scan, fix the highest finding you can, change one thing at a
+> time, and scan again a day or two later. Findings from the logs cover the last 30
+> days, so they improve gradually; the network test and live checks show a change at
+> once. With the monitor installed, **Monitor status** keeps the findings up to date
+> for you.
 
-A good routine: run a scan, fix the highest finding you can, wait a day or two,
-scan again. Findings from the logs cover the last 30 days, so they improve
-gradually; the network test and live checks show a change immediately. With the
-monitor installed, **Monitor status** shows the same findings, kept up to date.
+## ✅ What it checks
 
-## The monitor
+**39 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
-The monitor is optional and needs your consent to install. It runs as a Windows
-scheduled task:
+| Area | Checks |
+|---|---|
+| 📷 **Camera setup** | Main and sub streams, watchdog timeout for the active profile, duplicate cameras |
+| 🌐 **Network** | Dropouts per camera, dropouts that cluster in daylight, latency and packet loss, unreachable devices, wired versus Wi-Fi |
+| 💥 **Stability** | Blue Iris crashes and whether they repeat at the same place, crashes that follow a camera's stream dropping, decoder and recording errors, hardware errors and graphics driver resets, unexpected shutdowns, low memory, crash dumps |
+| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors |
+| 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris |
+| 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI |
+| 🖥️ **System** | Location, sleep, antivirus exclusions, log saving |
+| 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses |
 
-* as SYSTEM, so it works with nobody logged in, at below-normal priority
-* starts with Windows, and is restarted within 5 minutes if it stops
-* uses about 50 MB of memory (measured on an 8-camera system)
+After a Blue Iris update, the crash checks judge the new version on its own, so you
+can see within days whether the update helped.
 
-What it records:
+## 📈 The monitor
+
+> [!NOTE]
+> The monitor arrives in **0.2**. It is optional and is installed only if you say yes.
+
+It runs as a Windows scheduled task: as **SYSTEM** (so it works with nobody logged
+in), at **below-normal priority**, starting with Windows and restarted within 5
+minutes if it ever stops.
+
+**What it costs**, measured on an 8-camera system: about **0.25% CPU**, **60–80 MB**
+of memory, **15 MB a day** of disk writes and about **150 MB** on disk for 30 days of
+one-minute detail.
+
+<details>
+<summary><b>What it records</b></summary>
 
 | Source | How often | What |
 |---|---|---|
 | Ping and port checks | every second (adjustable) / every minute | Loss and latency to each camera, the router and the internet; whether each camera's stream port answers |
 | Blue Iris web API | every 15 seconds | Frame rate and bitrate per camera, cameras going offline, Blue Iris CPU and memory, disk and folder use |
-| Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times, decoder and database errors, failed web logins (counted, without addresses or user names) |
-| Windows | every minute | Blue Iris crashes, hardware errors, graphics driver resets, disk errors, unexpected shutdowns |
-| Blue Iris process and memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM in use and committed memory against the commit limit (RAM plus page file) |
+| Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times, decoder and database errors, failed web logins (counted; addresses and user names are not kept) |
+| Windows events | every minute | Blue Iris crashes, hardware errors, graphics driver resets, disk errors, unexpected shutdowns |
+| Blue Iris process and PC memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM and committed memory against the commit limit |
 | Settings | every 15 minutes (Windows: hourly) | Blue Iris and Windows settings, stored only when they change, with the differences |
 
-Data is kept for 30 days at one-minute detail (`retention_days`, 7–365) and for a
-year as hourly summaries: about 5 MB a day, 150 MB in total, in
-`C:\ProgramData\bi-doctor\data`.
+One-minute detail is kept for 30 days (`retention_days`, 7–365) and hourly summaries
+for a year, in `C:\ProgramData\bi-doctor\data`.
 
-After each Blue Iris crash the monitor writes a crash page in
-`C:\ProgramData\bi-doctor\reports\crashes`: a timeline from 30 minutes before to 5
-minutes after, and what happened just before (which camera lost its stream, how many
-seconds before; the last AI check; Windows hardware or driver events). Every night it
-writes a daily report in `reports\daily`: per camera stream losses, frame rate,
-bitrate, link quality and AI times; crashes; errors; storage against the folder limits;
-settings changes, notes, and findings opened or resolved.
+</details>
 
-```
-bidoctor monitor install      # asks first; --yes skips the question
-bidoctor monitor status [--json]
-bidoctor monitor uninstall    # stops it and removes the task; keeps the data
-bidoctor monitor run [--minutes N]   # in this window, for testing
-```
+What you get from it:
 
-## What it checks
+- **💥 Crash pages.** About 12 minutes after a Blue Iris crash, a page with a timeline
+  from 30 minutes before to 5 minutes after, and a **"Just before the crash"**
+  section: which camera lost its stream and how many seconds before, the last AI
+  check, memory, and any Windows hardware or driver event.
+- **📅 Daily reports.** Every night: stream losses, frame rate, bitrate, link quality
+  and AI times for each camera; crashes; errors; memory; storage against the folder
+  limits; settings changes, notes, and findings opened or resolved.
+- **🔁 Findings over time.** The checks run every 15 minutes on the recorded data.
+  Each finding shows when it was first and last seen, and resolves on its own after
+  24 hours without being seen.
+- **📝 Notes.** `bidoctor note "new PoE switch"` puts your changes on the same timeline.
 
-39 checks in eight areas. Each has its own page under [docs/rules](docs/rules):
+## ⌨️ Command line
 
-* **Camera setup:** main and sub streams, watchdog timeout for the active profile,
-  duplicate cameras
-* **Network:** dropouts per camera, dropouts that cluster in daylight, latency and
-  packet loss, unreachable devices, wired versus Wi-Fi
-* **Stability:** Blue Iris crashes and whether they repeat at the same place,
-  crashes that follow a camera's stream dropping, decoder and recording errors,
-  hardware errors and graphics driver resets, unexpected Windows shutdowns, low
-  memory, crash dumps
-* **Storage:** storage limits versus drive size, recordings on the Windows drive,
-  disk health, database write errors
-* **Security:** web server exposure and HTTPS, failed web logins, firewall profiles,
-  remote administration, out-of-date Blue Iris
-* **AI:** slow alert checks and errors from Blue Iris's built-in AI
-* **System:** location, sleep, antivirus exclusions, log saving
-* **Live status** (with a saved Blue Iris user): cameras without signal, cameras
-  losing frames, the Blue Iris account bi-doctor uses
+The shortcuts run the `bidoctor` command, which you can also use in an administrator
+terminal.
 
-You can mute a finding, turn a check off or change its thresholds. See
-[Settings](docs/settings.md).
+<details>
+<summary><b>All commands</b></summary>
 
-## Command line
-
-The shortcuts run the `bidoctor` command, which you can also use in an
-administrator terminal:
-
-```
+```text
 bidoctor setup
 bidoctor scan [--seconds 30] [--no-network] [--json]
 bidoctor open
 bidoctor set-credentials
 bidoctor api-probe
 bidoctor monitor install | status | uninstall | run
-bidoctor note [text]
+bidoctor note [text] [--time "2026-11-22 21:03"]
 bidoctor report crash [--latest | --time "2026-11-22 17:41"]
 bidoctor report daily [--date 2026-11-22 | today]
 bidoctor rules [off | on | set | reset]
@@ -145,24 +195,38 @@ bidoctor discover [--system]
 bidoctor selftest
 ```
 
-## Privacy
+Output formats that other tools can rely on are described in
+[stable formats](docs/formats.md).
 
-bi-doctor runs entirely on your PC and sends nothing anywhere. See
-[Privacy](docs/privacy.md) for what it reads, what it stores and where.
+</details>
 
-## Requirements
+## 🔒 Privacy
 
-* Windows 10 or 11
-* Blue Iris 6 (tested on 6.0.9.17). Blue Iris 5 should work but has only been tested
-  with synthetic data; reports from 5.x users are welcome.
-* Internet access during installation (to download Python)
+bi-doctor runs entirely on your PC. It has no telemetry, no update check and no cloud
+service. Its data lives in `C:\ProgramData\bi-doctor`, readable only by SYSTEM and
+Administrators, and the saved Blue Iris password is encrypted with Windows DPAPI.
+[Privacy](docs/privacy.md) lists exactly what it reads and stores.
 
-## Not affiliated with Blue Iris
+Reports contain your camera names and addresses, because that is what they are about.
+Treat them like your Blue Iris settings before sharing them.
 
-bi-doctor is an independent open-source project. It is not affiliated with, endorsed
-by or supported by Perspective Software LLC. "Blue Iris" is a trademark of its owner.
+## 🗺️ Roadmap
 
-## Development
+| Version | What | |
+|---|---|---|
+| **0.1** | Scan and findings | ✅ released |
+| **0.2** | Background monitor, crash pages, daily reports, findings over time | 🧪 in testing |
+| **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | 🗓️ next |
+| **0.4** | Deeper analysis of what comes before crashes and stream losses | 🗓️ planned |
+| **0.5** | Optional email alerts and a daily summary | 🗓️ planned |
+
+Details and later ideas are in the [roadmap](ROADMAP.md).
+
+## 🤝 Contributing
+
+Bug reports, wrong findings and Blue Iris 5 test results are all welcome: please use
+the [issue templates](https://github.com/ryanmonro3/bi-doctor/issues/new/choose). For
+security issues, see [SECURITY.md](SECURITY.md).
 
 ```powershell
 .\scripts\dev-setup.ps1     # private Python + venv + hash-pinned dev dependencies
@@ -170,9 +234,15 @@ by or supported by Perspective Software LLC. "Blue Iris" is a trademark of its o
 .\.venv\Scripts\ruff check .
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](ROADMAP.md),
-[stable formats](docs/formats.md) and the [0.2 monitor design](docs/design/0.2-monitor.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules that keep users' data out of
+the repository, and the [0.2 monitor design](docs/design/0.2-monitor.md) for how the
+monitor works.
 
-## License
+## ⚖️ Not affiliated with Blue Iris
+
+bi-doctor is an independent open-source project. It is not affiliated with, endorsed
+by or supported by Perspective Software LLC. "Blue Iris" is a trademark of its owner.
+
+## 📄 License
 
 [MIT](LICENSE)

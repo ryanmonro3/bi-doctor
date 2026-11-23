@@ -1,4 +1,4 @@
-# Security policy
+# 🔒 Security policy
 
 ## Reporting a vulnerability
 
@@ -14,7 +14,11 @@ include real IP addresses, passwords or camera credentials; use the share-safe e
 
 - bi-doctor runs locally and makes no outbound connections except to your own
   cameras, your router, a configurable internet ping target and, during install,
-  python.org/NuGet and PyPI for verified downloads.
+  python.org/NuGet and PyPI for verified downloads. With a saved Blue Iris user, it
+  also talks to Blue Iris's own web server on this PC (`127.0.0.1`), with read-only
+  commands and one session.
+- The monitor runs as SYSTEM from a scheduled task that is created only after the user
+  agrees. It never changes Blue Iris, Windows or camera settings.
 - The Blue Iris API password is stored with Windows DPAPI (machine scope) in a file
   readable only by SYSTEM and Administrators. It is never written to logs.
 - Credential-like settings read from Blue Iris are stored only as a short salted hash.

@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Documentation for a public audience: a new README (what a finding looks like, the
+  checks by area, what the monitor costs, the roadmap at a glance), a documentation
+  index (`docs/README.md`) and a list of every check (`docs/rules/README.md`, generated
+  by `tools/rules_index.py`; a test keeps it up to date).
 - The monitor records the PC's memory every 15 seconds: RAM in use, committed memory
   and the commit limit (RAM plus page file; Windows raises it by growing a system-managed
   page file). Crash pages chart it and say so when memory was 90% committed or more in

@@ -1,6 +1,8 @@
-# Roadmap
+# 🗺️ Roadmap
 
-## v0.1 — Scan and findings (released)
+✅ released · 🧪 built, in testing · 🗓️ planned · 💡 ideas for later
+
+## ✅ v0.1 — Scan and findings
 - Installer with a private, signature-checked Python; upgrade and uninstall
 - Start menu shortcuts: Run setup, Run scan, Open latest report, Set Blue Iris user,
   Monitor status, Add note
@@ -10,7 +12,7 @@
 - Rules engine and first rule set; `bidoctor scan` and `bidoctor setup`
 - Optional Blue Iris API login (a limited user) for live stream health
 
-## v0.2 — Monitor (in development)
+## 🧪 v0.2 — Monitor
 - Done:
   - Background monitor as a SYSTEM scheduled task (standard library only,
     below-normal priority, restarted if it stops); installed only with consent
@@ -28,18 +30,20 @@
 - Next:
   - One week on a real Blue Iris PC before release
 
-## v0.3 — Dashboard
+## 🗓️ v0.3 — Dashboard
 - Browser-based UI on this PC only (127.0.0.1), with login
+- Graphs over time: camera frame rate and bitrate, network loss and latency, memory,
+  with crashes and stream losses on the same timeline (a day to a month)
 - Monitor status, findings over time, crash pages, daily reports and notes
 
-## v0.4 — Analyzer
+## 🗓️ v0.4 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses, daylight and load effects, trends over weeks
 
-## v0.5 — Email
+## 🗓️ v0.5 — Email
 - Optional email alerts and a daily summary
 
-## Later
+## 💡 Later
 - Copy the data to a second PC for analysis there
 - Remote AI servers (only the built-in Blue Iris AI is watched now)
 - A share-safe export that removes names and addresses

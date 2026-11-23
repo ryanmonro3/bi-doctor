@@ -1,4 +1,4 @@
-# Contributing
+# 🤝 Contributing
 
 Thanks for helping. A few rules keep users' data safe and the tool reliable.
 
@@ -49,7 +49,10 @@ IP addresses, MAC addresses, Windows hostnames, tokens and keys.
   `report` (HTML), `api` (Blue Iris web API), `cli`.
 
 Every CLI command should be a thin wrapper around a library function. New rules need
-a passing and a failing test case and a page in `docs/rules/`.
+a passing and a failing test case and a page in `docs/rules/`; then run
+`python tools/rules_index.py` to update the [list of checks](docs/rules/README.md) (a test
+fails if it is out of date). The [documentation index](docs/README.md) lists the other
+pages.
 
 ## Dependencies
 
