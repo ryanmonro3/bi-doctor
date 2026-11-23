@@ -88,7 +88,7 @@ crash) by the monitor, about 12 minutes after each Blue Iris crash, or by
 | `bi_doctor`, `bi_doctor_build` | The bi-doctor version and build that wrote it |
 | `crash` | `ts`, `time` (local, ISO 8601), `signature` (as in STB-002), `version` (Blue Iris), `uptime_s`, `during_shutdown` (within 5 minutes of a planned Windows shutdown) |
 | `window` | `from`, `to`: 30 minutes before to 5 minutes after |
-| `just_before` | `headline` (sentences), `cameras` (per camera: `name`, `last_stream_loss_s`, `last_reconnect_s` before the crash, `stream_losses`), `last_ai_check`, `system_events`, `settings_changes` |
+| `just_before` | `headline` (sentences), `memory_pct` (highest share of the commit limit in the 5 minutes before), `cameras` (per camera: `name`, `last_stream_loss_s`, `last_reconnect_s` before the crash, `stream_losses`), `last_ai_check`, `system_events`, `settings_changes` |
 | `series` | Per measurement and subject: `source`, `metric`, `label`, `unit`, `subject`, `name`, `points` (`[minute start, mean, max]`) |
 | `events` | `ts`, `offset_s`, `source`, `kind`, `subject`, `name`, `data` |
 | `notes` | `ts`, `offset_s`, `text` |
@@ -112,6 +112,7 @@ midnight to midnight. Kept for a year.
 | `blue_iris_starts` | Times Blue Iris started |
 | `errors` | `decoder_issue`, `db_issue`, `ai_error`: counts per kind |
 | `system_events` | Windows hardware, driver, disk, memory and shutdown events: counts |
+| `memory` | `commit_pct`, `commit_pct_max` (share of the commit limit, RAM plus page file), `minutes_over_90`, `ram_pct`, `ram_pct_max`, `commit_limit_gb_min`, `commit_limit_gb_max` |
 | `folders` | `name`, `used_gb`, `size_limit_gb`, `oldest_hours`, `age_limit_hours`, `over_quota_deletes` |
 | `settings_changes`, `notes` | What changed (setting paths) and notes, with times |
 | `findings` | `opened`, `resolved` (`key`, `rule_id`, `title`, `subject`, `severity`), `open_at_end` |

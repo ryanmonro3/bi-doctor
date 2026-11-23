@@ -15,6 +15,7 @@ from bidoctor.monitor.runtime import Collector, Reading, Record
 from bidoctor.monitor.summary import Series
 
 SUBJECT = "process:blueiris"
+SYSTEM = "system:memory"
 ENGINES = {"VideoDecode": "gpu_decode_pct", "3D": "gpu_3d_pct", "Compute": "gpu_compute_pct"}
 
 
@@ -39,12 +40,12 @@ class PerfCollector(Collector):
         self._last: tuple[float, float] | None = None  # (wall time, CPU seconds)
 
     def collect(self, now: float) -> list[Record]:
+        out: list[Record] = self._system_memory(now)  # also while Blue Iris is not running
         pid = self.source.service_pid(self.service)
         if pid != self.pid:  # started, stopped or restarted: start the CPU sums again
             self.pid, self._last = pid, None
         if pid is None:
-            return []
-        out: list[Record] = []
+            return out
 
         def read(metric: str, unit: str, value: float) -> None:
             out.append(Reading(Series("perf", SUBJECT, metric, unit), now, value))
@@ -75,6 +76,22 @@ class PerfCollector(Collector):
         gpu_mem = sum(v for name, v in memory.items() if name.startswith(tag))
         if memory:
             read("gpu_mem_mb", "MB", gpu_mem / 2**20)
+        return out
+
+    def _system_memory(self, now: float) -> list[Record]:
+        read = getattr(self.source, "system_memory", None)
+        m = read() if read else None
+        if not m:
+            return []
+        load, _ram_total, _ram_free, limit, commit_free = m
+        used = max(0, limit - commit_free)
+        out: list[Record] = [Reading(Series("perf", SYSTEM, "ram_pct", "%"), now, load)]
+        if limit > 0:
+            out += [
+                Reading(Series("perf", SYSTEM, "commit_pct", "%"), now, 100 * used / limit),
+                Reading(Series("perf", SYSTEM, "commit_gb", "GB"), now, used / 2**30),
+                Reading(Series("perf", SYSTEM, "commit_limit_gb", "GB"), now, limit / 2**30),
+            ]
         return out
 
     def stop(self) -> None:

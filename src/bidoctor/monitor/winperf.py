@@ -47,6 +47,17 @@ class _MemoryCounters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX
     ]  # fmt: skip
 
 
+class _MemoryStatusEx(ctypes.Structure):  # MEMORYSTATUSEX
+    _fields_ = [
+        ("dwLength", wintypes.DWORD),
+        ("dwMemoryLoad", wintypes.DWORD),
+        *[(n, ctypes.c_uint64) for n in (
+            "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
+            "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual",
+        )],
+    ]  # fmt: skip
+
+
 class _PdhValue(ctypes.Structure):  # PDH_FMT_COUNTERVALUE with the double member
     _fields_ = [("CStatus", wintypes.DWORD), ("doubleValue", ctypes.c_double)]
 
@@ -83,6 +94,8 @@ class WindowsPerf:
         self.k32.K32GetProcessMemoryInfo.argtypes = [H, P, D]
         self.k32.GetProcessHandleCount.argtypes = [H, ctypes.POINTER(D)]
         self.k32.CloseHandle.argtypes = [H]
+        self.k32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(_MemoryStatusEx)]
+        self.k32.GlobalMemoryStatusEx.restype = wintypes.BOOL
         self.pdh.PdhOpenQueryW.argtypes = [wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(P)]
         self.pdh.PdhAddEnglishCounterW.argtypes = [
             P,
@@ -106,6 +119,26 @@ class WindowsPerf:
         self._counters: dict[str, ctypes.c_void_p] = {}
         self.gpu_error: str | None = None
         self._open_gpu()
+
+    # --- the whole PC ---------------------------------------------------------------
+
+    def system_memory(self) -> tuple[float, int, int, int, int] | None:
+        """(RAM in use %, RAM total, RAM available, commit limit, commit available) in bytes.
+
+        The commit limit is RAM plus the page file; committed memory is what programs
+        have reserved. Windows grows a system-managed page file when commit nears the limit.
+        """
+        m = _MemoryStatusEx()
+        m.dwLength = ctypes.sizeof(_MemoryStatusEx)
+        if not self.k32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            return None
+        return (
+            float(m.dwMemoryLoad),
+            m.ullTotalPhys,
+            m.ullAvailPhys,
+            m.ullTotalPageFile,
+            m.ullAvailPageFile,
+        )
 
     # --- service and process ------------------------------------------------------
 

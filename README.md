@@ -77,7 +77,7 @@ What it records:
 | Blue Iris web API | every 15 seconds | Frame rate and bitrate per camera, cameras going offline, Blue Iris CPU and memory, disk and folder use |
 | Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times, decoder and database errors, failed web logins (counted, without addresses or user names) |
 | Windows | every minute | Blue Iris crashes, hardware errors, graphics driver resets, disk errors, unexpected shutdowns |
-| Blue Iris process | every 15 seconds | CPU, memory, handles, GPU use |
+| Blue Iris process and memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM in use and committed memory against the commit limit (RAM plus page file) |
 | Settings | every 15 minutes (Windows: hourly) | Blue Iris and Windows settings, stored only when they change, with the differences |
 
 Data is kept for 30 days at one-minute detail (`retention_days`, 7–365) and for a

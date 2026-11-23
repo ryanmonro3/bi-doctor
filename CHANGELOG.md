@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The monitor records the PC's memory every 15 seconds: RAM in use, committed memory
+  and the commit limit (RAM plus page file; Windows raises it by growing a system-managed
+  page file). Crash pages chart it and say so when memory was 90% committed or more in
+  the 5 minutes before a crash; the daily report has a memory section.
 - The monitor's Windows settings snapshot no longer records values that change by
   themselves: the page file's current size and the commit limit (a system-managed page
   file grows on its own), the last boot time (boots are events), and the display adapter

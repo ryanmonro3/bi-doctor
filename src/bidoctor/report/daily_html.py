@@ -133,6 +133,37 @@ def render(d: dict[str, Any]) -> str:
             )
             + ".</p>"
         )
+    mem = d.get("memory") or {}
+    if mem.get("commit_pct") is not None:
+        parts.append("<h2>Memory</h2>")
+        lim = (mem.get("commit_limit_gb_min"), mem.get("commit_limit_gb_max"))
+        lim_text = (
+            "-"
+            if None in lim
+            else f"{lim[0]:.1f} GB"
+            if lim[0] == lim[1]
+            else f"{lim[0]:.1f} – {lim[1]:.1f} GB"
+        )
+        parts.append(
+            _table(
+                ["", "Average", "Highest"],
+                [
+                    "<tr><td>Committed, share of the limit (RAM + page file)</td>"
+                    + _v(mem["commit_pct"], "%")
+                    + _v(mem.get("commit_pct_max"), "%", bad=(mem.get("commit_pct_max") or 0) >= 90)
+                    + "</tr>",
+                    "<tr><td>RAM in use</td>"
+                    + _v(mem.get("ram_pct"), "%")
+                    + _v(mem.get("ram_pct_max"), "%")
+                    + "</tr>",
+                ],
+            )
+        )
+        parts.append(
+            f"<p>Commit limit during the day: {escape(lim_text)}. Minutes above 90%: "
+            f"{mem.get('minutes_over_90', 0)}. Windows grows a system-managed page file when "
+            "committed memory nears the limit; running out is a common cause of crashes.</p>"
+        )
     if d["folders"]:
         parts.append("<h2>Storage</h2>")
         rows = []

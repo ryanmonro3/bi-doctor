@@ -154,6 +154,7 @@ def build_daily(
             }
         )
 
+    memory = _memory(store, lo, hi)
     folders = []
     used = _by_subject(store, "used_mb", "api", lo, hi)
     age = _by_subject(store, "age_h", "api", lo, hi)
@@ -207,6 +208,7 @@ def build_daily(
             for kind in ERROR_KINDS
         },
         "system_events": {k: len(by_kind.get(k, [])) for k in SYSTEM_KINDS if by_kind.get(k)},
+        "memory": memory,
         "folders": folders,
         "settings_changes": [
             {
@@ -223,6 +225,25 @@ def build_daily(
             "resolved": [finding(e) for e in by_kind.get("finding_resolved", [])],
             "open_at_end": len(open_now),
         },
+    }
+
+
+def _memory(store: Store, lo: int, hi: int) -> dict[str, Any]:
+    def series(metric: str) -> list[Sample]:
+        return store.samples(metric, "system:memory", lo, hi, source="perf")
+
+    commit, ram, limit = series("commit_pct"), series("ram_pct"), series("commit_limit_gb")
+    peaks = [s.max if s.max is not None else s.value for s in commit if s.value is not None]
+    limits = [s.value for s in limit if s.value is not None]
+    ram_peaks = [s.max if s.max is not None else s.value for s in ram if s.value is not None]
+    return {
+        "commit_pct": _r(_weighted(commit)),
+        "commit_pct_max": _r(max(peaks)) if peaks else None,
+        "minutes_over_90": sum(1 for v in peaks if v >= 90),
+        "ram_pct": _r(_weighted(ram)),
+        "ram_pct_max": _r(max(ram_peaks)) if ram_peaks else None,
+        "commit_limit_gb_min": _r(min(limits)) if limits else None,
+        "commit_limit_gb_max": _r(max(limits)) if limits else None,
     }
 
 
@@ -247,6 +268,18 @@ def headline(d: dict[str, Any]) -> list[str]:
     f = d["findings"]
     if f["opened"] or f["resolved"]:
         out.append(f"Findings: {len(f['opened'])} new, {len(f['resolved'])} resolved.")
+    mem = d.get("memory") or {}
+    if (mem.get("commit_pct_max") or 0) >= 90:
+        grew = mem.get("commit_limit_gb_min"), mem.get("commit_limit_gb_max")
+        extra = (
+            f" (Windows raised the limit from {grew[0]:.1f} to {grew[1]:.1f} GB)"
+            if None not in grew and grew[1] - grew[0] >= 0.5
+            else ""
+        )
+        out.append(
+            f"Memory reached {mem['commit_pct_max']:.0f}% of its limit, "
+            f"{mem['minutes_over_90']} minutes above 90%{extra}."
+        )
     if d["coverage_pct"] < 95:
         out.append(f"The monitor recorded {d['coverage_pct']:.0f}% of the day.")
     return out

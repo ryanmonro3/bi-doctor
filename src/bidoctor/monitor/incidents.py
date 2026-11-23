@@ -24,6 +24,7 @@ BEFORE = 1800  # seconds of timeline before the crash
 AFTER = 300  # and after it
 SHUTDOWN_WINDOW = 300  # a crash this close to a planned shutdown is part of the shutdown
 JUST_BEFORE = 60  # a stream loss this soon before a crash is called out first
+MEMORY_HIGH = 90  # % of the commit limit in the 5 minutes before a crash that is called out
 KEEP_PAGES = 500
 KEEP_DAYS = 365
 MAX_EVENTS = 1000
@@ -45,6 +46,9 @@ METRICS = (
     ("perf", "gpu_3d_pct", "GPU 3D", "%"),
     ("perf", "gpu_compute_pct", "GPU compute", "%"),
     ("perf", "gpu_mem_mb", "GPU memory", "MB"),
+    ("perf", "commit_pct", "Memory committed (share of the limit)", "%"),
+    ("perf", "commit_limit_gb", "Commit limit (RAM + page file)", "GB"),
+    ("perf", "ram_pct", "RAM in use", "%"),
     ("api", "cpu_pct", "CPU (Blue Iris's own figure)", "%"),
     ("api", "mem_mb", "Memory (Blue Iris's own figure)", "MB"),
 )
@@ -114,7 +118,7 @@ def build_crash(store: Store, crash: Event, names: dict[str, str] | None = None)
             "during_shutdown": during_shutdown(store, ts),
         },
         "window": {"from": lo, "to": hi - 1},
-        "just_before": _just_before(events, ts, names),
+        "just_before": _just_before(events, ts, names, _memory_before(series, ts)),
         "series": series,
         "events": [
             {
@@ -132,7 +136,21 @@ def build_crash(store: Store, crash: Event, names: dict[str, str] | None = None)
     }
 
 
-def _just_before(events: list[Event], ts: int, names: dict[str, str]) -> dict[str, Any]:
+def _memory_before(series: list[dict[str, Any]], ts: int) -> float | None:
+    """Highest share of the commit limit in use in the 5 minutes before the crash."""
+    peaks = [
+        p[2] if p[2] is not None else p[1]
+        for s in series
+        if s["metric"] == "commit_pct"
+        for p in s["points"]
+        if ts - 360 <= p[0] <= ts and p[1] is not None
+    ]
+    return round(max(peaks), 1) if peaks else None
+
+
+def _just_before(
+    events: list[Event], ts: int, names: dict[str, str], memory_pct: float | None = None
+) -> dict[str, Any]:
     before = [e for e in events if e.ts <= ts]
     cams: dict[str, dict[str, Any]] = {}
     for e in before:
@@ -170,7 +188,8 @@ def _just_before(events: list[Event], ts: int, names: dict[str, str]) -> dict[st
         if e.kind.endswith("_changed") and e.source == "settings"
     ]
     return {
-        "headline": _headline(cameras, system, settings),
+        "headline": _headline(cameras, system, settings, memory_pct),
+        "memory_pct": memory_pct,
         "cameras": cameras,
         "last_ai_check": last_ai,
         "system_events": system,
@@ -178,8 +197,10 @@ def _just_before(events: list[Event], ts: int, names: dict[str, str]) -> dict[st
     }
 
 
-def _headline(cameras, system, settings) -> list[str]:
+def _headline(cameras, system, settings, memory_pct=None) -> list[str]:
     out = []
+    if memory_pct is not None and memory_pct >= MEMORY_HIGH:
+        out.append(f"Memory was {memory_pct:.0f}% committed (of RAM plus page file) just before.")
     for c in cameras:
         loss, back = c["last_stream_loss_s"], c["last_reconnect_s"]
         if loss is not None and loss <= JUST_BEFORE:
@@ -194,7 +215,7 @@ def _headline(cameras, system, settings) -> list[str]:
     if not out:
         out.append(
             "Nothing recorded in the minute before the crash: no stream loss, reconnect, "
-            "hardware or driver event."
+            "hardware or driver event, and memory was not near its limit."
         )
     return out
 
