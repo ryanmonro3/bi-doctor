@@ -1,0 +1,182 @@
+"""Self-contained HTML page for one day of the monitor's data."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from html import escape
+from typing import Any
+
+from bidoctor.monitor.daily import headline
+from bidoctor.report.findings_html import CSS as BASE_CSS
+from bidoctor.report.findings_html import _build_text
+
+CSS = (
+    BASE_CSS
+    + """
+.head{border-left:6px solid #2e86c1;padding:.4rem 1rem;background:#f2f7fb;margin:1rem 0}
+td.n{text-align:right}.bad{color:#c0392b;font-weight:600}
+"""
+)
+
+
+def _v(v: Any, unit: str = "", bad: bool = False) -> str:
+    if v is None or v == "":
+        return "<td class='n'>-</td>"
+    text = f"{v}{(' ' + unit) if unit else ''}"
+    return f"<td class='n{' bad' if bad else ''}'>{escape(text)}</td>"
+
+
+def _table(head: list[str], rows: list[str]) -> str:
+    return (
+        "<table><tr>" + "".join(f"<th>{escape(h)}</th>" for h in head) + "</tr>"
+        + "".join(rows) + "</table>"
+    )  # fmt: skip
+
+
+def render(d: dict[str, Any]) -> str:
+    day = d["date"]
+    parts = [
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+        f"<title>bi-doctor daily report {escape(day)}</title>",
+        f"<style>{CSS}</style></head><body>",
+        f"<h1>Daily report, {escape(day)}</h1>",
+        f"<p class='meta'>The monitor recorded {d['coverage_pct']:.0f}% of the day. "
+        f"Written by bi-doctor {escape(_build_text(d))}.</p>",
+        "<div class='head'><ul>",
+        *[f"<li>{escape(h)}</li>" for h in headline(d)],
+        "</ul></div>",
+        "<h2>Cameras</h2>",
+    ]
+    rows = []
+    for c in d["cameras"]:
+        link = c["link"]
+        losses = c["stream_losses"] + c["no_signal_api"]
+        rows.append(
+            f"<tr><td>{escape(c['name'])}</td>"
+            + _v(losses, bad=losses >= 10)
+            + _v(c["reconnects"])
+            + _v(c["offline_minutes"] or None, "min", bad=bool(c["offline_minutes"]))
+            + _v(c["fps"])
+            + _v(c["fps_lowest_minute"])
+            + _v(c["main_mbit"])
+            + _v(c["sub_mbit"])
+            + _v(link["loss_pct"], "%", bad=(link["loss_pct"] or 0) >= 2)
+            + _v(link["rtt_ms"], "ms")
+            + _v(link["rtt_p95_ms"], "ms", bad=(link["rtt_p95_ms"] or 0) >= 100)
+            + _v(link["port_ok_pct"], "%")
+            + _v(c["ai_checks"] or None)
+            + _v(c["ai_median_ms"], "ms", bad=(c["ai_median_ms"] or 0) >= 2000)
+            + "</tr>"
+        )
+    parts.append(
+        _table(
+            ["Camera", "Stream losses", "Reconnects", "Offline", "FPS", "Lowest FPS (minute)",
+             "Main Mbit/s", "Sub Mbit/s", "Ping loss", "Ping", "Ping 95th pct", "Port answering",
+             "AI checks", "AI median"],
+            rows,
+        )
+    )  # fmt: skip
+    parts.append(
+        "<p class='note'>Stream losses count the Blue Iris log's stream-loss lines and the "
+        "increases of Blue Iris's no-signal count seen through its web API.</p>"
+    )
+    if d["devices"]:
+        parts.append("<h2>Router and internet</h2>")
+        parts.append(
+            _table(
+                ["Device", "Ping loss", "Ping", "Ping 95th pct"],
+                [
+                    f"<tr><td>{escape(x['name'])}</td>"
+                    + _v(x["link"]["loss_pct"], "%", bad=(x["link"]["loss_pct"] or 0) >= 2)
+                    + _v(x["link"]["rtt_ms"], "ms")
+                    + _v(x["link"]["rtt_p95_ms"], "ms")
+                    + "</tr>"
+                    for x in d["devices"]
+                ],
+            )
+        )
+    parts.append("<h2>Blue Iris</h2>")
+    if d["crashes"]:
+        rows = []
+        for c in d["crashes"]:
+            note = " (during a Windows shutdown)" if c["during_shutdown"] else ""
+            page = f"../../crashes/{escape(c['page'])}/crash.html"
+            rows.append(
+                f"<tr><td>{escape(c['time'])}</td><td><code>{escape(str(c['signature']))}"
+                f"</code>{escape(note)}</td><td><a href='{page}'>crash page</a></td></tr>"
+            )
+        parts.append(_table(["Crash", "Signature", ""], rows))
+    else:
+        parts.append("<p>No crashes.</p>")
+    parts.append(f"<p>Blue Iris started {d['blue_iris_starts']} time(s).</p>")
+    errors = {k: v for k, v in d["errors"].items() if v}
+    if errors:
+        labels = {"decoder_issue": "Decoder or recording", "db_issue": "Database",
+                  "ai_error": "AI"}  # fmt: skip
+        parts.append(
+            _table(
+                ["Errors in the Blue Iris log", "Kinds"],
+                [
+                    f"<tr><td>{escape(labels.get(k, k))}</td><td>"
+                    + escape(", ".join(f"{kind} ({n})" for kind, n in v.items()))
+                    + "</td></tr>"
+                    for k, v in errors.items()
+                ],
+            )
+        )
+    if d["system_events"]:
+        parts.append(
+            "<p>Windows reported: "
+            + escape(
+                ", ".join(f"{k.replace('_', ' ')} ({n})" for k, n in d["system_events"].items())
+            )
+            + ".</p>"
+        )
+    if d["folders"]:
+        parts.append("<h2>Storage</h2>")
+        rows = []
+        for f in d["folders"]:
+            size_bad = bool(
+                f["size_limit_gb"] and f["used_gb"] and f["used_gb"] > f["size_limit_gb"]
+            )
+            rows.append(
+                f"<tr><td>{escape(f['name'])}</td>"
+                + _v(f["used_gb"], "GB", bad=size_bad)
+                + _v(f["size_limit_gb"], "GB")
+                + _v(f["oldest_hours"], "h")
+                + _v(f["age_limit_hours"], "h")
+                + _v(f["over_quota_deletes"] or None)
+                + "</tr>"
+            )
+        parts.append(
+            _table(
+                ["Folder", "Used", "Size limit", "Oldest file", "Age limit", "Over-quota deletes"],
+                rows,
+            )  # fmt: skip
+        )
+    f = d["findings"]
+    parts.append(f"<h2>Findings</h2><p>{f['open_at_end']} open at the end of the day.</p>")
+    for label, items in (("New", f["opened"]), ("Resolved", f["resolved"])):
+        if items:
+            parts.append(f"<h3>{label}</h3><ul>")
+            for x in items:
+                subject = f" ({x['subject']})" if x.get("subject") else ""
+                parts.append(
+                    f"<li>[{escape(str(x.get('severity') or ''))}] "
+                    f"{escape(x.get('title') or x['key'])}{escape(subject)}</li>"
+                )
+            parts.append("</ul>")
+    if d["settings_changes"] or d["notes"]:
+        parts.append("<h2>Changes and notes</h2><ul>")
+        items = [(s["ts"], f"{s['kind'].replace('_', ' ')}: {', '.join(s['paths'])}")
+                 for s in d["settings_changes"]]  # fmt: skip
+        items += [(n["ts"], f"Note: {n['text']}") for n in d["notes"]]
+        for ts, text in sorted(items):
+            parts.append(f"<li>{datetime.fromtimestamp(ts):%H:%M} {escape(text)}</li>")
+        parts.append("</ul>")
+    parts.append(
+        "<p class='note'>bi-doctor is not affiliated with Blue Iris or Perspective "
+        "Software.</p></body></html>"
+    )
+    return "\n".join(parts)

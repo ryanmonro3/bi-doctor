@@ -21,7 +21,8 @@ It only reads. It never changes Blue Iris, Windows or camera settings, and never
 in to your cameras.
 
 > **Status:** 0.1 (the scan) is released. The monitor is in development for 0.2:
-> recording, findings over time, crash pages and notes work now; the daily report is next.
+> recording, findings over time, crash pages, notes and the daily report work now. A
+> week of testing on a real Blue Iris PC comes before the release.
 > See the [roadmap](ROADMAP.md).
 
 ## Install
@@ -86,7 +87,10 @@ year as hourly summaries: about 5 MB a day, 150 MB in total, in
 After each Blue Iris crash the monitor writes a crash page in
 `C:\ProgramData\bi-doctor\reports\crashes`: a timeline from 30 minutes before to 5
 minutes after, and what happened just before (which camera lost its stream, how many
-seconds before; the last AI check; Windows hardware or driver events).
+seconds before; the last AI check; Windows hardware or driver events). Every night it
+writes a daily report in `reports\daily`: per camera stream losses, frame rate,
+bitrate, link quality and AI times; crashes; errors; storage against the folder limits;
+settings changes, notes, and findings opened or resolved.
 
 ```
 bidoctor monitor install      # asks first; --yes skips the question
@@ -133,6 +137,7 @@ bidoctor api-probe
 bidoctor monitor install | status | uninstall | run
 bidoctor note [text]
 bidoctor report crash [--latest | --time "2026-11-22 17:41"]
+bidoctor report daily [--date 2026-11-22 | today]
 bidoctor rules [off | on | set | reset]
 bidoctor mute <key or ID> [--days N | --until DATE] [--reason TEXT]
 bidoctor unmute <key or ID>

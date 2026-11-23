@@ -36,6 +36,18 @@ def probe_names(bi) -> dict[str, str]:
     return names | {"device:router": "Router", "device:internet": "Internet"}
 
 
+def folder_limits(bi) -> dict[str, dict[str, float | None]]:
+    """Blue Iris's limits per storage folder, keyed like the store (folder:new)."""
+    return {
+        f"folder:{f.name.lower()}": {
+            "size_limit_gb": f.size_limit_gb if f.limit_by_size else None,
+            "age_limit_hours": f.age_limit_hours if f.limit_by_age else None,
+        }
+        for f in bi.storage
+        if f.name
+    }
+
+
 def build(
     paths: Paths | None = None, *, say: Callable[[str], None] = lambda _m: None
 ) -> MonitorPlan:
@@ -45,6 +57,7 @@ def build(
     from bidoctor.monitor.collectors.api import ApiCollector
     from bidoctor.monitor.collectors.bilog import BilogCollector
     from bidoctor.monitor.collectors.crashpages import CrashPagesCollector
+    from bidoctor.monitor.collectors.dailyreport import DailyReportCollector
     from bidoctor.monitor.collectors.findings import FindingsCollector
     from bidoctor.monitor.collectors.perf import PerfCollector
     from bidoctor.monitor.collectors.settings import SettingsCollector, SysinfoCollector
@@ -102,4 +115,5 @@ def build(
     collectors.append(SysinfoCollector())
     collectors.append(FindingsCollector(paths, devices, probe_names(bi), api_collector))
     collectors.append(CrashPagesCollector(paths, probe_names(bi)))
+    collectors.append(DailyReportCollector(paths, probe_names(bi), folder_limits(bi)))
     return MonitorPlan(collectors, notes, cfg.retention_days)

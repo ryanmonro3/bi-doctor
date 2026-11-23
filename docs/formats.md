@@ -95,6 +95,27 @@ crash) by the monitor, about 7 minutes after each Blue Iris crash, or by
 
 Pages are kept for a year, at most 500.
 
+## `daily.json` (version 1)
+
+Written next to `daily.html` in `reports\daily\YYYY-MM-DD\` by the monitor shortly after
+00:05 for the day before, or by `bidoctor report daily`. The day runs from local
+midnight to midnight. Kept for a year.
+
+| Field | Meaning |
+|---|---|
+| `schema`, `schema_version` | `bi-doctor/daily`, `1` |
+| `date`, `from`, `to` | The day, and its start and end in UTC seconds |
+| `coverage_pct` | Share of the day with ping measurements (the monitor was running) |
+| `cameras` | Per camera: `stream_losses` (log), `no_signal_api` (API no-signal increases), `reconnects`, `offline`, `offline_minutes`, `fps`, `fps_lowest_minute`, `main_mbit`, `sub_mbit`, `link` (`pings`, `loss_pct`, `rtt_ms`, `rtt_p95_ms`, `port_ok_pct`), `ai_checks`, `ai_median_ms`, `ai_p95_ms` |
+| `devices` | Router and internet: `name`, `link` |
+| `crashes` | `ts`, `time`, `signature`, `during_shutdown`, `page` (crash page folder) |
+| `blue_iris_starts` | Times Blue Iris started |
+| `errors` | `decoder_issue`, `db_issue`, `ai_error`: counts per kind |
+| `system_events` | Windows hardware, driver, disk, memory and shutdown events: counts |
+| `folders` | `name`, `used_gb`, `size_limit_gb`, `oldest_hours`, `age_limit_hours`, `over_quota_deletes` |
+| `settings_changes`, `notes` | What changed (setting paths) and notes, with times |
+| `findings` | `opened`, `resolved` (`key`, `rule_id`, `title`, `subject`, `severity`), `open_at_end` |
+
 ## `config.json` (version 1)
 
 `%ProgramData%\bi-doctor\config\config.json`. Edit it with `bidoctor setup` where
@@ -127,6 +148,7 @@ defaults, because that would lose your settings.
   data\              monitor data and API login state
   reports\scan-YYYYMMDD-HHMMSS\findings.html, findings.json
   reports\crashes\YYYYMMDD-HHMMSS\crash.html, crash.json
+  reports\daily\YYYY-MM-DD\daily.html, daily.json
   secret\bi-credentials.bin
 ```
 
@@ -136,7 +158,8 @@ All of it is readable only by SYSTEM and Administrators.
 
 `rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]`,
 `monitor status [--json]`, `monitor install [--yes]`, `monitor uninstall`, `note [text]`
-and `report crash [--latest | --time TIME] [--no-open]` are stable too.
+`report crash [--latest | --time TIME] [--no-open]` and
+`report daily [--date DATE] [--no-open]` are stable too.
 
 Command names and options used by the Start menu shortcuts (`scan`, `open`,
 `setup`, `set-credentials`, `monitor status`, `note`, `--pause`,

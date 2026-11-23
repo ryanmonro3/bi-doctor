@@ -96,6 +96,56 @@ def cmd_report_crash(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_report_daily(args: argparse.Namespace) -> int:
+    from datetime import date, timedelta
+
+    from bidoctor.core.open_report import view_copy
+    from bidoctor.core.paths import Paths
+    from bidoctor.monitor import daily
+    from bidoctor.monitor.store import Store, StoreError, default_path
+
+    if args.date in (None, "yesterday"):
+        day = date.today() - timedelta(days=1)
+    elif args.date == "today":
+        day = date.today()
+    else:
+        try:
+            day = date.fromisoformat(args.date)
+        except ValueError:
+            print(f"'{args.date}' is not a date like 2026-11-22.", file=sys.stderr)
+            return 2
+    paths = Paths.default()
+    try:
+        st = Store(default_path(paths), readonly=True)
+    except StoreError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    with st:
+        if not daily.has_data(st, day):
+            print(f"The monitor recorded nothing on {day.isoformat()}.")
+            return 1
+        data = daily.build_daily(st, day, _names(), _folder_limits())
+    page = daily.write_daily(data, paths.reports)
+    print(f"Daily report for {day.isoformat()}: {page}")
+    for line in daily.headline(data):
+        print(f"  {line}")
+    if not args.no_open and sys.platform == "win32":
+        import subprocess
+
+        subprocess.Popen(["explorer.exe", str(view_copy(page))])  # noqa: S603, S607
+    return 0
+
+
+def _folder_limits() -> dict:
+    try:
+        from bidoctor.discovery import model, registry
+        from bidoctor.monitor.setup import folder_limits
+
+        return folder_limits(model.from_tree(registry.read_windows_registry()))
+    except Exception:  # noqa: BLE001 - limits are optional on the page
+        return {}
+
+
 def add_parsers(sub) -> None:
     p = sub.add_parser("note", help="add a timestamped note to the monitor's timeline")
     p.add_argument("text", nargs="*", help="the note (asked for if left out)")
@@ -108,3 +158,7 @@ def add_parsers(sub) -> None:
     when.add_argument("--time", help="the crash nearest this local time (2026-11-22 17:41)")
     a.add_argument("--no-open", action="store_true", help="do not open it in the browser")
     a.set_defaults(handler=cmd_report_crash)
+    a = rsub.add_parser("daily", help="one day of the monitor's data (yesterday by default)")
+    a.add_argument("--date", help="YYYY-MM-DD, 'yesterday' or 'today' (so far)")
+    a.add_argument("--no-open", action="store_true", help="do not open it in the browser")
+    a.set_defaults(handler=cmd_report_daily)

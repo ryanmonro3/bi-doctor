@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Daily report: shortly after 00:05 the monitor writes `reports\daily\<date>\daily.html`
+  and `daily.json` for the day before: per camera stream losses, reconnects, time
+  offline, frame rate, bitrate, link quality and AI check times; router and internet;
+  crashes (with links to their pages), Blue Iris starts, decoder, database and AI
+  errors; Windows hardware and driver events; storage folders against their limits;
+  settings changes, notes, and findings opened and resolved. `bidoctor report daily
+  [--date YYYY-MM-DD | today]` builds one on request. Kept for a year.
 - STB-001 and STB-002 after a Blue Iris update: crashes are judged on the running
   version from its first start, with the old version's count as evidence. With no
   crash since the update, STB-001 drops to low and is resolved after 3 days, or twice

@@ -24,8 +24,8 @@
   - A page per Blue Iris crash: a timeline from 30 minutes before to 5 minutes
     after, and what happened just before it; `bidoctor report crash`
   - Notes on the timeline (`bidoctor note`)
-- Next:
   - A daily report
+- Next:
   - One week on a real Blue Iris PC before release
 
 ## v0.3 — Dashboard
