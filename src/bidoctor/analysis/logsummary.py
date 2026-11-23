@@ -32,6 +32,7 @@ DB_ISSUES = (
 )
 _VERSION_AVAILABLE = re.compile(r"Version (\d+(?:\.\d+){2,3}) is now available")
 _RESTART_VERSION = re.compile(r"Restarted after unexpected shutdown \((\d+(?:\.\d+){2,3})")
+_STARTED_VERSION = re.compile(r"Started version (\d+(?:\.\d+){2,3})")
 _DELETE = re.compile(
     r"Delete:.*?\[?(?P<used>[\d.]+)/(?P<cap>[\d.]+)GB,\s*(?P<free>[\d.]+)GB free", re.I
 )
@@ -109,6 +110,8 @@ class LogSummary:
     signal: dict[str, CameraSignal] = field(default_factory=dict)
     restarts: list[datetime] = field(default_factory=list)
     versions_seen: set[str] = field(default_factory=set)
+    # First time each Blue Iris version was seen starting (local time, as in the log).
+    version_first_started: dict[str, datetime] = field(default_factory=dict)
     update_available: str | None = None
     update_seen: datetime | None = None
     security_notice: datetime | None = None
@@ -168,8 +171,13 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
             m = _RESTART_VERSION.search(msg)
             if m:
                 s.versions_seen.add(m.group(1))
+                _first_start(s, m.group(1), e.time)
         elif msg.startswith("Started version"):
             s.starts.append(e.time)
+            m = _STARTED_VERSION.search(msg)
+            if m:
+                s.versions_seen.add(m.group(1))
+                _first_start(s, m.group(1), e.time)
         elif msg.startswith("[") and ("]: Login" in msg or "]: AuthFailed" in msg):
             m = _ADDR.match(msg)
             where = classify_address(m.group(1)) if m else "unknown"
@@ -229,3 +237,9 @@ def version_tuple(v: str | None) -> tuple[int, ...]:
         return tuple(int(x) for x in v.split("."))
     except ValueError:
         return ()
+
+
+def _first_start(s: LogSummary, version: str, when: datetime) -> None:
+    old = s.version_first_started.get(version)
+    if old is None or when < old:
+        s.version_first_started[version] = when

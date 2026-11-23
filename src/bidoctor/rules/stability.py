@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from statistics import median
 
 from bidoctor.rules.engine import Context, Severity, make, rule
@@ -18,6 +19,49 @@ def _recent_crashes(ctx: Context):
         return []
     now = ctx.current_time()
     return [c for c in ctx.history.unplanned() if now - c.time <= WINDOW]
+
+
+# After an update, crashes are judged on the new version. With none since, the finding
+# is resolved once the new version has run this long: at least QUIET_MIN, and at least
+# twice the usual gap between crashes before the update.
+QUIET_MIN = timedelta(days=3)
+
+
+@dataclass
+class VersionSplit:
+    version: str
+    since: datetime  # UTC, first start of the running version
+    before: list  # crashes in the window before it
+    after: list  # crashes since
+    quiet_needed: timedelta
+
+
+def version_split(ctx: Context, recent: list) -> VersionSplit | None:
+    """Split the window's crashes at the first start of the running Blue Iris version,
+    if that start is inside the window (the version changed recently)."""
+    if not recent or not ctx.bi or not ctx.bi.version or not ctx.logs:
+        return None
+    started = ctx.logs.version_first_started.get(ctx.bi.version)
+    if started is None:
+        return None
+    since = ctx.aware(started).astimezone(UTC)
+    ordered = sorted(recent, key=lambda c: c.time)
+    before = [c for c in ordered if c.time < since]
+    if not before:
+        return None
+    after = [c for c in ordered if c.time >= since]
+    gaps = [b.time - a.time for a, b in zip(before, before[1:], strict=False)]
+    need = max(QUIET_MIN, 2 * median(gaps)) if gaps else QUIET_MIN
+    return VersionSplit(ctx.bi.version, since, before, after, need)
+
+
+def _crashes(n: int) -> str:
+    return "1 crash" if n == 1 else f"{n} crashes"
+
+
+def _span(d: timedelta) -> str:
+    hours = d.total_seconds() / 3600
+    return plural(round(hours), "hour") if hours < 48 else plural(round(hours / 24), "day")
 
 
 @rule("STB-001", "Blue Iris crashes", CAT)
@@ -47,6 +91,10 @@ def crashes(ctx: Context):
         return
     if not recent:
         return
+    split = version_split(ctx, recent)
+    if split:
+        yield from _crashes_since_update(ctx, split)
+        return
     days = min(30.0, max((ctx.current_time() - min(c.time for c in recent)).days, 1))
     per_day = len(recent) / days
     sev = Severity.HIGH if per_day >= 1 else Severity.MEDIUM if per_day >= 1 / 7 else Severity.LOW
@@ -71,6 +119,56 @@ def crashes(ctx: Context):
     )
 
 
+def _crashes_since_update(ctx: Context, split: VersionSplit):
+    now = ctx.current_time()
+    running = now - split.since
+    old = split.before
+    old_version = old[-1].app_version or "the previous version"
+    old_days = max(1, round((split.since - old[0].time).total_seconds() / 86400))
+    ev = [
+        f"Blue Iris {split.version} first started {split.since.astimezone():%Y-%m-%d %H:%M} "
+        f"({_span(running)} ago)",
+        f"Before that: {_crashes(len(old))} on {old_version} in {plural(old_days, 'day')} "
+        "(Windows Application log)",
+    ]
+    if not split.after:
+        if running >= split.quiet_needed:
+            return  # resolved: the new version has run long enough without a crash
+        yield make(
+            "STB-001",
+            Severity.LOW,
+            f"No Blue Iris crash since updating to {split.version} {_span(running)} ago, after "
+            f"{_crashes(len(old))} on {old_version}. bi-doctor treats the crashes as "
+            f"fixed after {_span(split.quiet_needed)} without one.",
+            evidence=ev,
+            fix=[
+                "Nothing to do yet: leave Blue Iris running and change one thing at a time, so "
+                "you can tell whether the update helped.",
+            ],
+        )
+        return
+    days = max(running.total_seconds() / 86400, 1.0)
+    per_day = len(split.after) / days
+    sev = Severity.HIGH if per_day >= 1 else Severity.MEDIUM if per_day >= 1 / 7 else Severity.LOW
+    ev.append(f"Since then: {_crashes(len(split.after))} ({per_day:.1f} per day)")
+    ups = [c.uptime.total_seconds() / 60 for c in split.after if c.uptime]
+    if ups:
+        ev.append(
+            f"Blue Iris had been running {min(ups):.0f} to {max(ups):.0f} minutes "
+            f"(median {median(ups):.0f}) when it crashed"
+        )
+    yield make(
+        "STB-001",
+        sev,
+        f"BlueIris.exe crashed {plural(len(split.after), 'time')} since updating to "
+        f"{split.version} {_span(running)} ago, after {_crashes(len(old))} on "
+        f"{old_version}. Windows restarts the service each time, but recording stops until "
+        "it is back.",
+        evidence=ev,
+        fix=_crash_fix(),
+    )
+
+
 def _crash_fix() -> list[str]:
     return [
         "Update Blue Iris to the latest version (Settings > About > Check for update).",
@@ -83,6 +181,9 @@ def _crash_fix() -> list[str]:
 @rule("STB-002", "Blue Iris keeps crashing at the same place", CAT)
 def same_signature(ctx: Context):
     recent = _recent_crashes(ctx)
+    split = version_split(ctx, recent)
+    if split:
+        recent = split.after  # the old version's crash location says little about the new one
     if len(recent) < 5:
         return
     counts: dict[str, int] = {}

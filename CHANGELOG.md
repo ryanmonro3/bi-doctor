@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- STB-001 and STB-002 after a Blue Iris update: crashes are judged on the running
+  version from its first start, with the old version's count as evidence. With no
+  crash since the update, STB-001 drops to low and is resolved after 3 days, or twice
+  the usual gap between crashes before the update if longer.
 - Crash pages: about 7 minutes after each Blue Iris crash, the monitor writes
   `reports\crashes\<time>\crash.html` and `crash.json`: a timeline from 30 minutes
   before to 5 minutes after (pings, port checks, frame rate, bitrate, reconnect
