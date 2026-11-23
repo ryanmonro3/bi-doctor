@@ -52,7 +52,9 @@ SYSTEM_KINDS = {
     "hardware_error", "hardware_corrected", "display_reset", "disk_error", "low_memory",
     "unexpected_shutdown",
 }  # fmt: skip
-STREAM_KINDS = {"stream_loss", "reconnected", "connect_failed"}
+# Stream trouble per camera: from the Blue Iris log, and the API's no-signal count going up
+# (seen within 15 s; Blue Iris does not always write a log line for it).
+STREAM_KINDS = {"stream_loss", "reconnected", "connect_failed", "no_signal_count"}
 
 
 def folder_name(ts: int) -> str:

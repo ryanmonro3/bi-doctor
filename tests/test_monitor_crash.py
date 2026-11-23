@@ -51,6 +51,7 @@ def fill(st, ts=T):
         Event(ts - 200, "bilog", "reconnected", "camera:pool", {}),
         Event(ts - 30, "bilog", "ai_check", "camera:pool", {"ms": 1900, "found": True}),
         Event(ts - 100, "winevents", "display_reset", "", {}),
+        Event(ts - 45, "api", "no_signal_count", "camera:deck", {"count": 3, "added": 1}),
         Event(ts - 600, "settings", "settings_changed", "", {"changes": [{"path": "a/b"}]}),
         Event(ts - 5, "findings", "finding_opened", "STB-001", {}),
         Event(ts - 4000, "bilog", "stream_loss", "camera:gate", {}),  # before the window
@@ -77,8 +78,9 @@ def test_build_crash_page(store):
     assert jb["headline"][0] == "Front <Gate> lost its stream 12 s before the crash."
     assert "Windows reported display reset 100 s before." in jb["headline"]
     assert "Settings changed 10 min before the crash." in jb["headline"]
-    assert [c["name"] for c in jb["cameras"]] == ["Front <Gate>", "Pool Cam"]
-    pool = jb["cameras"][1]
+    assert [c["name"] for c in jb["cameras"]] == ["Front <Gate>", "deck", "Pool Cam"]
+    assert "deck lost its stream 45 s before the crash." in jb["headline"]
+    pool = jb["cameras"][2]
     assert (pool["last_stream_loss_s"], pool["last_reconnect_s"]) == (400, 200)
     assert jb["last_ai_check"] == {"name": "Pool Cam", "seconds_before": 30, "ms": 1900}
     kinds = [e["kind"] for e in d["events"]]
