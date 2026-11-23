@@ -45,6 +45,19 @@ def test_samples_are_written_in_batches_events_at_once(tmp_path):
         assert len(st.samples("rtt_ms")) == 5
 
 
+def test_first_samples_after_a_start_are_written_at_once(tmp_path):
+    with new_store(tmp_path / "m.db") as st:
+        w = Writer(st, 30, samples_every=300)
+        w.add([Reading(RTT, T0 + 5, 10.0)])
+        w.flush(T0 + 30)  # minute not finished: nothing yet
+        assert st.samples("rtt_ms") == []
+        w.flush(T0 + 70)
+        assert len(st.samples("rtt_ms")) == 1  # written at once, not 5 minutes later
+        w.add([Reading(RTT, T0 + 75, 10.0)])
+        w.flush(T0 + 130)
+        assert len(st.samples("rtt_ms")) == 1  # now batched
+
+
 def test_store_v2_is_upgraded_to_time_first_keys(tmp_path):
     path = tmp_path / "m.db"
     with new_store(path) as st:

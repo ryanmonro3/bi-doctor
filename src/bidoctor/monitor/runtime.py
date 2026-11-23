@@ -175,7 +175,9 @@ class Writer:
     def flush(self, now: float, *, everything: bool = False) -> int:
         self.pending_samples += self.summarizer.flush(now, everything=everything)
         samples: list[Sample] = []
-        if everything or now - self.last_samples >= self.samples_every:
+        # The first finished minutes are written at once (status shows data soon after a
+        # start); after that, one batch every samples_every seconds.
+        if self.pending_samples and (everything or now - self.last_samples >= self.samples_every):
             samples, self.pending_samples = self.pending_samples, []
             self.last_samples = now
         events, self.pending_events = self.pending_events, []
