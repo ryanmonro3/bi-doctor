@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The monitor's Windows settings snapshot no longer records values that change by
+  themselves: the page file's current size and the commit limit (a system-managed page
+  file grows on its own), the last boot time (boots are events), and the display adapter
+  Windows adds during a Remote Desktop session. On the test PC these made 9 false
+  "settings changed" entries in one evening.
 - `bidoctor note --time "2026-11-22 21:03"` records a note for a change made earlier.
 - The monitor writes far less to disk: the store (version 3, upgraded automatically)
   keys samples by time first, so each minute's rows are appended instead of touching a

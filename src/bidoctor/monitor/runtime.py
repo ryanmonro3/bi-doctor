@@ -55,6 +55,9 @@ class Snapshot:
     kind: str
     data: Any
     ts: float
+    # Applied to the previous snapshot before comparing, so values a newer version no
+    # longer records do not show up as changes.
+    normalize: Callable[[Any], Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +169,8 @@ class Writer:
     def _snapshot(self, s: Snapshot) -> None:
         previous = self.store.latest_snapshot(s.kind)
         if self.store.snapshot(s.kind, s.data, int(s.ts)) and previous is not None:
-            changes = settings_diff(previous[1], json.loads(json.dumps(s.data, default=str)))
+            old = s.normalize(previous[1]) if s.normalize else previous[1]
+            changes = settings_diff(old, json.loads(json.dumps(s.data, default=str)))
             if changes:
                 self.pending_events.append(
                     Event(int(s.ts), "settings", f"{s.kind}_changed", "", {"changes": changes})

@@ -91,15 +91,31 @@ def sysinfo_snapshot(info: dict[str, Any]) -> dict[str, Any]:
         ]
     pf = out.get("pagefile")
     if isinstance(pf, dict) and isinstance(pf.get("files"), list):
+        # A system-managed page file grows and shrinks by itself; its size is not a setting.
         out["pagefile"] = {
             **pf,
             "files": [
-                {k: v for k, v in f.items() if k != "peak_mb"}
+                {k: v for k, v in f.items() if k not in ("peak_mb", "allocated_mb")}
                 for f in pf["files"]
                 if isinstance(f, dict)
             ],
         }
+    if isinstance(out.get("os"), dict):
+        # The commit limit follows the page file; boots are recorded as events.
+        out["os"] = {k: v for k, v in out["os"].items() if k not in VOLATILE_OS}
+    gpus = out.get("gpus")
+    if isinstance(gpus, dict):
+        gpus = [gpus]
+    if isinstance(gpus, list):
+        # Windows adds this adapter while a Remote Desktop session is connected.
+        out["gpus"] = [
+            g for g in gpus if not (isinstance(g, dict) and g.get("name") in SESSION_GPUS)
+        ]
     return out
+
+
+VOLATILE_OS = ("last_boot", "commit_limit_gb")
+SESSION_GPUS = ("Microsoft Remote Display Adapter",)
 
 
 class SettingsCollector(Collector):
@@ -121,4 +137,4 @@ class SysinfoCollector(Collector):
         self.read = read
 
     def collect(self, now: float) -> list[Record]:
-        return [Snapshot("sysinfo", sysinfo_snapshot(self.read()), now)]
+        return [Snapshot("sysinfo", sysinfo_snapshot(self.read()), now, sysinfo_snapshot)]
