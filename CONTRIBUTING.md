@@ -11,7 +11,10 @@ Thanks for helping. A few rules keep users' data safe and the tool reliable.
 This unpacks a private, signature-checked Python into `.python\`, creates `.venv\`,
 installs hash-pinned dependencies and enables the git hooks in `.githooks\`.
 
-Run tests and lint before opening a pull request:
+Run tests and lint before opening a pull request. CI also runs a 10-minute monitor soak
+test (`python tools/monitor_soak.py 600`), the PowerShell tests (Pester 5), and a clean
+install, upgrade and uninstall with the monitor's scheduled task on a fresh Windows
+runner.
 
 ```powershell
 .\.venv\Scripts\python -m pytest
@@ -37,9 +40,13 @@ IP addresses, MAC addresses, Windows hostnames, tokens and keys.
 
 ## Code layout
 
-- `src/bidoctor/core`: library functions shared by the CLI and the future UI.
-- `src/bidoctor/collector`: long-running collector; **standard library only**.
-- `src/bidoctor/discovery`, `rules`, `analysis`, `report`, `cli`.
+- `src/bidoctor/core`: library functions shared by the CLI and the future UI (scan,
+  config, paths, saved credentials).
+- `src/bidoctor/monitor`: the background monitor: runtime, collectors, store, scheduled
+  task, crash pages and daily reports. **Standard library only.**
+- `src/bidoctor/collector`: ping and port primitives shared by the scan and the monitor.
+- `src/bidoctor/discovery` (Blue Iris, logs, Windows), `rules` (checks), `analysis`,
+  `report` (HTML), `api` (Blue Iris web API), `cli`.
 
 Every CLI command should be a thin wrapper around a library function. New rules need
 a passing and a failing test case and a page in `docs/rules/`.

@@ -53,7 +53,7 @@ All notable changes to this project are documented here. The format follows
   collector backs off (1, 2, 5, 15 minutes) when it fails; one thread writes to
   the store; a heartbeat file and a lock stop two monitors running at once. A
   soak test in CI checks that memory, handles and threads stay flat.
-- The 0.2 monitor's data store (`bidoctor.monitor.store`, not used yet): SQLite in
+- The monitor's data store (`bidoctor.monitor.store`): SQLite in
   WAL mode with a store version; per-minute summaries, hourly roll-ups and
   retention; events, notes and settings snapshots; a damaged file is moved aside,
   a newer one is never written, and below 1 GB free only events are kept.

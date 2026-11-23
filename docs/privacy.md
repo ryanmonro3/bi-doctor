@@ -18,6 +18,12 @@ service. Nothing it reads or writes is sent anywhere.
   that each camera's stream port accepts a connection.
 * **The Blue Iris web API**, only if you save a Blue Iris user. It sends read-only
   commands (`login`, `status`, `camlist`, `logout`) to Blue Iris on this PC.
+* **With the monitor installed**, the same sources continuously: pings every second,
+  the web API every 15 seconds (one session), new Blue Iris log lines every 10 seconds,
+  new Windows events every minute, and Windows' performance counters for the Blue Iris
+  process (CPU, memory, handles, GPU use). Failed web logins are counted by where they
+  came from (this PC, the local network, outside); the address and user name are not
+  kept.
 
 ## What it stores
 
@@ -27,8 +33,8 @@ Administrators:
 | Folder | Contents |
 |---|---|
 | `config` | Your answers to `bidoctor setup` (camera tags, location) |
-| `reports` | Scan reports (`findings.html`, `findings.json`) |
-| `data` | API login state (failure count and time only); with the monitor installed, its database (`monitor.db`: measurements, events, settings snapshots, findings), status file and log |
+| `reports` | Scan reports (`findings.html`, `findings.json`); with the monitor, crash pages (`crashes\`) and daily reports (`daily\`) |
+| `data` | API login state (failure count and time only); with the monitor installed, its database (`monitor.db`: measurements, events, settings snapshots, findings and your notes), status file and log |
 | `secret` | The Blue Iris user's password, encrypted with Windows DPAPI |
 
 Reports contain your camera names, addresses and Blue Iris details, because that is

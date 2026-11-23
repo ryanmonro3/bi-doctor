@@ -64,6 +64,18 @@ Checks that depend on each other share thresholds, so they stay consistent. For
 example, [API-002](rules/API-002.md) decides that a link is poor with
 [NET-003](rules/NET-003.md)'s limits.
 
+## Monitor settings
+
+Two values in `config.json` control the monitor (see [formats](formats.md#configjson-version-1)):
+
+| Key | Default | Range | Meaning |
+|---|---|---|---|
+| `monitor_ping_seconds` | 1 | 1–60 | Seconds between pings to each camera, the router and the internet |
+| `retention_days` | 30 | 7–365 | Days of one-minute detail to keep; hourly summaries are kept for a year |
+
+The monitor reads them when it starts. After changing one, restart Windows, or run
+`bidoctor monitor uninstall` and then `bidoctor monitor install`. Your data is kept.
+
 ## Editing config.json by hand
 
 The commands only write the `rules` section, for example:
