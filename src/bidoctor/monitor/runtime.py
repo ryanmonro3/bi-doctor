@@ -33,7 +33,9 @@ HEARTBEAT = "monitor.heartbeat.json"
 LOCK = "monitor.lock"
 STOP = "monitor.stop"  # created by uninstall and upgrades to ask the monitor to stop
 BACKOFF = (60, 120, 300, 900)  # seconds after the 1st, 2nd, 3rd, 4th+ failure in a row
-FLUSH_EVERY = 10  # seconds between writes
+FLUSH_EVERY = 10  # seconds between writes of events
+SAMPLES_EVERY = 300  # seconds between writes of per-minute samples (disk writes: see 0.2 design)
+HEARTBEAT_EVERY = 60  # seconds between status file writes
 MAINTAIN_EVERY = HOUR  # roll-up, retention and checkpoint
 
 
@@ -135,8 +137,12 @@ def settings_diff(old: Any, new: Any, limit: int = 50) -> list[dict[str, Any]]:
 class Writer:
     """Owns the store. Only ever used from one thread."""
 
-    def __init__(self, store: Store, retention_days: int) -> None:
+    def __init__(
+        self, store: Store, retention_days: int, samples_every: float = SAMPLES_EVERY
+    ) -> None:
         self.store = store
+        self.samples_every = samples_every
+        self.last_samples = 0.0
         self.retention_days = retention_days
         self.summarizer = MinuteSummarizer()
         self.pending_samples: list[Sample] = []
@@ -167,9 +173,12 @@ class Writer:
                 )
 
     def flush(self, now: float, *, everything: bool = False) -> int:
-        samples = self.pending_samples + self.summarizer.flush(now, everything=everything)
-        events = self.pending_events
-        self.pending_samples, self.pending_events = [], []
+        self.pending_samples += self.summarizer.flush(now, everything=everything)
+        samples: list[Sample] = []
+        if everything or now - self.last_samples >= self.samples_every:
+            samples, self.pending_samples = self.pending_samples, []
+            self.last_samples = now
+        events, self.pending_events = self.pending_events, []
         n = self.store.write(samples, events) if samples or events else 0
         self.written += n
         if now - self.last_maintain >= MAINTAIN_EVERY:
@@ -191,8 +200,12 @@ class Monitor:
         store_factory: Callable[[Path], Store] | None = None,
         log: Callable[[str], None] | None = None,
         flush_every: float = FLUSH_EVERY,
+        samples_every: float = SAMPLES_EVERY,
+        heartbeat_every: float = HEARTBEAT_EVERY,
     ) -> None:
         self.flush_every = flush_every
+        self.samples_every = samples_every
+        self.heartbeat_every = heartbeat_every
         self.data_dir = Path(data_dir)
         self.collectors = collectors
         self.retention_days = retention_days
@@ -277,7 +290,11 @@ class Monitor:
     def open(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.restore_state()
-        self.writer = Writer(self.store_factory(self.data_dir / "monitor.db"), self.retention_days)
+        self.writer = Writer(
+            self.store_factory(self.data_dir / "monitor.db"),
+            self.retention_days,
+            self.samples_every,
+        )
         for c in self.collectors:
             c.start()
 
@@ -338,6 +355,7 @@ class Monitor:
                 t.start()
             end = None if seconds is None else self.clock() + seconds
             next_flush = self.clock() + self.flush_every
+            next_beat = self.clock() + self.heartbeat_every
             while not self.stopping.is_set():
                 if end is not None and self.clock() >= end:
                     break
@@ -352,8 +370,10 @@ class Monitor:
                 now = self.clock()
                 if now >= next_flush:
                     self.writer.flush(now)
-                    self.write_heartbeat(now)
                     next_flush = now + self.flush_every
+                if now >= next_beat:
+                    self.write_heartbeat(now)
+                    next_beat = now + self.heartbeat_every
             self.stopping.set()
             for t in threads:
                 t.join(timeout=10)
@@ -411,7 +431,9 @@ def read_heartbeat(data_dir: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def is_alive(heartbeat: dict[str, Any] | None, now: float, slack: float = 3 * FLUSH_EVERY) -> bool:
+def is_alive(
+    heartbeat: dict[str, Any] | None, now: float, slack: float = 3 * HEARTBEAT_EVERY
+) -> bool:
     """The monitor wrote its heartbeat recently and did not say it stopped."""
     if not heartbeat or heartbeat.get("stopped"):
         return False

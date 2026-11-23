@@ -25,7 +25,7 @@ from typing import Any
 from bidoctor import __version__
 from bidoctor.monitor.summary import Sample, Series, percentile
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DB_NAME = "monitor.db"
 
 HOUR = 3600
@@ -49,12 +49,12 @@ CREATE INDEX series_metric ON series (metric, subject_key);
 CREATE TABLE samples (
     series_id INTEGER NOT NULL, ts INTEGER NOT NULL, n INTEGER NOT NULL,
     value REAL, min REAL, max REAL, p95 REAL,
-    PRIMARY KEY (series_id, ts)
+    PRIMARY KEY (ts, series_id)
 ) WITHOUT ROWID;
 CREATE TABLE hourly (
     series_id INTEGER NOT NULL, ts INTEGER NOT NULL, n INTEGER NOT NULL,
     value REAL, min REAL, max REAL, p95 REAL,
-    PRIMARY KEY (series_id, ts)
+    PRIMARY KEY (ts, series_id)
 ) WITHOUT ROWID;
 CREATE TABLE events (
     id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL,
@@ -79,6 +79,8 @@ CREATE TABLE findings (
 """
 
 # schema version -> SQL that upgrades a database from the version before it.
+# 3: samples and hourly keyed by (ts, series_id), so each minute's rows are appended to
+#    the same few pages instead of one page per series (about 20 times fewer bytes written).
 MIGRATIONS: dict[int, str] = {
     2: """
 ALTER TABLE findings ADD COLUMN subject TEXT NOT NULL DEFAULT '';
@@ -86,6 +88,24 @@ ALTER TABLE findings ADD COLUMN title TEXT NOT NULL DEFAULT '';
 ALTER TABLE findings ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE findings ADD COLUMN resolved_at INTEGER;
 ALTER TABLE findings ADD COLUMN times_opened INTEGER NOT NULL DEFAULT 1;
+""",
+    3: """
+CREATE TABLE samples_v3 (
+    series_id INTEGER NOT NULL, ts INTEGER NOT NULL, n INTEGER NOT NULL,
+    value REAL, min REAL, max REAL, p95 REAL,
+    PRIMARY KEY (ts, series_id)
+) WITHOUT ROWID;
+INSERT INTO samples_v3 SELECT series_id, ts, n, value, min, max, p95 FROM samples;
+DROP TABLE samples;
+ALTER TABLE samples_v3 RENAME TO samples;
+CREATE TABLE hourly_v3 (
+    series_id INTEGER NOT NULL, ts INTEGER NOT NULL, n INTEGER NOT NULL,
+    value REAL, min REAL, max REAL, p95 REAL,
+    PRIMARY KEY (ts, series_id)
+) WITHOUT ROWID;
+INSERT INTO hourly_v3 SELECT series_id, ts, n, value, min, max, p95 FROM hourly;
+DROP TABLE hourly;
+ALTER TABLE hourly_v3 RENAME TO hourly;
 """,
 }
 
@@ -516,21 +536,12 @@ class Store:
         now = utc_now() if now is None else now
         deleted = {}
         with self.db:
-            ids = [r[0] for r in self.db.execute("SELECT id FROM series")]
-            n = 0
-            for sid in ids:  # per series, so the primary key does the work
-                n += self.db.execute(
-                    "DELETE FROM samples WHERE series_id=? AND ts < ?",
-                    (sid, now - retention_days * DAY),
-                ).rowcount
-            deleted["samples"] = n
-            n = 0
-            for sid in ids:
-                n += self.db.execute(
-                    "DELETE FROM hourly WHERE series_id=? AND ts < ?",
-                    (sid, now - HOURLY_KEEP_DAYS * DAY),
-                ).rowcount
-            deleted["hourly"] = n
+            deleted["samples"] = self.db.execute(
+                "DELETE FROM samples WHERE ts < ?", (now - retention_days * DAY,)
+            ).rowcount
+            deleted["hourly"] = self.db.execute(
+                "DELETE FROM hourly WHERE ts < ?", (now - HOURLY_KEEP_DAYS * DAY,)
+            ).rowcount
             deleted["events"] = self.db.execute(
                 "DELETE FROM events WHERE ts < ?", (now - EVENTS_KEEP_DAYS * DAY,)
             ).rowcount
@@ -612,6 +623,9 @@ class Store:
             (kind,),
         ).fetchone()
         return (row[0], json.loads(row[1])) if row else None
+
+    def latest_sample_ts(self) -> int | None:
+        return self.db.execute("SELECT MAX(ts) FROM samples").fetchone()[0]
 
     def info(self) -> dict[str, Any]:
         """Size and row counts, for 'bidoctor monitor status'."""

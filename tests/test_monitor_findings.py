@@ -87,7 +87,7 @@ def test_version_1_store_is_upgraded(tmp_path):
     with pytest.raises(Exception, match="older store version"):
         Store(path, readonly=True)
     with new_store(path) as st:
-        assert st.info()["version"] == SCHEMA_VERSION == 2
+        assert st.info()["version"] == SCHEMA_VERSION == 3
         st.update_findings([finding()], T0)
         assert st.findings()[0].title == "Stream drops"
 

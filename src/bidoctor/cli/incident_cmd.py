@@ -26,6 +26,15 @@ def cmd_note(args: argparse.Namespace) -> int:
         print("A note can be at most 1000 characters.", file=sys.stderr)
         return 1
     now = int(time.time())
+    if args.time:
+        try:
+            now = _parse_time(args.time)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        if now > time.time() + 60:
+            print("A note cannot be in the future.", file=sys.stderr)
+            return 2
     try:
         with Store(default_path(Paths.default())) as st:
             st.add_note(text, now)
@@ -149,6 +158,7 @@ def _folder_limits() -> dict:
 def add_parsers(sub) -> None:
     p = sub.add_parser("note", help="add a timestamped note to the monitor's timeline")
     p.add_argument("text", nargs="*", help="the note (asked for if left out)")
+    p.add_argument("--time", help="when it happened, if not now (2026-11-22 21:03)")
     p.set_defaults(handler=cmd_note)
     p = sub.add_parser("report", help="build a report from the monitor's data")
     rsub = p.add_subparsers(dest="report_kind", metavar="<kind>", required=True)

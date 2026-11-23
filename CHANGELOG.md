@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `bidoctor note --time "2026-11-22 21:03"` records a note for a change made earlier.
+- The monitor writes far less to disk: the store (version 3, upgraded automatically)
+  keys samples by time first, so each minute's rows are appended instead of touching a
+  page per series; per-minute samples are written every 5 minutes (events still within
+  10 seconds); the status file is written once a minute. If the monitor is ended
+  without a clean stop, up to 5 minutes of per-minute samples can be lost.
 - Daily report: shortly after 00:05 the monitor writes `reports\daily\<date>\daily.html`
   and `daily.json` for the day before: per camera stream losses, reconnects, time
   offline, frame rate, bitrate, link quality and AI check times; router and internet;
@@ -18,7 +24,7 @@ All notable changes to this project are documented here. The format follows
   version from its first start, with the old version's count as evidence. With no
   crash since the update, STB-001 drops to low and is resolved after 3 days, or twice
   the usual gap between crashes before the update if longer.
-- Crash pages: about 7 minutes after each Blue Iris crash, the monitor writes
+- Crash pages: about 12 minutes after each Blue Iris crash, the monitor writes
   `reports\crashes\<time>\crash.html` and `crash.json`: a timeline from 30 minutes
   before to 5 minutes after (pings, port checks, frame rate, bitrate, reconnect
   attempts, AI check times, Blue Iris CPU, memory, handles and GPU use, events,

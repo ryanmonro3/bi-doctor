@@ -6,10 +6,12 @@ from typing import Any
 
 from bidoctor.core.paths import Paths
 from bidoctor.monitor import incidents
-from bidoctor.monitor.runtime import Collector, Record
+from bidoctor.monitor.runtime import SAMPLES_EVERY, Collector, Record
 from bidoctor.monitor.store import DAY, Event, Store, default_path
 
-SETTLE = 120  # seconds after the window ends: the last minute must be written first
+# Seconds after the window ends before the page is written: samples reach the store in
+# batches every SAMPLES_EVERY seconds, after the minute they summarise has ended.
+SETTLE = 120 + int(SAMPLES_EVERY)
 
 
 class CrashPagesCollector(Collector):

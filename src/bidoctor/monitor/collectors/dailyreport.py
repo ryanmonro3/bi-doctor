@@ -12,6 +12,7 @@ from bidoctor.monitor.runtime import Collector, Record
 from bidoctor.monitor.store import Event, Store, default_path
 
 AFTER_MIDNIGHT = timedelta(minutes=5)
+WAIT_FOR_SAMPLES = 3600  # after this, write the report even if the monitor stopped at midnight
 
 
 class DailyReportCollector(Collector):
@@ -41,6 +42,10 @@ class DailyReportCollector(Collector):
             if not daily.has_data(st, day):
                 self.last_date = day.isoformat()  # nothing recorded that day
                 return []
+            _, end = daily.day_bounds(day)
+            latest = st.latest_sample_ts() or 0
+            if latest < end - 120 and now < end + WAIT_FOR_SAMPLES:
+                return []  # the day's last minutes are not written yet (they come in batches)
             data = daily.build_daily(st, day, self.names, self.folder_limits)
         page = daily.write_daily(data, self.paths.reports)
         self.last_date = day.isoformat()

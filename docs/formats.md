@@ -79,7 +79,7 @@ camera.
 ## `crash.json` (version 1)
 
 Written next to `crash.html` in `reports\crashes\YYYYMMDD-HHMMSS\` (local time of the
-crash) by the monitor, about 7 minutes after each Blue Iris crash, or by
+crash) by the monitor, about 12 minutes after each Blue Iris crash, or by
 `bidoctor report crash`. Times are UTC seconds; `offset_s` is seconds from the crash.
 
 | Field | Meaning |
