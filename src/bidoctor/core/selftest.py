@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from bidoctor.build import describe
+from bidoctor.core import winpaths
 from bidoctor.core.paths import Paths
 
 SID_SYSTEM = "S-1-5-18"
@@ -60,7 +61,7 @@ def read_acl_windows(path: Path) -> AclInfo:
     env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     env["BIDOCTOR_ACL_PATH"] = str(path)
     out = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _ACL_SCRIPT],
+        [winpaths.powershell(), "-NoProfile", "-NonInteractive", "-Command", _ACL_SCRIPT],
         capture_output=True,
         text=True,
         check=True,

@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -64,7 +65,9 @@ class LoginGuard:
 
     def _write(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data), encoding="utf-8")
+        tmp = self.path.with_suffix(f".{os.getpid()}.tmp")  # whole file or nothing
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(tmp, self.path)
 
     def check(self) -> None:
         data = self._read()

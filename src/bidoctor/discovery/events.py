@@ -16,7 +16,10 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from bidoctor.core import winpaths
+
 NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
+CRASH_PROVIDER = "Application Error"  # the source Windows writes application crashes under
 
 # (log, XPath filter, maximum events) used by gather_xml().
 QUERIES: tuple[tuple[str, str, int], ...] = (
@@ -127,7 +130,10 @@ def gather_xml() -> str:
     chunks = ["<Events>"]
     for log, query, count in QUERIES:
         p = subprocess.run(
-            ["wevtutil.exe", "qe", log, f"/q:{query}", f"/c:{count}", "/rd:true", "/f:xml"],
+            [
+                winpaths.system32("wevtutil.exe"),
+                *("qe", log, f"/q:{query}", f"/c:{count}", "/rd:true", "/f:xml"),
+            ],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -196,7 +202,8 @@ def interpret(events: list[Event], shutdown_window: timedelta = timedelta(minute
     shutdowns: list[Shutdown] = []
     low_mem: list[datetime] = []
     for e in events:
-        if e.channel == "Application" and e.event_id == 1000:
+        # Only Windows' crash reporter: a standard user can write event 1000 from another source.
+        if e.channel == "Application" and e.event_id == 1000 and e.provider == CRASH_PROVIDER:
             d = e.data
             if d.get("AppName", "").lower() != "blueiris.exe" and "BlueIris.exe" not in e.items:
                 continue

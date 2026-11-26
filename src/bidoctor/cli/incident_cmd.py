@@ -7,6 +7,8 @@ import sys
 import time
 from datetime import datetime
 
+from bidoctor.core import winpaths
+
 
 def cmd_note(args: argparse.Namespace) -> int:
     from bidoctor.core.paths import Paths
@@ -101,7 +103,7 @@ def cmd_report_crash(args: argparse.Namespace) -> int:
         import subprocess
 
         target = view_copy(page)
-        subprocess.Popen(["explorer.exe", str(target)])  # noqa: S603, S607
+        subprocess.Popen([winpaths.explorer(), str(target)])  # noqa: S603
     return 0
 
 
@@ -141,7 +143,7 @@ def cmd_report_daily(args: argparse.Namespace) -> int:
     if not args.no_open and sys.platform == "win32":
         import subprocess
 
-        subprocess.Popen(["explorer.exe", str(view_copy(page))])  # noqa: S603, S607
+        subprocess.Popen([winpaths.explorer(), str(view_copy(page))])  # noqa: S603
     return 0
 
 

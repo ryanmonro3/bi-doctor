@@ -17,7 +17,6 @@ SC_MANAGER_CONNECT = 0x0001
 SERVICE_QUERY_STATUS = 0x0004
 SC_STATUS_PROCESS_INFO = 0
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-PROCESS_VM_READ = 0x0010
 PDH_FMT_DOUBLE = 0x00000200
 PDH_FMT_NOCAP100 = 0x00008000
 PDH_MORE_DATA = 0x800007D2
@@ -168,9 +167,8 @@ class WindowsPerf:
 
     def process(self, pid: int) -> tuple[float, float, int] | None:
         """(CPU seconds used, private memory in bytes, handle count), or None."""
-        h = self.k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, False, pid)
-        if not h:
-            h = self.k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        # Limited query rights are enough for times, memory counters and handle count.
+        h = self.k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not h:
             return None
         try:

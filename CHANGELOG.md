@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- Windows programs (PowerShell, wevtutil, Explorer) are started by their full path in the
+  Windows folder, never found through the current folder or PATH. Crash events count only
+  from Windows' own crash reporter (`Application Error`), which a standard user cannot
+  write as. The login-guard file is written atomically, a report is never copied into a
+  folder that is a link, and the process counters use limited query rights only. The
+  personal-data scan also catches credentials in URLs and user profile paths, and a real
+  address in brackets is no longer mistaken for a version number.
 - The installer accepts only the exact python.org package it was built for: its SHA-256
   is pinned (and was checked against the hash NuGet publishes). The package is downloaded
   and unpacked in a staging folder inside the program folder instead of the user's temp

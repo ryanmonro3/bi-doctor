@@ -24,6 +24,15 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za
 _IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)")
 _MAC = re.compile(r"(?<![0-9A-Fa-f:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])")
 _HOSTNAME = re.compile(r"\b(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}\b|\bWIN-[A-Z0-9]{11}\b")
+# user:password@ in a URL, e.g. rtsp://admin:secret@camera/. The host decides whether it is
+# a documentation example (192.0.2.x, example.com) or real.
+_URL_CREDS = re.compile(
+    r"\b[a-z][a-z0-9+.-]*://([^\s/:@<>{}]+):([^\s/@<>{}]+)@([^\s/:?#{}<>$]+)", re.I
+)
+# A Windows profile folder names its user: C:\Users\<name>\...
+_USER_PATH = re.compile(r"\b[A-Za-z]:[\\/]+Users[\\/]+([^\\/\s\"'<>%{}*]+)", re.I)
+_GENERIC_USERS = {"public", "default", "default user", "all users", "user", "username",
+                  "you", "x", "name", "me", "admin", "administrator", "runneradmin"}  # fmt: skip
 _SECRETS = [
     ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("github-token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
@@ -36,6 +45,8 @@ _SECRETS = [
 # Domains reserved for documentation and testing (RFC 2606 / RFC 6761).
 _ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org", "example.net")
 _ALLOWED_EMAIL_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
+_ALLOWED_HOSTS = ("example.com", "example.org", "example.net", ".example", ".test", ".invalid",
+                  "localhost", "camera", "host")  # fmt: skip
 
 # Well-known public resolvers that are legitimate defaults (e.g. internet ping target).
 _ALLOWED_PUBLIC_IPS = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9"}
@@ -88,7 +99,12 @@ def _looks_like_version(m: re.Match) -> bool:
     """Dotted numbers written as a software version, e.g. 'Version 6.1.4.2' or '(6.0.9.17/'."""
     before = m.string[max(0, m.start() - 9) : m.start()].lower()
     after = m.string[m.end() : m.end() + 1]
-    return "version" in before or before.endswith("(") or after == "/"
+    if "version" in before:
+        return True
+    # "(6.0.9.17/" in Blue Iris log lines. Only single-digit first parts, so that a real
+    # address in brackets, such as "(203.0.113.9)" with a real address, is still reported.
+    single = len(m.group().split(".")[0]) == 1
+    return single and (before.endswith("(") or after == "/")
 
 
 def _mac_allowed(text: str) -> bool:
@@ -153,6 +169,13 @@ def _scan_line(
     for m in _HOSTNAME.finditer(line):
         if m.group() not in allowed:
             yield hit("windows-hostname", m.group())
+    for m in _URL_CREDS.finditer(line):
+        host = m.group(3).lower()
+        if not (_ip_allowed(host) if _IPV4.fullmatch(host) else host.endswith(_ALLOWED_HOSTS)):
+            yield hit("url-credentials", m.group())
+    for m in _USER_PATH.finditer(line):
+        if m.group(1).lower() not in _GENERIC_USERS and m.group(1) not in allowed:
+            yield hit("user-folder", m.group())
     for category, pattern in _SECRETS:
         for m in pattern.finditer(line):
             yield hit(category, m.group())

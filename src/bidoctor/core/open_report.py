@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from bidoctor.core import winpaths
 from bidoctor.core.paths import Paths
 
 ENTRY_FILES = ("index.html", "findings.html")
@@ -38,6 +39,10 @@ def latest_report(paths: Paths | None = None) -> Path | None:
 def view_copy(report: Path) -> Path:
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "bi-doctor" / "view"
     dest = base / report.parent.name
+    # This runs elevated: never copy through a link someone placed in the user's profile.
+    for p in (base.parent, base, dest):
+        if p.is_symlink() or p.is_junction():
+            raise OSError(f"{p} is a link; remove it and try again")
     if dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(report.parent, dest)
@@ -50,5 +55,5 @@ def open_latest(paths: Paths | None = None) -> Path | None:
         return None
     target = view_copy(report)
     if sys.platform == "win32":
-        subprocess.Popen(["explorer.exe", str(target)])  # noqa: S603
+        subprocess.Popen([winpaths.explorer(), str(target)])  # noqa: S603
     return target

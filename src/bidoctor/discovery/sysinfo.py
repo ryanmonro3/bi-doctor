@@ -15,6 +15,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from bidoctor.core import winpaths
+
 SysInfo = dict[str, Any]
 
 
@@ -65,7 +67,7 @@ def collect() -> SysInfo:
     with resources.as_file(ref) as script:
         p = subprocess.run(
             [
-                "powershell.exe",
+                winpaths.powershell(),
                 "-NoProfile",
                 "-NonInteractive",
                 "-ExecutionPolicy",

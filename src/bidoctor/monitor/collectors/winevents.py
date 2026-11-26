@@ -12,8 +12,9 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from bidoctor.core import winpaths
+from bidoctor.discovery.events import CRASH_PROVIDER, _norm_offset, filetime, parse_events
 from bidoctor.discovery.events import Event as WinEvent
-from bidoctor.discovery.events import _norm_offset, filetime, parse_events
 from bidoctor.monitor.runtime import Collector, Record
 from bidoctor.monitor.store import Event
 
@@ -25,7 +26,14 @@ DISK_PROVIDERS = {"disk", "stornvme", "storahci", "Microsoft-Windows-Ntfs"}
 def run_wevtutil(channel: str, query: str, count: int, newest_first: bool) -> str:
     if sys.platform != "win32":
         return ""
-    args = ["wevtutil.exe", "qe", channel, f"/q:{query}", f"/c:{count}", "/f:xml"]
+    args = [
+        winpaths.system32("wevtutil.exe"),
+        "qe",
+        channel,
+        f"/q:{query}",
+        f"/c:{count}",
+        "/f:xml",
+    ]
     if newest_first:
         args.append("/rd:true")
     p = subprocess.run(
@@ -38,8 +46,10 @@ def run_wevtutil(channel: str, query: str, count: int, newest_first: bool) -> st
 def classify(e: WinEvent) -> tuple[str, dict[str, Any]] | None:
     """The monitor's event kind and data for a Windows event, or None to skip it."""
     if e.channel == "Application":
-        if e.event_id == 1000 and (
-            e.data.get("AppName", "").lower() == "blueiris.exe" or "BlueIris.exe" in e.items
+        if (
+            e.event_id == 1000
+            and e.provider == CRASH_PROVIDER
+            and (e.data.get("AppName", "").lower() == "blueiris.exe" or "BlueIris.exe" in e.items)
         ):
             d = e.data
             started = filetime(d.get("ProcessCreationTime", ""))
