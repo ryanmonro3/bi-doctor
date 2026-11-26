@@ -5,9 +5,9 @@
 .DESCRIPTION
     Nothing is installed system-wide:
       * Python is unpacked from the official python.org NuGet package into .python\
-        (no installer, no registry entries, no PATH changes). The Authenticode signature
-        of python.exe and the Python DLL must be valid and issued to the
-        Python Software Foundation, otherwise setup stops.
+        (no installer, no registry entries, no PATH changes), with the installer's checks:
+        the package's pinned SHA-256, and the Python Software Foundation signature on
+        python.exe and the Python DLL. Otherwise setup stops.
       * A virtual environment is created in .venv\ and the hash-pinned development
         dependencies from requirements-dev.txt are installed into it.
       * The repository's git hooks (personal-data checks) are enabled.
@@ -33,43 +33,9 @@ $pyExe = Join-Path $pyDir 'tools\python.exe'
 $venv = Join-Path $root '.venv'
 $venvPy = Join-Path $venv 'Scripts\python.exe'
 
-function Assert-PsfSignature {
-    param([Parameter(Mandatory)][string]$Path)
-    $sig = Get-AuthenticodeSignature -FilePath $Path
-    if ($sig.Status -ne 'Valid') {
-        throw "Authenticode signature on '$Path' is not valid (status: $($sig.Status))."
-    }
-    if ($sig.SignerCertificate.Subject -notmatch 'O="?Python Software Foundation') {
-        throw "Unexpected signer on '$Path': $($sig.SignerCertificate.Subject)"
-    }
-}
-
-if (-not (Test-Path $pyExe)) {
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) "bidoctor-python-$PythonVersion"
-    if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-
-    $pkg = Join-Path $tmp "python.$PythonVersion.zip"
-    $url = "https://api.nuget.org/v3-flatcontainer/python/$PythonVersion/python.$PythonVersion.nupkg"
-    Write-Host "Downloading Python $PythonVersion from $url"
-    Invoke-WebRequest -Uri $url -OutFile $pkg -UseBasicParsing
-
-    $extract = Join-Path $tmp 'extract'
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory($pkg, $extract)
-
-    $tools = Join-Path $extract 'tools'
-    $dllName = 'python{0}{1}.dll' -f ($PythonVersion.Split('.')[0..1])
-    foreach ($f in @('python.exe', $dllName)) {
-        Assert-PsfSignature -Path (Join-Path $tools $f)
-    }
-    Write-Host 'Signature check passed (Python Software Foundation).'
-
-    if (Test-Path $pyDir) { Remove-Item -Recurse -Force $pyDir }
-    Move-Item -Path $extract -Destination $pyDir
-    Remove-Item -Recurse -Force $tmp
-}
-
+# The same checked download as the installer: pinned package hash, path checks, signatures.
+Import-Module (Join-Path $root 'installer\BiDoctorInstall.psm1') -Force -DisableNameChecking
+[void](Install-PrivatePython -Version $PythonVersion -Destination $pyDir)
 & $pyExe --version
 if ($LASTEXITCODE -ne 0) { throw 'Private Python failed to start.' }
 

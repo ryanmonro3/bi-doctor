@@ -72,13 +72,13 @@ every check can be turned off or tuned ([settings](docs/settings.md)).
 
 1. Download the latest `bi-doctor-<version>.zip` from
    [Releases](https://github.com/ryanmonro3/bi-doctor/releases). If you like, check it
-   against `SHA256SUMS`: `Get-FileHash .\bi-doctor-<version>.zip -Algorithm SHA256`
+   against the SHA-256 in the release notes: `Get-FileHash .\bi-doctor-<version>.zip -Algorithm SHA256`
 2. Right-click the zip > **Properties** > tick **Unblock** if shown > **OK**, then
    extract it.
 3. Double-click **install.cmd** and allow the administrator prompt.
 
 The installer downloads a private copy of Python from python.org's official package,
-checks its signature, and installs everything in `C:\Program Files\bi-doctor`. Your
+checks it against the hash pinned in the installer and its signature, and installs everything in `C:\Program Files\bi-doctor`. Your
 system Python, if you have one, is not touched. Running the installer again upgrades
 bi-doctor and keeps your settings, data and reports.
 

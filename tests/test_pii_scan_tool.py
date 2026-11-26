@@ -35,6 +35,20 @@ def test_scan_paths_and_zip(tmp_path):
     assert "notes.txt" in found[0].source
 
 
+def test_archives_inside_the_release_zip_are_scanned(tmp_path):
+    import io
+
+    wheel = io.BytesIO()
+    with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("bidoctor/build.json", f'{{"host": "{SECRET_NAME}"}}')
+    archive = tmp_path / "release.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("bi-doctor-0.2.0/bi_doctor-0.2.0-py3-none-any.whl", wheel.getvalue())
+    found = pii_scan.scan_zip(archive, [SECRET_NAME], [])
+    assert [f.category for f in found] == ["blocklist"]
+    assert found[0].source.endswith(".whl!bidoctor/build.json")
+
+
 def test_message_mode(tmp_path, capsys):
     msg = tmp_path / "COMMIT_EDITMSG"
     msg.write_text("Fix camera at " + ".".join(["10", "1", "2", "3"]) + "\n", encoding="utf-8")

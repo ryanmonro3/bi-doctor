@@ -1,0 +1,12 @@
+# Weekly update proposals for the pinned GitHub Actions and the hash-pinned Python
+# development dependencies. Each one goes through CI like any other change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly

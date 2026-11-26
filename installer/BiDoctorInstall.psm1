@@ -22,11 +22,13 @@ function Assert-PsfSignature {
     if ($sig.Status -ne 'Valid') {
         throw "Authenticode signature on '$Path' is not valid (status: $($sig.Status))."
     }
-    if ($sig.SignerCertificate.Subject -notmatch 'O="?Python Software Foundation') {
+    # The organisation field must be exactly the PSF, not merely contain the words.
+    $org = ($sig.SignerCertificate.Subject -split ',\s*(?=[A-Z]+=)' | Where-Object { $_ -like 'O=*' } |
+        ForEach-Object { $_.Substring(2).Trim('"') }) | Select-Object -First 1
+    if ($org -ne 'Python Software Foundation') {
         throw "Unexpected signer on '$Path': $($sig.SignerCertificate.Subject)"
     }
 }
-
 function Get-PrivatePythonVersion {
     param([Parameter(Mandatory)][string]$Destination)
     $exe = Join-Path $Destination 'tools\python.exe'
@@ -36,51 +38,80 @@ function Get-PrivatePythonVersion {
     return ($out | Select-Object -First 1).Trim()
 }
 
+# SHA-256 of each python.org NuGet package the installer accepts. Checked before the
+# package is opened; the value for a new version is taken from a download whose SHA-512
+# matches the hash NuGet publishes for it (catalog "packageHash").
+$script:PythonPackageSha256 = @{
+    '3.14.10' = 'f54ba67c9951c3d773ea47d2bb095150c037c399f0423a968bcda22809241784'
+}
+
 function Install-PrivatePython {
     <#
     Unpacks the official python.org NuGet package (no installer, no registry
-    entries, no PATH changes) into $Destination and verifies its signature.
-    Returns the path to python.exe.
+    entries, no PATH changes) into $Destination. The package must match its pinned
+    SHA-256, every file must stay inside the target folder, and python.exe and the
+    Python DLL must be signed by the Python Software Foundation. Everything happens in a
+    staging folder next to $Destination (inside the admin-only program folder), never in
+    the user's temp folder. Returns the path to python.exe.
     #>
     param(
-        [Parameter(Mandatory)][string]$Version,
+        [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
         [Parameter(Mandatory)][string]$Destination,
         [string]$PackageFile
     )
     $exe = Join-Path $Destination 'tools\python.exe'
     if ((Get-PrivatePythonVersion -Destination $Destination) -eq $Version) { return $exe }
-
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("bidoctor-python-" + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $tmp | Out-Null
+    $expected = $script:PythonPackageSha256[$Version]
+    if (-not $expected) { throw "No pinned SHA-256 for Python $Version; add it to BiDoctorInstall.psm1." }
+    $parent = Split-Path -Parent $Destination
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    $stage = Join-Path $parent ('.staging-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $stage | Out-Null
     try {
-        if (-not $PackageFile) {
-            $PackageFile = Join-Path $tmp "python.$Version.zip"
+        $package = Join-Path $stage "python.$Version.nupkg"
+        if ($PackageFile) {
+            Copy-Item -LiteralPath $PackageFile -Destination $package
+        }
+        else {
             $url = "https://api.nuget.org/v3-flatcontainer/python/$Version/python.$Version.nupkg"
             Write-Host "  Downloading Python $Version"
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $old = $ProgressPreference
             $ProgressPreference = 'SilentlyContinue'
-            try { Invoke-WebRequest -Uri $url -OutFile $PackageFile -UseBasicParsing }
+            try { Invoke-WebRequest -Uri $url -OutFile $package -UseBasicParsing }
             finally { $ProgressPreference = $old }
         }
-        $extract = Join-Path $tmp 'extract'
+        $actual = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+            throw "Python package hash mismatch: expected $expected, got $actual. Not installing it."
+        }
+        Write-Host '  Package hash matches the pinned value'
+        $extract = Join-Path $stage 'extract'
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory($PackageFile, $extract)
-
+        $zip = [IO.Compression.ZipFile]::OpenRead($package)
+        try {
+            $base = [IO.Path]::GetFullPath($extract + [IO.Path]::DirectorySeparatorChar)
+            foreach ($entry in $zip.Entries) {
+                $full = [IO.Path]::GetFullPath((Join-Path $extract $entry.FullName))
+                if (-not $full.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) {
+                    throw "Python package entry '$($entry.FullName)' points outside the target folder."
+                }
+            }
+        }
+        finally { $zip.Dispose() }
+        [IO.Compression.ZipFile]::ExtractToDirectory($package, $extract)
         $parts = $Version.Split('.')
         $dll = 'python{0}{1}.dll' -f $parts[0], $parts[1]
         foreach ($f in @('python.exe', $dll)) { Assert-PsfSignature -Path (Join-Path $extract "tools\$f") }
         Write-Host '  Signature check passed (Python Software Foundation)'
-
         if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
-        New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force | Out-Null
         Move-Item -LiteralPath $extract -Destination $Destination
     }
     finally {
-        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
     return $exe
 }
-
 function Set-PrivateAcl {
     <# Restricts a folder (and everything inherited below it) to SYSTEM and Administrators. #>
     param([Parameter(Mandatory)][string]$Path)

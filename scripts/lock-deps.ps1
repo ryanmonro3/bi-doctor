@@ -3,8 +3,9 @@
     Regenerates the hash-pinned requirements files from their .in sources.
 
 .DESCRIPTION
-    pip-tools runs in a throwaway virtual environment so it never becomes a
-    project dependency. Hashes cover every published distribution of each
+    pip-tools (an exact, pinned version) runs in its own virtual environment in
+    .piptools\ inside the repository, so it never becomes a project dependency and
+    nobody else can plant files in it. Hashes cover every published distribution of each
     pinned version, so the lock files work on any Windows machine.
 #>
 [CmdletBinding()]
@@ -15,10 +16,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $py = Join-Path $root '.python\tools\python.exe'
 if (-not (Test-Path $py)) { throw 'Run scripts\dev-setup.ps1 first.' }
 
-$tmp = Join-Path ([IO.Path]::GetTempPath()) 'bidoctor-piptools'
+$tmp = Join-Path $root '.piptools'
 if (-not (Test-Path (Join-Path $tmp 'Scripts\python.exe'))) {
     & $py -m venv $tmp
-    & (Join-Path $tmp 'Scripts\python.exe') -m pip install --disable-pip-version-check -q pip-tools
+    & (Join-Path $tmp 'Scripts\python.exe') -m pip install --disable-pip-version-check -q 'pip-tools==7.7.0'
 }
 $tpy = Join-Path $tmp 'Scripts\python.exe'
 

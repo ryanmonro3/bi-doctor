@@ -34,7 +34,7 @@
 param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'bi-doctor'),
     [string]$DataDir = (Join-Path $env:ProgramData 'bi-doctor'),
-    [string]$PythonVersion = '3.14.10',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$PythonVersion = '3.14.10',
     [string]$Wheel,
     [string]$PythonPackage,
     [switch]$NoShortcuts,

@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- The installer accepts only the exact python.org package it was built for: its SHA-256
+  is pinned (and was checked against the hash NuGet publishes). The package is downloaded
+  and unpacked in a staging folder inside the program folder instead of the user's temp
+  folder, entries that would land outside the target folder are refused, TLS 1.2 or later
+  is required and the signer must be exactly the Python Software Foundation. The
+  development setup uses the same code.
+- Releases: GitHub Actions are pinned to full commit SHAs; the release is built in a
+  read-only job and only a separate job can create the draft; the tag must be on main;
+  the draft lists the SHA-256 of each file; public releases get a build provenance
+  attestation. The release zip's personal-data scan also looks inside the wheel.
+  Dependabot proposes updates to the pinned actions and development dependencies.
 - The installer refuses a data folder (or a non-default program folder) that someone
   other than an administrator created, and refuses links (junctions) inside it; new
   folders are created already restricted, and files below them inherit the restricted

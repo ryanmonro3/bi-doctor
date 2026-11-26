@@ -90,15 +90,34 @@ def scan_tracked(block: list[str], allow: list[str]) -> list[Finding]:
     return findings
 
 
+NESTED = (".whl", ".zip", ".nupkg")  # archives inside the release zip are scanned too
+
+
 def scan_zip(zip_path: Path, block: list[str], allow: list[str]) -> list[Finding]:
-    findings: list[Finding] = []
     with zipfile.ZipFile(zip_path) as zf:
-        for info in zf.infolist():
-            if info.is_dir():
+        return _scan_archive(zf, zip_path.name, block, allow, depth=0)
+
+
+def _scan_archive(
+    zf: zipfile.ZipFile, label: str, block: list[str], allow: list[str], depth: int
+) -> list[Finding]:
+    import io
+
+    findings: list[Finding] = []
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        source = f"{label}!{info.filename}"
+        data = zf.read(info)
+        findings += scan_text(info.filename, f"{source} (path)", block, allow)
+        if info.filename.lower().endswith(NESTED) and depth < 2:
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as inner:
+                    findings += _scan_archive(inner, source, block, allow, depth + 1)
                 continue
-            source = f"{zip_path.name}!{info.filename}"
-            findings += scan_bytes(zf.read(info), source, block, allow)
-            findings += scan_text(info.filename, f"{source} (path)", block, allow)
+            except zipfile.BadZipFile:
+                pass  # not really an archive: scan its bytes
+        findings += scan_bytes(data, source, block, allow)
     return findings
 
 

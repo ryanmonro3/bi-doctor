@@ -13,6 +13,7 @@ private-blocklist.txt
 # Local environments
 .python/
 .venv/
+.piptools/
 dev-setup.log
 
 # Written by scripts/build-release.ps1 for the wheel only

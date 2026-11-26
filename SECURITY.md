@@ -27,6 +27,11 @@ include real IP addresses, passwords or camera credentials; use the share-safe e
 - The Blue Iris API password is stored with Windows DPAPI (machine scope) in a file
   readable only by SYSTEM and Administrators. It is never written to logs.
 - Credential-like settings read from Blue Iris are stored only as a short salted hash.
+- The installer accepts only the python.org Python package whose SHA-256 is pinned in it,
+  and checks the Python Software Foundation signature on python.exe and its DLL.
+- Releases are built by GitHub Actions pinned to full commit SHAs, from tags on main. Each
+  draft lists the SHA-256 of its files; public releases carry a build provenance
+  attestation (`gh attestation verify <zip> -R ryanmonro3/bi-doctor`).
 - v0.1 and v0.2 do not run a web server.
 
 ## Supported versions
