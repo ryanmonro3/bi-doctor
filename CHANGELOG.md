@@ -6,8 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
-- Documentation for a public audience: a new README (what a finding looks like, the
+### Security
+- The installer refuses a data folder (or a non-default program folder) that someone
+  other than an administrator created, and refuses links (junctions) inside it; new
+  folders are created already restricted, and files below them inherit the restricted
+  permissions again. A program folder outside Program Files is locked down before
+  anything is copied into it.
+- The `bidoctor` command and the monitor's scheduled task run Python in isolated mode
+  (`-I`), so neither imports code from the current folder; the task's working folder is
+  the program folder. The task's Python and data folder come from the install itself,
+  never from environment variables, and the command always sets its data folder.
+  Upgrades re-create the task with these settings.
+- Camera stream paths are stored and shown without credentials (`user=`, `pwd=`,
+  `user:password@` and similar become `<redacted>`).
+- The Blue Iris web API client talks only to this PC and never through a proxy.
+- The Blue Iris log is split on newlines only (other line separators in a login line
+  can no longer start a forged line), messages are cut to 1,000 characters before any
+  pattern sees them, a line longer than a whole read is skipped instead of stopping the
+  reader, and web logins are counted per minute instead of stored one by one.
+
+### Fixed
+- STB-007 judges crashes after a Blue Iris update on the new version only, like STB-001
+  and STB-002.
+
+### Added- Documentation for a public audience: a new README (what a finding looks like, the
   checks by area, what the monitor costs, the roadmap at a glance), a documentation
   index (`docs/README.md`) and a list of every check (`docs/rules/README.md`, generated
   by `tools/rules_index.py`; a test keeps it up to date).

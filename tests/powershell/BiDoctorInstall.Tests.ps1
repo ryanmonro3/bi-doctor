@@ -60,6 +60,43 @@ Describe 'Set-PrivateAcl' {
         $acl = Get-Acl -LiteralPath $d
         $acl.AreAccessRulesProtected | Should -BeTrue
     }
+
+    It 'creates a new folder already restricted' {
+        if (-not (Test-IsAdmin)) { Set-ItResult -Skipped -Because 'requires an elevated session'; return }
+        $d = Join-Path $TestDrive 'fresh'
+        New-PrivateFolder -Path $d
+        Get-PrivateAclProblem -Path $d | Should -BeNullOrEmpty
+    }
+
+    It 'resets files planted with their own permissions' {
+        if (-not (Test-IsAdmin)) { Set-ItResult -Skipped -Because 'requires an elevated session'; return }
+        $d = Join-Path $TestDrive 'planted'
+        New-PrivateFolder -Path $d
+        $f = Join-Path $d 'x.txt'
+        Set-Content -LiteralPath $f -Value 'x'
+        $open = New-Object System.Security.AccessControl.FileSecurity
+        $open.SetAccessRuleProtection($true, $false)
+        $everyone = New-Object System.Security.Principal.SecurityIdentifier 'S-1-1-0'
+        $open.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($everyone, 'FullControl', 'Allow')))
+        Set-Acl -LiteralPath $f -AclObject $open
+        Reset-ChildAcl -Path $d
+        (Get-Acl -LiteralPath $f).Access.IdentityReference.Value | Should -Not -Contain 'Everyone'
+    }
+}
+
+Describe 'Assert-SafeExistingFolder' {
+    It 'accepts a missing folder' {
+        { Assert-SafeExistingFolder -Path (Join-Path $TestDrive 'nothing-here') } | Should -Not -Throw
+    }
+
+    It 'refuses a junction inside the folder' {
+        $d = Join-Path $TestDrive 'withlink'
+        New-Item -ItemType Directory $d | Out-Null
+        $target = Join-Path $TestDrive 'elsewhere'
+        New-Item -ItemType Directory $target | Out-Null
+        New-Item -ItemType Junction -Path (Join-Path $d 'data') -Target $target | Out-Null
+        { Assert-SafeExistingFolder -Path $d } | Should -Throw '*link*'
+    }
 }
 
 Describe 'Assert-PsfSignature' {

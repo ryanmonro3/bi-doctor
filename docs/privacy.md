@@ -21,9 +21,11 @@ service. Nothing it reads or writes is sent anywhere.
 * **With the monitor installed**, the same sources continuously: pings every second,
   the web API every 15 seconds (one session), new Blue Iris log lines every 10 seconds,
   new Windows events every minute, and Windows' performance counters for the Blue Iris
-  process (CPU, memory, handles, GPU use). Failed web logins are counted by where they
-  came from (this PC, the local network, outside); the address and user name are not
-  kept.
+  process (CPU, memory, handles, GPU use). Web logins are counted per minute by where
+  they came from (this PC, the local network, outside); the address and user name are
+  not kept.
+* **Camera stream paths** are kept without credentials: user names, passwords and
+  tokens in them are replaced with `<redacted>` before anything is stored or shown.
 
 ## What it stores
 

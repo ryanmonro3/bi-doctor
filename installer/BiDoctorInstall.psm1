@@ -5,6 +5,8 @@ Set-StrictMode -Version 3.0
 
 $script:SidSystem = 'S-1-5-18'
 $script:SidAdmins = 'S-1-5-32-544'
+$script:SidUsers = 'S-1-5-32-545'
+$script:SidTrustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 $script:EnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 
 function Test-IsAdmin {
@@ -93,11 +95,106 @@ function Set-PrivateAcl {
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
+function Test-TrustedOwner {
+    <# True if SYSTEM, Administrators or TrustedInstaller owns the item. #>
+    param([Parameter(Mandatory)][string]$Path)
+    $owner = (Get-Acl -LiteralPath $Path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    return $owner -in @($script:SidSystem, $script:SidAdmins, $script:SidTrustedInstaller)
+}
+
+function Assert-SafeExistingFolder {
+    <#
+    Before taking over a folder that already exists, make sure nobody else planted it: a
+    standard user can create folders in ProgramData (or C:\) before bi-doctor is installed
+    and keep control as their owner. Refuses foreign owners and links (junctions, symbolic
+    links) anywhere inside.
+    #>
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    # Walked by hand: Windows PowerShell's -Recurse follows junctions into their targets.
+    $items = New-Object System.Collections.Generic.List[object]
+    $pending = New-Object System.Collections.Generic.Queue[object]
+    $pending.Enqueue((Get-Item -LiteralPath $Path -Force))
+    while ($pending.Count) {
+        $item = $pending.Dequeue()
+        $items.Add($item)
+        $isLink = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        if ($item.PSIsContainer -and -not $isLink) {
+            Get-ChildItem -LiteralPath $item.FullName -Force -ErrorAction Stop | ForEach-Object { $pending.Enqueue($_) }
+        }
+    }
+    foreach ($item in $items) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "$($item.FullName) is a link (junction or symbolic link). bi-doctor does not use links; remove it and run the installer again."
+        }
+    }
+    foreach ($item in $items) {
+        if (-not (Test-TrustedOwner -Path $item.FullName)) {
+            $owner = (Get-Acl -LiteralPath $item.FullName).Owner
+            throw "$($item.FullName) is owned by $owner, not by Administrators. Someone other than an administrator created it; check it, remove it and run the installer again."
+        }
+    }
+}
+
+function New-PrivateFolder {
+    <# Creates a folder already restricted to SYSTEM and Administrators (no window in which
+       it has inherited permissions), or restricts an existing, checked one. #>
+    param([Parameter(Mandatory)][string]$Path)
+    if (Test-Path -LiteralPath $Path) {
+        Set-PrivateAcl -Path $Path
+        return
+    }
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @($script:SidSystem, $script:SidAdmins)) {
+        $identity = New-Object System.Security.Principal.SecurityIdentifier $sid
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+                    $identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        [void][IO.Directory]::CreateDirectory($Path, $acl)  # .NET Framework
+    }
+    else {
+        [void][IO.FileSystemAclExtensions]::Create((New-Object IO.DirectoryInfo $Path), $acl)
+    }
+}
+
+function Reset-ChildAcl {
+    <# Everything below a private folder inherits its permissions again (files planted
+       with their own permissions, or left from an older install). #>
+    param([Parameter(Mandatory)][string]$Path)
+    $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
+    $children = Join-Path $Path '*'
+    if (Get-ChildItem -LiteralPath $Path -Force) {
+        & $icacls $children /reset /T /C /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not reset permissions below $Path (icacls exit $LASTEXITCODE)." }
+    }
+}
+
+function Set-ProgramAcl {
+    <# A program folder outside Program Files: administrators change it, users only run it. #>
+    param([Parameter(Mandatory)][string]$Path)
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $rules = @(
+        @($script:SidSystem, 'FullControl'), @($script:SidAdmins, 'FullControl'),
+        @($script:SidUsers, 'ReadAndExecute')
+    )
+    foreach ($r in $rules) {
+        $identity = New-Object System.Security.Principal.SecurityIdentifier $r[0]
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+                    $identity, $r[1], 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    Set-Acl -LiteralPath $Path -AclObject $acl
+    Reset-ChildAcl -Path $Path
+}
+
 function Get-PrivateAclProblem {
     <# Returns a list of problems with a folder's permissions (empty when correct). #>
     param([Parameter(Mandatory)][string]$Path)
     $acl = Get-Acl -LiteralPath $Path
     $problems = @()
+    if (-not (Test-TrustedOwner -Path $Path)) { $problems += "owned by $($acl.Owner)" }
     if (-not $acl.AreAccessRulesProtected) { $problems += 'inherits permissions from parent' }
     $sids = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' } | ForEach-Object {
             $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
@@ -214,6 +311,7 @@ function Stop-BiDoctorMonitor {
     #>
     param(
         [Parameter(Mandatory)][string]$DataDir,
+        [string]$InstallDir = (Join-Path $env:ProgramFiles 'bi-doctor'),
         [int]$TimeoutSeconds = 30
     )
     $task = Get-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' -ErrorAction SilentlyContinue
@@ -230,7 +328,8 @@ function Stop-BiDoctorMonitor {
         catch { $monitorPid = $null }
     }
     $proc = if ($monitorPid) { Get-Process -Id $monitorPid -ErrorAction SilentlyContinue } else { $null }
-    if ($proc -and $proc.ProcessName -like 'python*') {
+    # Only a Python from this install: a PID from an old heartbeat may belong to another program now.
+    if ($proc -and $proc.ProcessName -like 'python*' -and $proc.Path -and $proc.Path.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase)) {
         Set-Content -LiteralPath (Join-Path $data 'monitor.stop') -Value 'stop' -Encoding ASCII
         if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
             Stop-Process -Id $monitorPid -Force -ErrorAction SilentlyContinue
@@ -243,4 +342,5 @@ function Stop-BiDoctorMonitor {
 Export-ModuleMember -Function Test-IsAdmin, Assert-PsfSignature, Get-PrivatePythonVersion,
 Install-PrivatePython, Set-PrivateAcl, Get-PrivateAclProblem, Add-PathEntry, Remove-PathEntry,
 Update-MachinePath, New-BiDoctorShortcut, Test-ShortcutRunAsAdmin, Get-ShortcutDefinition,
-Stop-BiDoctorMonitor
+Stop-BiDoctorMonitor, Test-TrustedOwner, Assert-SafeExistingFolder, New-PrivateFolder, Reset-ChildAcl,
+Set-ProgramAcl

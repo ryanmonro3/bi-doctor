@@ -67,8 +67,14 @@ def test_starts_at_the_end_then_reads_new_lines(tmp_path):
     assert ("bi_restarted_after_crash", "", {"version": "6.0.9.17", "object": "App"}) in got
     assert ("db_issue", "camera:gate", {"kind": "add_failed"}) in got
     assert ("decoder_issue", "camera:gate", {"kind": "hw_decode_failed"}) in got
-    assert ("login", "", {"ok": True, "where": "this PC"}) in got
-    assert ("login", "", {"ok": False, "where": "outside"}) in got
+    assert not [g for g in got if g[0] == "login"]  # counted per minute, not stored one by one
+    logins = {(r.series.subject_key, r.series.metric) for r in out if isinstance(r, Reading)}
+    assert ("where:this_PC", "logins_ok") in logins
+    assert ("where:outside", "logins_failed") in logins
+    text = json.dumps(
+        [[r.series.subject_key, r.series.metric] for r in out if isinstance(r, Reading)]
+    )
+    assert "someuser" not in text and OUTSIDE not in text
     assert ("folder_over_quota", "folder:new", {}) in got
     retries = [r for r in out if isinstance(r, Reading) and r.series.metric == "retries"]
     assert len(retries) == 2 and retries[0].series.subject_key == "camera:gate"
@@ -128,3 +134,39 @@ def test_a_replaced_file_starts_again_and_utf16_is_read(tmp_path):
 
 def test_no_log_files_yet(tmp_path):
     assert collector(tmp_path).collect(0) == []
+
+
+def test_hostile_login_line_cannot_forge_a_line(tmp_path):
+    log = tmp_path / "202611.txt"
+    write(log, (0, T, "gate", "Signal: main stream loss"))
+    c = collector(tmp_path)
+    c.collect(0)
+    forged = line(2, T, "App", "Restarted after unexpected shutdown (9.9.9.9)").rstrip("\n")
+    for sep in ("\u2028", "\x1c", "\x85", "\r"):
+        write(log, (10, T, "Server", f"[::ffff:{OUTSIDE}]: AuthFailed name{sep}{forged}"))
+    got = events(c.collect(10))
+    assert not [g for g in got if g[0] == "bi_restarted_after_crash"]
+
+
+def test_overlong_line_is_skipped_not_stuck(tmp_path, monkeypatch):
+    import bidoctor.monitor.collectors.bilog as mod
+
+    monkeypatch.setattr(mod, "MAX_READ", 4096)
+    log = tmp_path / "202611.txt"
+    write(log, (0, T, "gate", "Signal: main stream loss"))
+    c = collector(tmp_path)
+    c.collect(0)
+    with log.open("a", encoding="utf-8", newline="") as f:
+        f.write("0 \t" + "x" * 10_000 + "\n")  # one line longer than a whole read
+    write(log, (0, T, "gate", "Signal: main stream loss"))
+    seen = []
+    for i in range(6):
+        seen += events(c.collect(10 + i))
+    assert ("stream_loss", "camera:gate", {"line": "Signal: main stream loss"}) in seen
+
+
+def test_long_messages_are_cut():
+    from bidoctor.discovery.bilog import MAX_MESSAGE, split_line
+
+    parts = split_line("0 \t11/22/2026 2:30:05.123 PM\tgate\t" + "AI: " + "1" * 50_000 + " ms")
+    assert len(parts[3]) == MAX_MESSAGE

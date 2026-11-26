@@ -262,6 +262,19 @@ def cmd_install(args: argparse.Namespace) -> int:
         print(f"Blue Iris was not found on this PC ({exc}).", file=sys.stderr)
         return 1
     paths = Paths.default()
+    if args.refresh:
+        # Upgrades: the user agreed when the task was first installed. Re-create it with this
+        # version's settings (only if it exists) and start it.
+        if not task.is_installed():
+            print("The monitor's scheduled task is not installed; nothing to update.")
+            return 0
+        try:
+            task.install(paths)
+        except task.TaskError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print("Monitor task updated and started.")
+        return 0
     try:
         return 0 if offer_install(paths, input, print, assume_yes=args.yes) else 1
     except task.TaskError as exc:
@@ -304,6 +317,7 @@ def add_parser(sub) -> None:
     a.set_defaults(handler=cmd_status)
     a = msub.add_parser("install", help="run the monitor in the background (scheduled task)")
     a.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    a.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)  # upgrades
     a.set_defaults(handler=cmd_install)
     a = msub.add_parser("uninstall", help="stop the monitor and remove its scheduled task")
     a.set_defaults(handler=cmd_uninstall)

@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
+from bidoctor.discovery.redact import scrub_url
 from bidoctor.discovery.registry import Tree, subtree, value
 
 
@@ -235,7 +236,7 @@ def camera_from_tree(name: str, t: Tree) -> Camera:
         number, wd = _int(key), _watchdog(sub)
         if number is not None and wd is not None:
             profiles[number] = wd
-    sub_path = _str(value(t, "ip_subpath"))
+    sub_path = scrub_url(_str(value(t, "ip_subpath")))  # stream paths can carry credentials
     main = _res(value(t, "mainxres"), value(t, "mainyres")) or _res(
         value(t, "xres"), value(t, "yres")
     )
@@ -249,7 +250,7 @@ def camera_from_tree(name: str, t: Tree) -> Camera:
         rtsp_port=_int(value(t, "ip_port2")),
         onvif_port=_int(value(t, "ip_onvif")),
         https=_int(value(t, "https")),
-        main_path=_str(value(t, "ip_path")),
+        main_path=scrub_url(_str(value(t, "ip_path"))),
         sub_path=sub_path,
         main_resolution=main,
         sub_resolution=_res(value(t, "fullxres"), value(t, "fullyres")) if sub_path else None,

@@ -73,7 +73,7 @@ def test_guard_stops_after_two_failures_then_waits(tmp_path):
     clock = [1000.0]
     guard = LoginGuard(tmp_path / "g.json", now=lambda: clock[0])
     server = FakeServer(password="different")
-    api = BlueIrisApi("http://x", CREDS, guard=guard, opener=server)
+    api = BlueIrisApi("http://127.0.0.1:81", CREDS, guard=guard, opener=server)
     for _ in range(2):
         with pytest.raises(LoginRefused):
             api.login()
@@ -88,10 +88,12 @@ def test_guard_stops_after_two_failures_then_waits(tmp_path):
 
 def test_guard_resets_after_success(tmp_path):
     guard = LoginGuard(tmp_path / "g.json")
-    bad = BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer(password="other"))
+    bad = BlueIrisApi(
+        "http://127.0.0.1:81", CREDS, guard=guard, opener=FakeServer(password="other")
+    )
     with pytest.raises(LoginRefused):
         bad.login()
-    BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer()).login()
+    BlueIrisApi("http://127.0.0.1:81", CREDS, guard=guard, opener=FakeServer()).login()
     assert json.loads((tmp_path / "g.json").read_text())["failures"] == 0
 
 
@@ -110,7 +112,7 @@ def test_snapshot_skips_groups_and_reads_cameras():
             "nNoSignal": 3,
         },
     ]
-    snap = take_snapshot(BlueIrisApi("http://x", CREDS, opener=FakeServer(cams=cams)))
+    snap = take_snapshot(BlueIrisApi("http://127.0.0.1:81", CREDS, opener=FakeServer(cams=cams)))
     assert snap.ok
     assert snap.commands == {"status": "ok", "camlist": "ok"}
     assert [c.short_name for c in snap.cameras] == ["cam1"]
@@ -120,7 +122,9 @@ def test_snapshot_skips_groups_and_reads_cameras():
 
 
 def test_snapshot_reports_login_failure():
-    snap = take_snapshot(BlueIrisApi("http://x", CREDS, opener=FakeServer(password="other")))
+    snap = take_snapshot(
+        BlueIrisApi("http://127.0.0.1:81", CREDS, opener=FakeServer(password="other"))
+    )
     assert not snap.ok
     assert "refused" in snap.error
 
@@ -293,7 +297,7 @@ class ExpiringServer(FakeServer):
 
 def test_expired_session_logs_in_again_once():
     server = ExpiringServer()
-    api = BlueIrisApi("http://x", CREDS, opener=server)
+    api = BlueIrisApi("http://127.0.0.1:81", CREDS, opener=server)
     for _ in range(5):
         assert api.call("camlist") == []
     assert server.logins == 5  # one fresh login per expired session, never a loop
@@ -308,7 +312,7 @@ def test_other_command_failures_do_not_relogin():
             return super().__call__(req, timeout)
 
     server = Refusing()
-    api = BlueIrisApi("http://x", CREDS, opener=server)
+    api = BlueIrisApi("http://127.0.0.1:81", CREDS, opener=server)
     with pytest.raises(ApiError, match="camconfig"):
         api.call("camconfig")
     assert sum(1 for c in server.calls if c.get("response")) == 1
@@ -334,10 +338,10 @@ def test_transport_failures_become_api_errors(failure):
             return io.BytesIO(b"[1, 2]")
         return io.BytesIO(json.dumps({"result": "fail", "session": "s", "data": [1]}).encode())
 
-    api = BlueIrisApi("http://x", CREDS, opener=opener)
+    api = BlueIrisApi("http://127.0.0.1:81", CREDS, opener=opener)
     with pytest.raises(ApiError):
         api.login()
-    snap = take_snapshot(BlueIrisApi("http://x", CREDS, opener=opener))
+    snap = take_snapshot(BlueIrisApi("http://127.0.0.1:81", CREDS, opener=opener))
     assert not snap.ok and snap.error
 
 
@@ -347,7 +351,7 @@ def test_damaged_guard_file_is_ignored(tmp_path, content):
     path.write_text(content, "utf-8")
     guard = LoginGuard(path)
     guard.check()  # must not raise or block
-    BlueIrisApi("http://x", CREDS, guard=guard, opener=FakeServer()).login()
+    BlueIrisApi("http://127.0.0.1:81", CREDS, guard=guard, opener=FakeServer()).login()
 
 
 class ReconnectingServer(FakeServer):
@@ -386,7 +390,7 @@ def test_reconnecting_camera_is_rechecked_not_reported():
         [_cam("cam2", True), _cam("cam3", True)],
     ]
     waits = []
-    api = BlueIrisApi("http://x", CREDS, opener=ReconnectingServer(answers))
+    api = BlueIrisApi("http://127.0.0.1:81", CREDS, opener=ReconnectingServer(answers))
     snap = take_snapshot(api, recheck_seconds=60, recheck_step=15, sleep=waits.append)
     assert waits == [15, 15]
     assert snap.recovered == {"Cam2": 30}
@@ -398,7 +402,9 @@ def test_camera_still_down_after_recheck_is_reported():
     from bidoctor.rules.engine import run_rules
 
     waits = []
-    api = BlueIrisApi("http://x", CREDS, opener=ReconnectingServer([[_cam("cam2", False)]]))
+    api = BlueIrisApi(
+        "http://127.0.0.1:81", CREDS, opener=ReconnectingServer([[_cam("cam2", False)]])
+    )
     snap = take_snapshot(api, recheck_seconds=60, recheck_step=15, sleep=waits.append)
     assert waits == [15, 15, 15, 15]
     assert snap.recovered == {}
@@ -408,14 +414,16 @@ def test_camera_still_down_after_recheck_is_reported():
 
 def test_no_recheck_when_all_cameras_are_fine():
     waits = []
-    api = BlueIrisApi("http://x", CREDS, opener=ReconnectingServer([[_cam("cam3", True)]]))
+    api = BlueIrisApi(
+        "http://127.0.0.1:81", CREDS, opener=ReconnectingServer([[_cam("cam3", True)]])
+    )
     take_snapshot(api, recheck_seconds=60, sleep=waits.append)
     assert waits == []
 
 
 def test_snapshot_always_logs_out():
     server = FakeServer(cams=[{"optionValue": "a", "isEnabled": True}])
-    take_snapshot(BlueIrisApi("http://x", CREDS, opener=server))
+    take_snapshot(BlueIrisApi("http://127.0.0.1:81", CREDS, opener=server))
     assert server.calls[-1]["cmd"] == "logout"
 
 
@@ -450,3 +458,23 @@ def test_api002_points_to_net001_only_when_net001_reports_it():
     assert "3 times a day" in text and "NET-001" not in text and not reported
     text, reported = run_with(FREQUENT_LOSSES_PER_DAY + 1)
     assert "(see NET-001)" in text and reported
+
+
+def test_only_this_pc_and_never_through_a_proxy(monkeypatch):
+    import urllib.request
+
+    with pytest.raises(ValueError, match="only talks to Blue Iris on this PC"):
+        BlueIrisApi("http://192.0.2.10:81", CREDS)
+    BlueIrisApi("http://[::1]:81", CREDS)
+    monkeypatch.setenv("HTTP_PROXY", "http://192.0.2.99:3128")
+    built = {}
+    real = urllib.request.build_opener
+
+    def spy(*handlers):
+        built["handlers"] = handlers
+        return real(*handlers)
+
+    monkeypatch.setattr(urllib.request, "build_opener", spy)
+    BlueIrisApi("http://127.0.0.1:81", CREDS)
+    (handler,) = built["handlers"]
+    assert isinstance(handler, urllib.request.ProxyHandler) and handler.proxies == {}

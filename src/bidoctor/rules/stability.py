@@ -430,6 +430,9 @@ def crash_after_dropout(ctx: Context):
     min_ratio = ctx.threshold("STB-007", "min_ratio")
     end = ctx.aware(logs.last)
     start = max(ctx.aware(logs.first), ctx.current_time() - WINDOW)
+    split = version_split(ctx, _recent_crashes(ctx))
+    if split:  # after an update, crashes and dropouts are compared on the new version only
+        start = max(start, split.since)
     if end <= start:
         return
     crashes = sorted(c.time for c in ctx.history.unplanned() if start <= c.time <= end)

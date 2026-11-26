@@ -10,6 +10,7 @@ way to set every one of these options without PowerShell.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import subprocess
 import sys
@@ -39,21 +40,52 @@ def schtasks() -> str:
     return str(Path(root) / "System32" / "schtasks.exe")
 
 
+def install_root() -> Path | None:
+    """The install folder (C:\\Program Files\\bi-doctor), found from where this package is
+    installed (venv\\Lib\\site-packages\\bidoctor), never from environment variables: the
+    task runs as SYSTEM, and a user can set their own environment."""
+    import bidoctor
+
+    pkg = Path(bidoctor.__file__).resolve().parent
+    venv = pkg.parents[2] if len(pkg.parents) > 2 else None
+    if venv is None or venv.name.lower() != "venv":
+        return None
+    if not (venv / "Scripts" / "python.exe").exists():
+        return None
+    return venv.parent
+
+
 def python_for_task() -> Path:
-    """The installed bi-doctor's Python (the shim sets BIDOCTOR_INSTALL), else this one."""
-    install = os.environ.get("BIDOCTOR_INSTALL")
-    if install:
-        candidate = Path(install).resolve() / "venv" / "Scripts" / "python.exe"
-        if candidate.exists():
-            return candidate
-    return Path(sys.executable)
+    """The installed bi-doctor's Python, else this one (development)."""
+    root = install_root()
+    return root / "venv" / "Scripts" / "python.exe" if root else Path(sys.executable)
+
+
+def task_home(paths: Paths) -> Path:
+    """The data folder the task uses: the installer's choice (install.json, next to the
+    program, admin-only), else the folder this command uses."""
+    root = install_root()
+    if root:
+        try:
+            info = json.loads((root / "install.json").read_text(encoding="utf-8-sig"))
+            if isinstance(info, dict) and info.get("data_dir"):
+                return Path(str(info["data_dir"]))
+        except (OSError, ValueError):
+            pass
+    return paths.root
 
 
 def task_arguments(paths: Paths) -> str:
-    args = "-m bidoctor monitor run --task"
-    if os.environ.get("BIDOCTOR_HOME"):
-        args += f' --home "{paths.root}"'
+    # -I: isolated mode. Without it, "python -m" imports from the working folder first.
+    args = "-I -m bidoctor monitor run --task"
+    home = task_home(paths)
+    if home.resolve() != Paths.default_root_ignoring_env().resolve():
+        args += f' --home "{str(home).rstrip(chr(92))}"'  # a trailing \ would escape the quote
     return args
+
+
+def task_workdir(paths: Paths) -> Path:
+    return install_root() or paths.data
 
 
 def task_xml(command: Path, arguments: str, workdir: Path, start: datetime) -> str:
@@ -145,7 +177,9 @@ def is_installed(runner: Runner = subprocess.run) -> bool | None:
 def install(paths: Paths, runner: Runner = subprocess.run, start: datetime | None = None) -> None:
     """Create (or replace) the task and start it now."""
     paths.data.mkdir(parents=True, exist_ok=True)
-    xml = task_xml(python_for_task(), task_arguments(paths), paths.data, start or datetime.now())
+    xml = task_xml(
+        python_for_task(), task_arguments(paths), task_workdir(paths), start or datetime.now()
+    )
     fd, name = tempfile.mkstemp(prefix="monitor-task-", suffix=".xml", dir=paths.data)
     os.close(fd)
     try:

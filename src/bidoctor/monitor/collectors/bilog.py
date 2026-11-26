@@ -57,7 +57,7 @@ def classify(e: LogEntry, cameras) -> list[tuple[str, dict[str, Any]] | tuple[st
     if msg.startswith(("AI: error", "AI: not responding")):
         return [("ai_error", {"kind": "not_responding" if "not responding" in msg else "error"})]
     if msg.startswith(("AI:", "Trigger: Alert canceled")) and is_cam:
-        m = _AI_MS.search(msg)
+        m = _AI_MS.search(msg[-40:])  # the time is at the end; never scan a long line
         if m:
             return [("ai_check", {"ms": int(m.group(1)), "found": msg.startswith("AI:")})]
         return []
@@ -150,7 +150,7 @@ class BilogCollector(Collector):
         head = path.read_bytes()[:65536] if path.exists() else b""
         self.file, self.encoding = path.name, _encoding(head)[0]
         self.offset = path.stat().st_size if at_end else _encoding(head)[1]
-        lines = head.decode(self.encoding, errors="replace").splitlines()[:200]
+        lines = bilog.split_lines(head.decode(self.encoding, errors="replace"))[:200]
         times = [p[1] for p in (bilog.split_line(x) for x in lines) if p and p[1].lower() != "time"]
         self.fmt = bilog.detect_format(times, bilog.file_month(path))
         self._ai_seen.clear()
@@ -167,10 +167,12 @@ class BilogCollector(Collector):
         newline = "\n".encode(self.encoding)
         end = chunk.rfind(newline)
         if end < 0:
+            if len(chunk) >= MAX_READ:  # one line longer than a whole read: skip it
+                self.offset += len(chunk)
             return []  # no complete line yet
         complete = chunk[: end + len(newline)]
         self.offset += len(complete)
-        lines = complete.decode(self.encoding, errors="replace").splitlines()
+        lines = bilog.split_lines(complete.decode(self.encoding, errors="replace"))
         if self.fmt is None:  # the file was empty when we first looked at it
             times = [
                 p[1] for p in map(bilog.split_line, lines[:200]) if p and p[1].lower() != "time"
@@ -198,6 +200,13 @@ class BilogCollector(Collector):
         for kind, data in classify(e, self.cameras):
             if kind == "retry":
                 out.append(Reading(Series("bilog", subject or "item:unknown", "retries"), ts, 1.0))
+                continue
+            if kind == "login":
+                # Counted per minute, not stored one by one: anyone who can reach the web
+                # server can write as many login lines as they like.
+                metric = "logins_ok" if data and data.get("ok") else "logins_failed"
+                where = str((data or {}).get("where") or "unknown").replace(" ", "_")
+                out.append(Reading(Series("bilog", f"where:{where}", metric), ts, 1.0))
                 continue
             if kind == "ai_check":
                 if (subject, ts) in self._ai_seen:  # Faces and Objects lines of one check

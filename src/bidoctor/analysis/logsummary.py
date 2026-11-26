@@ -222,7 +222,7 @@ def _ai_line(s: LogSummary, seen: set[tuple[str, datetime]], e: LogEntry) -> Non
         kind = "not_responding" if "not responding" in msg else "error"
         s.ai_errors.append(LogIssue(e.time, e.obj, kind))
         return
-    m = _AI_MS.search(msg)
+    m = _AI_MS.search(msg[-40:])  # the time is at the end; never scan a long line
     if not m or (e.obj, e.time) in seen:
         return
     seen.add((e.obj, e.time))

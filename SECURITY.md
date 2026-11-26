@@ -18,7 +18,12 @@ include real IP addresses, passwords or camera credentials; use the share-safe e
   also talks to Blue Iris's own web server on this PC (`127.0.0.1`), with read-only
   commands and one session.
 - The monitor runs as SYSTEM from a scheduled task that is created only after the user
-  agrees. It never changes Blue Iris, Windows or camera settings.
+  agrees. It never changes Blue Iris, Windows or camera settings. Python runs in isolated
+  mode, from the admin-only program folder, with no settings taken from environment
+  variables.
+- The data folder (and a program folder outside Program Files) must be owned by
+  Administrators or SYSTEM and contain no links; the installer refuses anything else.
+- Camera stream paths are scrubbed of credentials before anything is stored or shown.
 - The Blue Iris API password is stored with Windows DPAPI (machine scope) in a file
   readable only by SYSTEM and Administrators. It is never written to logs.
 - Credential-like settings read from Blue Iris are stored only as a short salted hash.

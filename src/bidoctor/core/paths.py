@@ -31,6 +31,11 @@ class Paths:
     def default(cls) -> Paths:
         return cls(default_root())
 
+    @staticmethod
+    def default_root_ignoring_env() -> Path:
+        program_data = os.environ.get("PROGRAMDATA") or r"C:\ProgramData"
+        return Path(program_data) / APP_NAME
+
     @property
     def config(self) -> Path:
         return self.root / "config"

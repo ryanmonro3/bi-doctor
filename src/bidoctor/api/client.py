@@ -17,6 +17,7 @@ import hashlib
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -107,6 +108,10 @@ class Session:
     data: dict[str, Any] = field(default_factory=dict)
 
 
+LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+MAX_ANSWER = 16 << 20  # bytes; camlist and status are a few kilobytes
+
+
 class BlueIrisApi:
     def __init__(
         self,
@@ -117,11 +122,16 @@ class BlueIrisApi:
         timeout: float = 10.0,
         opener: Any = None,
     ) -> None:
+        host = urllib.parse.urlsplit(base_url).hostname
+        if host not in LOOPBACK:
+            # The login answer is a hash of the password: it must never leave this PC.
+            raise ValueError(f"bi-doctor only talks to Blue Iris on this PC, not {host!r}")
         self.url = base_url.rstrip("/") + "/json"
         self.creds = creds
         self.guard = guard
         self.timeout = timeout
-        self._open = opener or urllib.request.urlopen
+        # No proxy, even if Windows or the environment sets one: a proxy would see the login.
+        self._open = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
         self.session: Session | None = None
 
     @classmethod
@@ -138,7 +148,9 @@ class BlueIrisApi:
         )
         try:
             with self._open(req, timeout=self.timeout) as resp:
-                raw = resp.read()
+                raw = resp.read(MAX_ANSWER + 1)
+            if len(raw) > MAX_ANSWER:
+                raise ApiError("Blue Iris sent an unexpectedly large answer.")
         except urllib.error.HTTPError as exc:
             raise ApiError(f"Blue Iris web server answered HTTP {exc.code}.") from None
         except (urllib.error.URLError, OSError) as exc:

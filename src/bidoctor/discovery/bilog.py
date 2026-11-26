@@ -58,12 +58,28 @@ class LogStats:
     error_samples: list[str] = field(default_factory=list)
 
 
+# Longest message and object name kept from a log line. Blue Iris's own lines are far
+# shorter; login lines carry text from the internet, so a hostile line is cut here before
+# any pattern sees it.
+MAX_MESSAGE = 1000
+MAX_OBJECT = 100
+
+
+def split_lines(text: str) -> list[str]:
+    """Lines split on newlines only. str.splitlines() also splits on characters such as
+    U+2028 and \x1c, which would let text inside one line (a user name in a login line)
+    start a forged line."""
+    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in text.split("\n")]
+    return lines[:-1] if lines and lines[-1] == "" else lines
+
+
 def split_line(line: str) -> tuple[str, str, str, str] | None:
     parts = line.rstrip("\r\n").split("\t")
     if len(parts) < 4:
         return None
     level, when, obj = parts[0], parts[1], parts[2]
-    return level.strip(), when.strip(), obj.strip(), "\t".join(parts[3:]).strip()
+    message = "\t".join(parts[3:]).strip()[:MAX_MESSAGE]
+    return level.strip()[:8], when.strip()[:40], obj.strip()[:MAX_OBJECT], message
 
 
 def _parse_time(text: str, fmt: str) -> datetime | None:
@@ -99,10 +115,10 @@ def _read_lines(path: Path) -> list[str]:
         ("utf-8-sig", "utf-16") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig",)
     ):
         try:
-            return data.decode(enc).splitlines()
+            return split_lines(data.decode(enc))
         except UnicodeDecodeError:
             continue
-    return data.decode("cp1252", errors="replace").splitlines()
+    return split_lines(data.decode("cp1252", errors="replace"))
 
 
 def read_log(path: str | Path, stats: LogStats | None = None) -> Iterator[LogEntry]:

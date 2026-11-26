@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 from bidoctor.discovery import model, registry, sysinfo
+from bidoctor.discovery.redact import scrub_url
 from bidoctor.discovery.registry import Tree, subtree, value
 from bidoctor.monitor.runtime import Collector, Record, Snapshot
 
@@ -40,6 +41,24 @@ def _per_profile(t: Tree, keys: tuple[str, ...]) -> dict[str, Any]:
     return out
 
 
+PATH_KEYS = ("ip_path", "ip_subpath")
+
+
+def _scrub_paths(values: dict[str, Any]) -> dict[str, Any]:
+    return {k: scrub_url(v) if k in PATH_KEYS else v for k, v in values.items()}
+
+
+def scrub_settings(snap: Any) -> Any:
+    """A stored settings snapshot with camera paths scrubbed (older versions kept them)."""
+    if not isinstance(snap, dict) or not isinstance(snap.get("cameras"), dict):
+        return snap
+    cams = {
+        k: {**c, "values": _scrub_paths(c.get("values") or {})} if isinstance(c, dict) else c
+        for k, c in snap["cameras"].items()
+    }
+    return {**snap, "cameras": cams}
+
+
 def settings_snapshot(tree: Tree) -> dict[str, Any]:
     bi = model.from_tree(tree)
     cameras = {}
@@ -47,7 +66,7 @@ def settings_snapshot(tree: Tree) -> dict[str, Any]:
         short = str(value(ct, "shortname") or name)
         cameras[short] = {
             "name": name,
-            "values": _pick(ct, CAMERA_KEYS),
+            "values": _scrub_paths(_pick(ct, CAMERA_KEYS)),
             "clips": _per_profile(subtree(ct, "Clips"), CLIP_KEYS),
             "watchdog": _per_profile(subtree(ct, "Watchdog"), WATCHDOG_KEYS),
         }
@@ -126,7 +145,7 @@ class SettingsCollector(Collector):
         self.read_tree = read_tree
 
     def collect(self, now: float) -> list[Record]:
-        return [Snapshot("settings", settings_snapshot(self.read_tree()), now)]
+        return [Snapshot("settings", settings_snapshot(self.read_tree()), now, scrub_settings)]
 
 
 class SysinfoCollector(Collector):

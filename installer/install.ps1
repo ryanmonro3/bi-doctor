@@ -58,13 +58,19 @@ function Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 $monitorTask = $null
 if (Get-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' -ErrorAction SilentlyContinue) {
     Step 'Stopping the monitor for the upgrade'
-    $monitorTask = Stop-BiDoctorMonitor -DataDir $DataDir
+    $monitorTask = Stop-BiDoctorMonitor -DataDir $DataDir -InstallDir $InstallDir
 }
-function Restart-Monitor {
+function Restart-Monitor([switch]$Refresh) {
     if ($script:monitorTask) {
+        $script:monitorTask = $null
+        if ($Refresh -and (Test-Path -LiteralPath $script:shimPath)) {
+            # Re-create the task with this version's settings, then start it.
+            & $script:shimPath monitor install --refresh
+            if ($LASTEXITCODE -eq 0) { Write-Host '  Monitor task updated and started'; return }
+            Write-Warning 'Could not update the monitor task; starting the existing one.'
+        }
         Enable-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor' | Out-Null
         Start-ScheduledTask -TaskPath '\bi-doctor\' -TaskName 'Monitor'
-        $script:monitorTask = $null
         Write-Host '  Monitor started again'
     }
 }
@@ -83,6 +89,17 @@ $venvPy = Join-Path $venv 'Scripts\python.exe'
 $bin = Join-Path $InstallDir 'bin'
 $installerCopy = Join-Path $InstallDir 'installer'
 $startMenu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\bi-doctor'
+
+$script:shimPath = Join-Path $InstallDir 'bin\bidoctor.cmd'
+$defaultInstall = (Join-Path $env:ProgramFiles 'bi-doctor')
+if ($InstallDir.TrimEnd('\') -ne $defaultInstall) {
+    # Outside Program Files the folder would inherit "Users: modify" (for example from C:\),
+    # and the monitor runs its Python as SYSTEM. Lock it down before anything goes in it.
+    Step "Program folder $InstallDir"
+    Assert-SafeExistingFolder -Path $InstallDir
+    New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+    Set-ProgramAcl -Path $InstallDir
+}
 
 Step "Python $PythonVersion"
 $previous = Get-PrivatePythonVersion -Destination $pythonDir
@@ -113,26 +130,31 @@ $version = (& $venvPy -c 'import bidoctor; print(bidoctor.__version__)').Trim()
 Write-Host "  bi-doctor $version"
 
 Step "Data folder $DataDir"
-foreach ($sub in @('', 'config', 'data', 'reports', 'secret')) {
-    New-Item -ItemType Directory -Path (Join-Path $DataDir $sub) -Force | Out-Null
+# Checked before anything else touches it: a folder planted by another user is refused.
+Assert-SafeExistingFolder -Path $DataDir
+New-PrivateFolder -Path $DataDir
+foreach ($sub in @('config', 'data', 'reports', 'secret')) {
+    New-PrivateFolder -Path (Join-Path $DataDir $sub)
+    Reset-ChildAcl -Path (Join-Path $DataDir $sub)
 }
-Set-PrivateAcl -Path $DataDir
-Get-ChildItem -LiteralPath $DataDir -Directory | ForEach-Object { Set-PrivateAcl -Path $_.FullName }
-$problems = Get-PrivateAclProblem -Path $DataDir
-if ($problems.Count) { throw "Could not restrict $DataDir : $($problems -join '; ')" }
+foreach ($dir in @($DataDir) + @('config', 'data', 'reports', 'secret' | ForEach-Object { Join-Path $DataDir $_ })) {
+    $problems = Get-PrivateAclProblem -Path $dir
+    if ($problems.Count) { throw "Could not restrict $dir : $($problems -join '; ')" }
+}
 
 Step "Command 'bidoctor'"
 New-Item -ItemType Directory -Path $bin -Force | Out-Null
 $shim = Join-Path $bin 'bidoctor.cmd'
+# -I (isolated mode): Python ignores PYTHON* variables and never imports from the current
+# folder, so an administrator running bidoctor in Downloads cannot pick up planted code.
+# BIDOCTOR_HOME is always set here, so a value a user put in their own environment is ignored.
 $shimText = @(
     '@echo off',
     'setlocal',
     'set "BIDOCTOR_INSTALL=%~dp0.."',
-    '"%~dp0..\venv\Scripts\python.exe" -m bidoctor %*'
+    "set `"BIDOCTOR_HOME=$DataDir`"",
+    '"%~dp0..\venv\Scripts\python.exe" -I -m bidoctor %*'
 )
-if ($DataDir -ne (Join-Path $env:ProgramData 'bi-doctor')) {
-    $shimText = $shimText[0..2] + "set `"BIDOCTOR_HOME=$DataDir`"" + $shimText[3]
-}
 Set-Content -LiteralPath $shim -Value $shimText -Encoding ASCII
 if (-not $NoPath) {
     if (Update-MachinePath -Entry $bin) { Write-Host "  Added $bin to the machine PATH (open a new window to use it)" }
@@ -177,7 +199,7 @@ if (-not $SkipSelfTest) {
 
 if ($monitorTask) {
     Step 'Monitor'
-    Restart-Monitor
+    Restart-Monitor -Refresh
 }
 
 Write-Host ''

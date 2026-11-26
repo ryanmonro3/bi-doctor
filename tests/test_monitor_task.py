@@ -80,20 +80,32 @@ def test_task_xml_has_the_agreed_settings():
     assert "&amp;" in xml  # escaped in the file
 
 
-def test_task_arguments_pass_a_custom_home(monkeypatch, tmp_path):
-    monkeypatch.delenv("BIDOCTOR_HOME", raising=False)
-    assert task.task_arguments(Paths(tmp_path)) == "-m bidoctor monitor run --task"
-    monkeypatch.setenv("BIDOCTOR_HOME", str(tmp_path))
-    assert task.task_arguments(Paths(tmp_path)).endswith(f'--home "{tmp_path}"')
+def test_task_arguments_are_isolated_and_ignore_the_environment(monkeypatch, tmp_path):
+    monkeypatch.setattr(task, "install_root", lambda: None)
+    default = Paths(Paths.default_root_ignoring_env())
+    assert task.task_arguments(default) == "-I -m bidoctor monitor run --task"
+    custom = tmp_path / "data root"
+    assert task.task_arguments(Paths(custom)).endswith(f'--home "{custom}"')
+    assert task.task_arguments(Paths(Path(str(custom) + "\\"))).endswith(f'--home "{custom}"')
 
 
-def test_python_for_task_prefers_the_installed_venv(monkeypatch, tmp_path):
-    exe = tmp_path / "venv" / "Scripts" / "python.exe"
+def test_installed_copy_uses_its_own_python_home_and_folder(monkeypatch, tmp_path):
+    root = tmp_path / "Program Files" / "bi-doctor"
+    exe = root / "venv" / "Scripts" / "python.exe"
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"")
-    monkeypatch.setenv("BIDOCTOR_INSTALL", str(tmp_path))
-    assert task.python_for_task() == exe.resolve()
-    monkeypatch.delenv("BIDOCTOR_INSTALL")
+    (root / "install.json").write_text('{"data_dir": "D:\\\\bidata"}', encoding="utf-8")
+    monkeypatch.setattr(task, "install_root", lambda: root)
+    monkeypatch.setenv("BIDOCTOR_INSTALL", str(tmp_path / "elsewhere"))  # ignored
+    monkeypatch.setenv("BIDOCTOR_HOME", str(tmp_path / "user-controlled"))  # ignored
+    assert task.python_for_task() == exe
+    assert task.task_workdir(Paths(tmp_path)) == root  # never the data folder
+    assert task.task_home(Paths(tmp_path / "user-controlled")) == Path("D:\\bidata")
+    assert task.task_arguments(Paths(tmp_path)).endswith('--home "D:\\bidata"')
+
+
+def test_development_copy_is_not_an_install():
+    assert task.install_root() is None  # this checkout runs from src, not from a venv
     assert task.python_for_task().name.startswith("python")
 
 

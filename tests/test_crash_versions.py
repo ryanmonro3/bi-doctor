@@ -23,7 +23,9 @@ def ctx(crash_list, now, version="6.1.6.1", started=UPDATE):
         logs.version_first_started = {"6.0.9.17": UPDATE - timedelta(days=60),
                                       version: started.replace(tzinfo=None)}  # fmt: skip
     history = History(crash_list, [], [], [], None, None)
-    return Context(bi=SimpleNamespace(version=version), logs=logs, history=history, now=now, tz=UTC)
+    return Context(
+        bi=SimpleNamespace(version=version, cameras=[]), logs=logs, history=history, now=now, tz=UTC
+    )
 
 
 OLD = [crash(UPDATE - timedelta(hours=3 * i)) for i in range(1, 41)]  # every 3 hours
@@ -67,3 +69,20 @@ def test_without_a_version_change_nothing_changes():
     # The running version started before the whole window: no split either.
     early = ctx(OLD, UPDATE + timedelta(hours=1), started=UPDATE - timedelta(days=200))
     assert version_split(early, OLD) is None
+
+
+def test_stb007_counts_only_the_running_version():
+    from bidoctor.analysis.logsummary import CameraSignal
+    from bidoctor.rules.stability import crash_after_dropout
+
+    def ctx7(started):
+        c = ctx(OLD, UPDATE + timedelta(hours=20), started=started)
+        losses = [(x.time - timedelta(seconds=5)).replace(tzinfo=None) for x in OLD]
+        losses += [(UPDATE + timedelta(hours=h)).replace(tzinfo=None) for h in (2, 5, 9)]
+        c.logs.signal = {"gate": CameraSignal("gate", losses=losses)}
+        c.logs.first = (UPDATE - timedelta(days=6)).replace(tzinfo=None)
+        c.logs.last = (UPDATE + timedelta(hours=20)).replace(tzinfo=None)
+        return c
+
+    assert list(crash_after_dropout(ctx7(None)))  # no update: the old crashes count
+    assert list(crash_after_dropout(ctx7(UPDATE))) == []  # updated, no crash since
