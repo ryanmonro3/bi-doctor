@@ -64,6 +64,13 @@ All notable changes to this project are documented here. The format follows
   Events read are stored before the read position is saved.
 - STB-007 judges crashes after a Blue Iris update on the new version only, like STB-001
   and STB-002.
+- Crash pages: the moments before a crash keep the log's stream losses, reconnects and
+  failed connections apart from the web API's no-signal counts. Each API count carries the
+  poll window it was seen in (`from`/`to` on `no_signal_count` events), and the page says
+  when that window ends after the crash, so a camera that dropped because Blue Iris died is
+  not shown as a cause. The summary counts every event before the table is cut to the
+  events nearest the crash, and a crash with no memory samples says so instead of
+  reporting low memory.
 
 ### Added- Documentation for a public audience: a new README (what a finding looks like, the
   checks by area, what the monitor costs, the roadmap at a glance), a documentation

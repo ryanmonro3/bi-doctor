@@ -98,7 +98,7 @@ crash) by the monitor, about 12 minutes after each Blue Iris crash, or by
 | `bi_doctor`, `bi_doctor_build` | The bi-doctor version and build that wrote it |
 | `crash` | `ts`, `time` (local, ISO 8601), `signature` (as in STB-002), `version` (Blue Iris), `uptime_s`, `during_shutdown` (within 5 minutes of a planned Windows shutdown) |
 | `window` | `from`, `to`: 30 minutes before to 5 minutes after |
-| `just_before` | `headline` (sentences), `memory_pct` (highest share of the commit limit in the 5 minutes before), `cameras` (per camera: `name`, `last_stream_loss_s`, `last_reconnect_s` before the crash, `stream_losses`), `last_ai_check`, `system_events`, `settings_changes` |
+| `just_before` | `headline` (sentences), `memory_pct` (highest share of the commit limit in the 5 minutes before), `memory_recorded` (false when no memory samples cover the crash), `cameras` (per camera: `name`, `stream_losses`, `last_stream_loss_s`, `last_reconnect_s`, `failed_connections`, `last_failed_s`, all from the log, in seconds before the crash; `api_no_signal`, a list of web API no-signal increases, each with `added`, `from_s` and `to_s` (the poll window in seconds before the crash, `to_s` negative when it ends after it), `spans_crash` and `matches_log_loss`), `last_ai_check`, `system_events`, `settings_changes` |
 | `series` | Per measurement and subject: `source`, `metric`, `label`, `unit`, `subject`, `name`, `points` (`[minute start, mean, max]`) |
 | `events` | `ts`, `offset_s`, `source`, `kind`, `subject`, `name`, `data` |
 | `notes` | `ts`, `offset_s`, `text` |

@@ -85,7 +85,7 @@ def test_no_signal_count_and_profile_changes():
     api.cams = [cam("Gate", nns=3)]
     api.status = {**STATUS, "profile": 2}
     events = {e.kind: e.data for e in kinds(c.collect(1015), Event)}
-    assert events["no_signal_count"] == {"count": 3, "added": 3}
+    assert events["no_signal_count"] == {"count": 3, "added": 3, "from": 1000, "to": 1015}
     assert events["profile_changed"] == {"old": 1, "new": 2}
     api.cams = [cam("Gate", nns=0)]  # Blue Iris restarted: the counter starts again
     assert kinds(c.collect(1030), Event) == []

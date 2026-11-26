@@ -49,6 +49,9 @@ class ApiCollector(Collector):
         self.profile: int | None = None
         self.last_slow = 0.0
         self.last_up: dict[str, CameraState] = {}
+        # When each camera was last seen in a valid camera list: a no-signal increase is
+        # only known to have happened between that poll and this one.
+        self.polled: dict[str, float] = {}
         # The latest poll as the scan's ApiSnapshot, for the monitor's checks. A camera that
         # has had no signal for less than DOWN_AFTER is shown as it was last seen up,
         # like the scan's recheck, so a normal reconnect is not reported.
@@ -138,11 +141,14 @@ class ApiCollector(Collector):
         if c.no_signal_count is not None:
             before = self.no_signal.get(key)
             if before is not None and c.no_signal_count > before:
+                prev = self.polled.get(key)
                 out.append(
                     Event(int(now), "api", "no_signal_count", key,
-                          {"count": c.no_signal_count, "added": c.no_signal_count - before})
+                          {"count": c.no_signal_count, "added": c.no_signal_count - before,
+                           "from": int(prev) if prev else None, "to": int(now)})
                 )  # fmt: skip
             self.no_signal[key] = c.no_signal_count
+        self.polled[key] = now
         return out
 
     def _status(self, s: dict, now: float) -> list[Record]:

@@ -109,19 +109,40 @@ def render(data: dict[str, Any]) -> str:
     cams = jb.get("cameras") or []
     if cams:
         parts.append(
-            "<table><tr><th>Camera</th><th>Last stream loss</th><th>Last reconnect</th>"
-            "<th>Stream losses in the 30 min</th></tr>"
+            "<table><tr><th>Camera</th><th>Log: stream losses (30 min)</th><th>Log: last loss"
+            "</th><th>Log: last reconnect</th><th>Log: failed connections</th>"
+            "<th>Web API: no-signal count went up</th></tr>"
         )
+
+        def ago(v):
+            return "-" if v is None else f"{v} s before"
+
         for cam in cams:
-            loss = cam["last_stream_loss_s"]
-            back = cam["last_reconnect_s"]
+            api = []
+            for w in cam.get("api_no_signal") or []:
+                if w.get("from_s") is None:
+                    when = (
+                        "around the crash" if w.get("spans_crash") else f"by {w['to_s']} s before"
+                    )
+                elif w.get("spans_crash"):
+                    when = f"between {w['from_s']} s before and {-w['to_s']} s after"
+                else:
+                    when = f"between {w['from_s']} and {w['to_s']} s before"
+                same = " (same as the log's loss)" if w.get("matches_log_loss") else ""
+                api.append(f"+{w.get('added') or 1} {when}{same}")
             parts.append(
-                f"<tr><td>{escape(cam['name'])}</td>"
-                f"<td>{'-' if loss is None else f'{loss} s before'}</td>"
-                f"<td>{'-' if back is None else f'{back} s before'}</td>"
-                f"<td>{cam['stream_losses']}</td></tr>"
+                f"<tr><td>{escape(cam['name'])}</td><td>{cam.get('stream_losses', 0)}</td>"
+                f"<td>{ago(cam.get('last_stream_loss_s'))}</td>"
+                f"<td>{ago(cam.get('last_reconnect_s'))}</td>"
+                f"<td>{cam.get('failed_connections', 0)}</td>"
+                f"<td>{escape('; '.join(api)) or '-'}</td></tr>"
             )
         parts.append("</table>")
+        parts.append(
+            "<p class='note'>The log gives each event's own time. The web API is polled every "
+            "15 seconds, so a no-signal count that went up is only known to lie between two "
+            "polls.</p>"
+        )
     ai = jb.get("last_ai_check")
     if ai:
         parts.append(

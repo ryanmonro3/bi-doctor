@@ -56,9 +56,10 @@ SYSTEM_KINDS = {
     "hardware_error", "hardware_corrected", "display_reset", "disk_error", "low_memory",
     "unexpected_shutdown",
 }  # fmt: skip
-# Stream trouble per camera: from the Blue Iris log, and the API's no-signal count going up
-# (seen within 15 s; Blue Iris does not always write a log line for it).
-STREAM_KINDS = {"stream_loss", "reconnected", "connect_failed", "no_signal_count"}
+# Stream evidence per camera, kept apart: what the Blue Iris log recorded (with its own time)
+# and what the API's no-signal counter showed (only known to lie between two polls; Blue Iris
+# does not always write a log line for it).
+LOG_KINDS = {"stream_loss": "loss", "reconnected": "reconnect", "connect_failed": "failed"}
 
 
 def folder_name(ts: int) -> str:
@@ -103,7 +104,12 @@ def build_crash(store: Store, crash: Event, names: dict[str, str] | None = None)
                 }
             )
     events = [e for e in store.events(None, lo, hi) if e.source != "findings"]
-    events = [e for e in events if not (e.kind == "crash" and e.ts == ts)][:MAX_EVENTS]
+    events = [e for e in events if not (e.kind == "crash" and e.ts == ts)]
+    summary = _just_before(events, ts, names, _memory_before(series, ts), _memory_seen(series))
+    if len(events) > MAX_EVENTS:  # keep the rows nearest the crash; the summary used them all
+        events = sorted(
+            sorted(events, key=lambda e: abs(e.ts - ts))[:MAX_EVENTS], key=lambda e: e.ts
+        )
     return {
         "schema": CRASH_SCHEMA,
         "schema_version": CRASH_SCHEMA_VERSION,
@@ -118,7 +124,7 @@ def build_crash(store: Store, crash: Event, names: dict[str, str] | None = None)
             "during_shutdown": during_shutdown(store, ts),
         },
         "window": {"from": lo, "to": hi - 1},
-        "just_before": _just_before(events, ts, names, _memory_before(series, ts)),
+        "just_before": summary,
         "series": series,
         "events": [
             {
@@ -148,29 +154,76 @@ def _memory_before(series: list[dict[str, Any]], ts: int) -> float | None:
     return round(max(peaks), 1) if peaks else None
 
 
+def _memory_seen(series: list[dict[str, Any]]) -> bool:
+    return any(s["metric"] == "commit_pct" and s["points"] for s in series)
+
+
 def _just_before(
-    events: list[Event], ts: int, names: dict[str, str], memory_pct: float | None = None
+    events: list[Event],
+    ts: int,
+    names: dict[str, str],
+    memory_pct: float | None = None,
+    memory_seen: bool = False,
 ) -> dict[str, Any]:
-    before = [e for e in events if e.ts <= ts]
     cams: dict[str, dict[str, Any]] = {}
-    for e in before:
-        if e.kind in STREAM_KINDS and e.subject_key.startswith("camera:"):
-            c = cams.setdefault(
-                e.subject_key,
-                {"subject": e.subject_key, "name": _name(names, e.subject_key),
-                 "last_stream_loss_s": None, "last_reconnect_s": None, "stream_losses": 0},
-            )  # fmt: skip
-            if e.kind == "reconnected":
+
+    def entry(key: str) -> dict[str, Any]:
+        return cams.setdefault(
+            key,
+            {"subject": key, "name": _name(names, key), "stream_losses": 0,
+             "last_stream_loss_s": None, "last_reconnect_s": None, "failed_connections": 0,
+             "last_failed_s": None, "api_no_signal": []},
+        )  # fmt: skip
+
+    for e in events:
+        if not e.subject_key.startswith("camera:"):
+            continue
+        kind = LOG_KINDS.get(e.kind)
+        if kind and e.ts <= ts:
+            c = entry(e.subject_key)
+            if kind == "loss":
+                c["stream_losses"] += 1
+                c["last_stream_loss_s"] = ts - e.ts
+            elif kind == "reconnect":
                 c["last_reconnect_s"] = ts - e.ts
             else:
-                c["last_stream_loss_s"] = ts - e.ts
-                c["stream_losses"] += 1
-    cameras = sorted(
-        cams.values(),
-        key=lambda c: min(
-            v for v in (c["last_stream_loss_s"], c["last_reconnect_s"], 10**9) if v is not None
-        ),
-    )
+                c["failed_connections"] += 1
+                c["last_failed_s"] = ts - e.ts
+        elif e.kind == "no_signal_count":
+            d = e.data or {}
+            start = d.get("from") if isinstance(d.get("from"), int) else None
+            end = d.get("to") if isinstance(d.get("to"), int) else e.ts
+            if start is not None and start > ts:
+                continue  # entirely after the crash
+            if start is None and end > ts:
+                continue  # no window known, seen after the crash: cannot place it
+            entry(e.subject_key)["api_no_signal"].append({
+                "added": d.get("added"),
+                "from_s": None if start is None else ts - start,  # seconds before the crash
+                "to_s": ts - end,  # negative when the window ends after the crash
+                "spans_crash": end > ts,
+                "matches_log_loss": False,
+            })  # fmt: skip
+    # A log loss inside an API window is the same episode seen twice, not two losses.
+    log_losses: dict[str, list[int]] = {}
+    for e in events:
+        if e.kind == "stream_loss":
+            log_losses.setdefault(e.subject_key, []).append(e.ts)
+    for key, c in cams.items():
+        for w in c["api_no_signal"]:
+            lo = ts - w["from_s"] if w["from_s"] is not None else None
+            hi = ts - w["to_s"]
+            w["matches_log_loss"] = any(
+                (lo is None or t >= lo - 5) and t <= hi + 5 for t in log_losses.get(key, [])
+            )
+
+    def nearest(c: dict[str, Any]) -> float:
+        vals = [c["last_stream_loss_s"], c["last_reconnect_s"], c["last_failed_s"]]
+        vals += [w["to_s"] if w["to_s"] >= 0 else 0 for w in c["api_no_signal"]]
+        return min([v for v in vals if v is not None] + [10**9])
+
+    cameras = sorted(cams.values(), key=nearest)
+    before = [e for e in events if e.ts <= ts]
     ai = [e for e in before if e.kind == "ai_check"]
     last_ai = None
     if ai:
@@ -188,34 +241,62 @@ def _just_before(
         if e.kind.endswith("_changed") and e.source == "settings"
     ]
     return {
-        "headline": _headline(cameras, system, settings, memory_pct),
-        "memory_pct": memory_pct,
+        "headline": _headline(cameras, system, settings, memory_pct, memory_seen),
         "cameras": cameras,
         "last_ai_check": last_ai,
         "system_events": system,
         "settings_changes": settings,
+        "memory_pct": memory_pct,
+        "memory_recorded": memory_seen,
     }
 
 
-def _headline(cameras, system, settings, memory_pct=None) -> list[str]:
+def _headline(cameras, system, settings, memory_pct=None, memory_seen=False) -> list[str]:
     out = []
     if memory_pct is not None and memory_pct >= MEMORY_HIGH:
         out.append(f"Memory was {memory_pct:.0f}% committed (of RAM plus page file) just before.")
     for c in cameras:
-        loss, back = c["last_stream_loss_s"], c["last_reconnect_s"]
+        loss, back, failed = c["last_stream_loss_s"], c["last_reconnect_s"], c["last_failed_s"]
         if loss is not None and loss <= JUST_BEFORE:
-            out.append(f"{c['name']} lost its stream {loss} s before the crash.")
+            out.append(f"{c['name']} lost its stream {loss} s before the crash (Blue Iris log).")
         elif back is not None and back <= JUST_BEFORE:
-            out.append(f"{c['name']} reconnected {back} s before the crash.")
+            out.append(f"{c['name']} reconnected {back} s before the crash (Blue Iris log).")
+        elif failed is not None and failed <= JUST_BEFORE:
+            out.append(
+                f"{c['name']} failed to connect {failed} s before the crash (Blue Iris log)."
+            )
+        for w in c["api_no_signal"]:
+            if w["matches_log_loss"] or w["to_s"] > JUST_BEFORE:
+                continue
+            n = w["added"] or 1
+            what = f"{n} no-signal event{'s' if n != 1 else ''}"
+            if w["spans_crash"]:
+                out.append(
+                    f"Blue Iris counted {what} for {c['name']} between "
+                    f"{w['from_s']} s before and {-w['to_s']} s after the crash (web API); "
+                    "it may have come after the crash."
+                    if w["from_s"] is not None
+                    else f"Blue Iris counted {what} for {c['name']} around the crash (web API)."
+                )
+            elif w["from_s"] is not None:
+                out.append(
+                    f"Blue Iris counted {what} for {c['name']} between {w['from_s']} and "
+                    f"{w['to_s']} s before the crash (web API, polled every 15 s)."
+                )
     for e in system:
         if e["offset_s"] <= 0:
             out.append(f"Windows reported {e['kind'].replace('_', ' ')} {-e['offset_s']} s before.")
     if settings:
         out.append(f"Settings changed {-settings[-1]['offset_s'] // 60} min before the crash.")
     if not out:
+        memory = (
+            "memory was not near its limit"
+            if memory_seen
+            else "memory was not recorded at that time"
+        )
         out.append(
             "Nothing recorded in the minute before the crash: no stream loss, reconnect, "
-            "hardware or driver event, and memory was not near its limit."
+            f"hardware or driver event; {memory}."
         )
     return out
 
