@@ -44,6 +44,13 @@ All notable changes to this project are documented here. The format follows
   reader, and web logins are counted per minute instead of stored one by one.
 
 ### Fixed
+- The monitor's Blue Iris log reader: at the month change it reads the old file to its
+  end before moving on (a backlog larger than one read was cut short); a file replaced
+  under the same name is noticed by its identity, not only by shrinking; the header is read
+  without loading the whole file; in UTF-16 logs a line ends only on a character boundary;
+  the hour repeated when daylight saving ends gets the right times; and possible gaps
+  (file replaced or gone, a line too long to read) are recorded as `log_gap` events.
+  Events read are stored before the read position is saved.
 - STB-007 judges crashes after a Blue Iris update on the new version only, like STB-001
   and STB-002.
 

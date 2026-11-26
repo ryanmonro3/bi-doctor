@@ -9,7 +9,7 @@ when Blue Iris starts one. Only complete lines are read.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,9 @@ from bidoctor.monitor.runtime import Collector, Reading, Record
 from bidoctor.monitor.store import Event
 from bidoctor.monitor.summary import Series
 
-MAX_READ = 5 << 20  # bytes per collect, so a huge backlog is read in steps
+MAX_READ = 5 << 20  # bytes per batch, so a huge backlog is read in steps
+MAX_BATCHES = 8  # batches per collect (40 MB); a bigger backlog continues on the next one
+HEAD_BYTES = 65536  # read to detect the encoding and date format
 _AI_MS = re.compile(r"(\d+)\s*ms\s*$")
 _ADDR = re.compile(r"^\[([0-9A-Fa-f:.]*)\]:")
 _VERSION = re.compile(r"(\d+(?:\.\d+){2,3})")
@@ -93,6 +95,24 @@ def classify(e: LogEntry, cameras) -> list[tuple[str, dict[str, Any]] | tuple[st
     return []
 
 
+def _ambiguous(t: datetime) -> bool:
+    """The local time exists twice (the hour repeated when daylight saving ends)."""
+    return t.replace(fold=0).timestamp() != t.replace(fold=1).timestamp()
+
+
+def _last_newline(chunk: bytes, encoding: str) -> int:
+    """Index just after the last complete line in `chunk`, or -1. In UTF-16 a newline is
+    two bytes and must start on a character boundary."""
+    if not encoding.startswith("utf-16"):
+        i = chunk.rfind(b"\n")
+        return i + 1 if i >= 0 else -1
+    nl = "\n".encode(encoding)
+    i = chunk.rfind(nl)
+    while i >= 0 and i % 2:
+        i = chunk.rfind(nl, 0, i + 1)
+    return i + 2 if i >= 0 else -1
+
+
 def _encoding(head: bytes) -> tuple[str, int]:
     """The file's encoding and the length of its byte-order mark."""
     if head.startswith(b"\xff\xfe"):
@@ -122,7 +142,9 @@ class BilogCollector(Collector):
         self.offset = 0
         self.fmt: str | None = None
         self.encoding = "utf-8"
+        self.ident: str | None = None
         self._ai_seen: set[tuple[str, float]] = set()
+        self._last_local: datetime | None = None  # for the repeated hour when DST ends
 
     def _files(self) -> list[Path]:
         return bilog.log_files(self.pattern)
@@ -137,51 +159,96 @@ class BilogCollector(Collector):
             return []
         out: list[Record] = []
         current = next((f for f in files if f.name == self.file), None)
-        if current is None:  # our file is gone (renamed): start on the latest one
+        if current is None:  # our file is gone (renamed or deleted): go on with the latest
+            out.append(self._gap(now, "file gone"))
             self._switch(latest, at_end=False)
             current = latest
-        out += self._read(current)
-        if current.name != latest.name:  # the month changed: finish the old file, go on
+        done = self._drain(current, now, out)
+        # The month changed: move on only once the old file is read to its end, so a
+        # backlog larger than one read is not lost.
+        if done and current.name != latest.name:
             self._switch(latest, at_end=False)
-            out += self._read(latest)
+            self._drain(latest, now, out)
         return out
 
+    def _drain(self, path: Path, now: float, out: list[Record]) -> bool:
+        """Read up to MAX_BATCHES batches. True when the file is read to its end."""
+        for _ in range(MAX_BATCHES):
+            records, more = self._read(path, now)
+            out += records
+            if not more:
+                return True
+        return False
+
+    def _gap(self, now: float, reason: str) -> Event:
+        return Event(int(now), "bilog", "log_gap", "", {"reason": reason, "file": self.file})
+
+    @staticmethod
+    def _head(path: Path) -> bytes:
+        """The first 64 KB, without reading the whole file."""
+        try:
+            with path.open("rb") as f:
+                return f.read(HEAD_BYTES)
+        except OSError:
+            return b""
+
+    @staticmethod
+    def _ident(path: Path) -> str | None:
+        """The file's identity (NTFS file ID and creation time): a file replaced under the
+        same name gets a new one, even when the new file is larger than the old one."""
+        try:
+            st = path.stat()
+        except OSError:
+            return None
+        born = getattr(st, "st_birthtime", None) or st.st_ctime
+        return f"{st.st_ino}:{int(born)}"
+
     def _switch(self, path: Path, at_end: bool) -> None:
-        head = path.read_bytes()[:65536] if path.exists() else b""
+        head = self._head(path)
         self.file, self.encoding = path.name, _encoding(head)[0]
-        self.offset = path.stat().st_size if at_end else _encoding(head)[1]
+        self.ident = self._ident(path)
+        self.offset = path.stat().st_size if at_end and path.exists() else _encoding(head)[1]
         lines = bilog.split_lines(head.decode(self.encoding, errors="replace"))[:200]
         times = [p[1] for p in (bilog.split_line(x) for x in lines) if p and p[1].lower() != "time"]
         self.fmt = bilog.detect_format(times, bilog.file_month(path))
         self._ai_seen.clear()
+        self._last_local = None
 
-    def _read(self, path: Path) -> list[Record]:
-        size = path.stat().st_size
-        if size < self.offset:  # the file was replaced
+    def _read(self, path: Path, now: float) -> tuple[list[Record], bool]:
+        """One batch of complete lines. Returns (records, whether more may be waiting)."""
+        out: list[Record] = []
+        try:
+            size = path.stat().st_size
+        except OSError:
+            return out, False
+        ident = self._ident(path)
+        if (self.ident and ident and ident != self.ident) or size < self.offset:
+            out.append(self._gap(now, "file replaced"))  # lines may have been missed
             self._switch(path, at_end=False)
-        if size == self.offset:
-            return []
+        elif ident and not self.ident:
+            self.ident = ident  # state saved by an older version had no identity
+        if size <= self.offset:
+            return out, False
         with path.open("rb") as f:
             f.seek(self.offset)
             chunk = f.read(min(MAX_READ, size - self.offset))
-        newline = "\n".encode(self.encoding)
-        end = chunk.rfind(newline)
+        end = _last_newline(chunk, self.encoding)
         if end < 0:
             if len(chunk) >= MAX_READ:  # one line longer than a whole read: skip it
                 self.offset += len(chunk)
-            return []  # no complete line yet
-        complete = chunk[: end + len(newline)]
-        self.offset += len(complete)
-        lines = bilog.split_lines(complete.decode(self.encoding, errors="replace"))
+                out.append(self._gap(now, "line too long"))
+                return out, True
+            return out, False  # an incomplete line: kept until it is finished
+        self.offset += end
+        lines = bilog.split_lines(chunk[:end].decode(self.encoding, errors="replace"))
         if self.fmt is None:  # the file was empty when we first looked at it
             times = [
                 p[1] for p in map(bilog.split_line, lines[:200]) if p and p[1].lower() != "time"
             ]
             self.fmt = bilog.detect_format(times, bilog.file_month(path))
-        out: list[Record] = []
         for line in lines:
             out += self._line(line)
-        return out
+        return out, self.offset < size
 
     def _line(self, line: str) -> list[Record]:
         parts = bilog.split_line(line)
@@ -192,6 +259,7 @@ class BilogCollector(Collector):
             t = datetime.strptime(when, self.fmt)
         except ValueError:
             return []
+        t = self._unfold(t)
         e = LogEntry(int(level) if level.isdigit() else None, t, obj, msg)
         ts = t.timestamp()  # the log is in this PC's local time
         is_cam = obj.lower() in self.cameras
@@ -223,9 +291,21 @@ class BilogCollector(Collector):
             out.append(Event(int(ts), "bilog", kind, subject, data))
         return out
 
+    def _unfold(self, t: datetime) -> datetime:
+        """The log has local times without an offset. When daylight saving ends, one hour
+        happens twice; a time that goes back into that hour is its second occurrence."""
+        last, self._last_local = self._last_local, t
+        if last is None or t >= last - timedelta(seconds=5):
+            return t.replace(fold=last.fold) if last and _ambiguous(t) and t >= last else t
+        if _ambiguous(t):
+            t = t.replace(fold=1)
+            self._last_local = t
+        return t
+
     def state(self) -> dict[str, Any]:
         return {
             "file": self.file,
+            "ident": self.ident,
             "offset": self.offset,
             "fmt": self.fmt,
             "encoding": self.encoding,
@@ -236,3 +316,4 @@ class BilogCollector(Collector):
             return
         self.file, self.offset = str(state["file"]), int(state["offset"])
         self.fmt, self.encoding = state.get("fmt"), str(state.get("encoding") or "utf-8")
+        self.ident = state.get("ident") if isinstance(state.get("ident"), str) else None

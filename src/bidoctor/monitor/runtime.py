@@ -378,6 +378,12 @@ class Monitor:
                     self.writer.flush(now)
                     next_flush = now + self.flush_every
                 if now >= next_beat:
+                    # The heartbeat saves each collector's position (the log offset): write
+                    # what was read up to now first, so a position never gets ahead of the
+                    # stored events. (Per-minute samples still wait for their batch.)
+                    while not self.queue.empty():
+                        self.writer.add(self.queue.get_nowait()[1])
+                    self.writer.flush(now)
                     self.write_heartbeat(now)
                     next_beat = now + self.heartbeat_every
             self.stopping.set()

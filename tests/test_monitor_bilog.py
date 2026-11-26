@@ -128,7 +128,9 @@ def test_a_replaced_file_starts_again_and_utf16_is_read(tmp_path):
     log.write_bytes(b"")  # replaced by a shorter file
     with log.open("w", encoding="utf-16", newline="") as f:  # with a byte-order mark
         f.write(line(0, T, "gate", "Signal: main stream loss"))
-    assert [e[0] for e in events(c.collect(10))] == ["stream_loss"]
+    got = events(c.collect(10))
+    assert [e[0] for e in got] == ["log_gap", "stream_loss"]  # the replacement is recorded
+    assert got[0][2]["reason"] == "file replaced"
     assert c.encoding == "utf-16-le"
 
 
@@ -170,3 +172,78 @@ def test_long_messages_are_cut():
 
     parts = split_line("0 \t11/22/2026 2:30:05.123 PM\tgate\t" + "AI: " + "1" * 50_000 + " ms")
     assert len(parts[3]) == MAX_MESSAGE
+
+
+def test_month_change_drains_a_backlog_larger_than_one_read(tmp_path, monkeypatch):
+    import bidoctor.monitor.collectors.bilog as mod
+
+    monkeypatch.setattr(mod, "MAX_READ", 2048)  # a few lines per batch
+    monkeypatch.setattr(mod, "MAX_BATCHES", 3)
+    old, new = tmp_path / "202611.txt", tmp_path / "202612.txt"
+    write(old, (0, T, "gate", "Signal: main stream loss"))
+    c = collector(tmp_path)
+    c.collect(0)
+    write(old, *[(0, T, "gate", "Signal: main stream loss")] * 200)  # ~16 KB backlog
+    write(new, (0, T, "deck", "Signal: main stream loss"))
+    seen = []
+    for i in range(20):
+        seen += [e for e in events(c.collect(10 + i)) if e[0] == "stream_loss"]
+    gate = [e for e in seen if e[1] == "camera:gate"]
+    deck = [e for e in seen if e[1] == "camera:deck"]
+    assert len(gate) == 200 and len(deck) == 1  # every old line, then the new file
+    assert c.file == "202612.txt"
+
+
+def test_same_name_replacement_by_a_larger_file_is_noticed(tmp_path):
+    log = tmp_path / "202611.txt"
+    write(log, (0, T, "gate", "Signal: main stream loss"))
+    c = collector(tmp_path)
+    c.collect(0)
+    log.unlink()  # a new file under the same name, larger than the old position
+    write(log, *[(0, T, "deck", "Signal: main stream loss")] * 30)
+    got = events(c.collect(10))
+    assert got[0][0] == "log_gap" and got[0][2]["reason"] == "file replaced"
+    assert len([e for e in got if e[0] == "stream_loss"]) == 30  # read from the start
+
+
+def test_partial_line_waits_and_the_header_is_read_without_the_whole_file(tmp_path, monkeypatch):
+    log = tmp_path / "202611.txt"
+    write(log, (0, T, "gate", "Signal: main stream loss"))
+    c = collector(tmp_path)
+    c.collect(0)
+    full = line(0, T, "gate", "Signal: main stream loss")
+    with log.open("a", encoding="utf-8", newline="") as f:
+        f.write(full[:20])
+    assert events(c.collect(10)) == []  # not finished yet
+    with log.open("a", encoding="utf-8", newline="") as f:
+        f.write(full[20:])
+    assert [e[0] for e in events(c.collect(20))] == ["stream_loss"]
+    from pathlib import Path
+
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(AssertionError))
+    c._switch(log, at_end=True)  # must not read the whole file
+
+
+def test_the_repeated_hour_when_daylight_saving_ends(tmp_path, monkeypatch):
+    import time as _time
+
+    if not hasattr(_time, "tzset"):
+        from datetime import datetime as _dt
+
+        probe = _dt(2026, 11, 1, 1, 30)
+        if probe.replace(fold=0).timestamp() == probe.replace(fold=1).timestamp():
+            import pytest
+
+            pytest.skip("this PC's time zone has no repeated hour on 1 November")
+    log = tmp_path / "202611.txt"
+    write(log, (0, datetime(2026, 11, 1, 0, 50), "gate", "Signal: main stream loss"))
+    c = collector(tmp_path)
+    c.collect(0)
+    write(
+        log,
+        (0, datetime(2026, 11, 1, 1, 40), "gate", "Signal: main stream loss"),  # first 01:40
+        (0, datetime(2026, 11, 1, 1, 10), "gate", "Signal: main stream loss"),  # second 01:10
+        (0, datetime(2026, 11, 1, 1, 20), "gate", "Signal: main stream loss"),
+    )
+    ts = [r.ts for r in c.collect(10) if isinstance(r, Event)]
+    assert ts == sorted(ts) and ts[1] - ts[0] == 30 * 60  # 01:40 then 01:10 an hour later
