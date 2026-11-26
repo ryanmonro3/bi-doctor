@@ -207,6 +207,8 @@ def _print_findings(tracked, now: float) -> None:
         subject = f" ({f.subject})" if f.subject else ""
         first = datetime.fromtimestamp(f.first_seen)
         flag = " [muted]" if f.muted else ""
+        if f.held:
+            flag += f" [not checked: {f.held}]"
         print(
             f"  [{f.severity.upper():<6}] {f.title}{subject}{flag}\n"
             f"           first seen {first:%Y-%m-%d %H:%M}, last seen {_ago(f.last_seen, now)}"

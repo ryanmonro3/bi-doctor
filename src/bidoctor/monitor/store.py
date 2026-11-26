@@ -25,7 +25,7 @@ from typing import Any
 from bidoctor import __version__
 from bidoctor.monitor.summary import Sample, Series, percentile
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DB_NAME = "monitor.db"
 
 HOUR = 3600
@@ -74,7 +74,8 @@ CREATE TABLE findings (
     first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
     severity TEXT NOT NULL, state TEXT NOT NULL, muted_until TEXT,
     subject TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
-    muted INTEGER NOT NULL DEFAULT 0, resolved_at INTEGER, times_opened INTEGER NOT NULL DEFAULT 1
+    muted INTEGER NOT NULL DEFAULT 0, resolved_at INTEGER, times_opened INTEGER NOT NULL DEFAULT 1,
+    held TEXT, last_held INTEGER
 );
 """
 
@@ -106,6 +107,10 @@ CREATE TABLE hourly_v3 (
 INSERT INTO hourly_v3 SELECT series_id, ts, n, value, min, max, p95 FROM hourly;
 DROP TABLE hourly;
 ALTER TABLE hourly_v3 RENAME TO hourly;
+""",
+    4: """
+ALTER TABLE findings ADD COLUMN held TEXT;
+ALTER TABLE findings ADD COLUMN last_held INTEGER;
 """,
 }
 
@@ -149,6 +154,8 @@ class TrackedFinding:
     muted_until: str | None
     resolved_at: int | None
     times_opened: int
+    held: str | None = None  # why the check could not confirm or clear it at the last run
+    last_held: int | None = None
 
 
 RESOLVE_AFTER = DAY  # an open finding not seen for this long is resolved
@@ -381,13 +388,23 @@ class Store:
     # --- findings over time ----------------------------------------------------------
 
     def update_findings(
-        self, seen: Iterable[dict[str, Any]], now: int, resolve_after: int = RESOLVE_AFTER
+        self,
+        seen: Iterable[dict[str, Any]],
+        now: int,
+        resolve_after: int = RESOLVE_AFTER,
+        held_rules: dict[str, str] | None = None,
+        held_keys: dict[str, str] | None = None,
     ) -> dict[str, list[str]]:
         """Record one evaluation of the checks (``Finding.to_dict()`` items).
 
         A new key opens a finding; a resolved one seen again opens it again; an open
         one not seen for ``resolve_after`` seconds is resolved. Opening and resolving
         are also stored as events. Returns the keys opened and resolved.
+
+        `held_rules` (check ID -> reason) and `held_keys` (finding key -> reason) name
+        checks that could not look this time (no log, no live camera list...). Their open
+        findings are held: not resolved, and the 24 hours start again only once the check
+        can look and does not see them. A gap in the data never clears a finding.
         """
         self._writable()
         now = int(now)
@@ -411,6 +428,8 @@ class Store:
                     f.get("muted_until"),
                 )
                 old = current.get(key)
+                if old is not None and old.state == "open":
+                    self.db.execute("UPDATE findings SET held=NULL WHERE key=?", (key,))
                 if old is None:
                     self.db.execute(
                         "INSERT INTO findings (key, rule_id, subject, title, severity, muted, "
@@ -437,12 +456,23 @@ class Store:
                     Event(now, "findings", "finding_opened", key,
                           {"rule_id": vals[0], "severity": vals[3], "muted": bool(vals[4])})
                 )  # fmt: skip
+            held_rules, held_keys = held_rules or {}, held_keys or {}
             for f in current.values():
-                if (
-                    f.state == "open"
-                    and f.key not in seen_keys
-                    and f.last_seen <= now - resolve_after
-                ):
+                if f.state != "open" or f.key in seen_keys:
+                    continue
+                reason = held_keys.get(f.key) or held_rules.get(f.rule_id)
+                if reason:
+                    self.db.execute(
+                        "UPDATE findings SET held=?, last_held=? WHERE key=?", (reason, now, f.key)
+                    )
+                    continue
+                checked_since = max(f.last_seen, f.last_held or 0)
+                if f.held:  # the check can look again: the 24 hours start now
+                    self.db.execute(
+                        "UPDATE findings SET held=NULL, last_held=? WHERE key=?", (now, f.key)
+                    )
+                    checked_since = now
+                if checked_since <= now - resolve_after:
                     self.db.execute(
                         "UPDATE findings SET state='resolved', resolved_at=? WHERE key=?",
                         (now, f.key),
@@ -458,7 +488,7 @@ class Store:
     def findings(self, state: str | None = None) -> list[TrackedFinding]:
         sql = (
             "SELECT key, rule_id, subject, title, severity, state, first_seen, last_seen, muted, "
-            "muted_until, resolved_at, times_opened FROM findings"
+            "muted_until, resolved_at, times_opened, held, last_held FROM findings"
         )
         args: tuple[Any, ...] = ()
         if state is not None:
@@ -467,7 +497,7 @@ class Store:
         sql += " ORDER BY first_seen, key"
         return [
             TrackedFinding(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], bool(r[8]), r[9],
-                           r[10], r[11])
+                           r[10], r[11], r[12], r[13])
             for r in self.db.execute(sql, args)
         ]  # fmt: skip
 

@@ -76,11 +76,13 @@ INSERT INTO old_hourly SELECT * FROM hourly;
 DROP TABLE hourly;
 ALTER TABLE old_hourly RENAME TO hourly;
 """)
+    db.execute("ALTER TABLE findings DROP COLUMN held")
+    db.execute("ALTER TABLE findings DROP COLUMN last_held")
     db.execute("UPDATE meta SET value='2' WHERE key='schema_version'")
     db.commit()
     db.close()
     with new_store(path) as st:
-        assert st.info()["version"] == 3
+        assert st.info()["version"] == 4
         sql = st.db.execute("SELECT sql FROM sqlite_master WHERE name='samples'").fetchone()[0]
         assert "PRIMARY KEY (ts, series_id)" in sql
         assert [s.value for s in st.samples("rtt_ms")] == [5.0, 6.0, 7.0, 8.0, 9.0]

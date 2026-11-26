@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+- The Blue Iris web API client sends only the two read-only diagnostic commands (`camlist`,
+  `status`) with no extra parameters, refuses redirects, and serialises login attempts
+  between the scan and the monitor so the two-refusal limit holds.
 - Windows programs (PowerShell, wevtutil, Explorer) are started by their full path in the
   Windows folder, never found through the current folder or PATH. Crash events count only
   from Windows' own crash reporter (`Application Error`), which a standard user cannot
@@ -44,6 +47,14 @@ All notable changes to this project are documented here. The format follows
   reader, and web logins are counted per minute instead of stored one by one.
 
 ### Fixed
+- Live camera data: each API command is checked on its own (a failed `status` keeps the
+  camera list and the reverse); answers of the wrong shape are failures, not empty data;
+  missing, null, zero and non-finite values stay distinct. `findings.json` gains a
+  `coverage` section (what could not be checked, and each camera as healthy, no signal,
+  paused or not observed), shown in the scan's output and report too. In the monitor, a
+  check that could not look (no log, no camera list, a camera not observed) holds its
+  findings open with the reason, shown in `monitor status`; a finding resolves only after
+  24 hours of checks that could look and did not see it. Store version 4.
 - The monitor's Blue Iris log reader: at the month change it reads the old file to its
   end before moving on (a backlog larger than one read was cut short); a file replaced
   under the same name is noticed by its identity, not only by shrinking; the header is read

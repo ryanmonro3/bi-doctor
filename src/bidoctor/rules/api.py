@@ -12,8 +12,8 @@ CAT = "Live status"
 @rule("API-001", "Camera has no signal right now", CAT)
 def no_signal_now(ctx: Context):
     snap = ctx.api
-    if not snap or not snap.ok:
-        return
+    if not snap or not snap.ok or not snap.cameras_ok:
+        return  # not observed (see coverage), which is not the same as healthy
     for c in snap.cameras:
         if not c.enabled or c.paused:
             continue
@@ -37,7 +37,7 @@ def no_signal_now(ctx: Context):
 @rule("API-002", "Camera is losing frames", CAT, thresholds={"fps_pct": 60, "min_max_fps": 5})
 def low_fps(ctx: Context):
     snap = ctx.api
-    if not snap or not snap.ok or not ctx.bi:
+    if not snap or not snap.ok or not snap.cameras_ok or not ctx.bi:
         return
     pct = ctx.threshold("API-002", "fps_pct")
     floor = ctx.threshold("API-002", "min_max_fps")

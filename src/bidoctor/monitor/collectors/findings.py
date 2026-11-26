@@ -19,6 +19,7 @@ from bidoctor.core.probe import ProbeResult
 from bidoctor.monitor.collectors.network import Device
 from bidoctor.monitor.runtime import Collector, FindingsUpdate, Record
 from bidoctor.monitor.store import Store
+from bidoctor.rules.coverage import held_keys, unevaluated
 
 INTERVAL = 900.0
 FIRST_DELAY = 300.0  # five minutes of fresh pings before the first evaluation
@@ -119,7 +120,9 @@ class FindingsCollector(Collector):
             "used_api": api is not None,
             "probes": len(probes),
         }
-        return [FindingsUpdate(now, [f.to_dict() for f in result.findings])]
+        held_rules, held = unevaluated(result.context), held_keys(result.context)
+        self.last["not_evaluated"] = sorted(held_rules)
+        return [FindingsUpdate(now, [f.to_dict() for f in result.findings], held_rules, held)]
 
     def state(self) -> dict[str, Any]:
         return {"last": self.last}

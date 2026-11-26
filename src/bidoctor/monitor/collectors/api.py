@@ -9,7 +9,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from bidoctor.api.snapshot import STATUS_KEYS, ApiSnapshot, CameraState, is_group
+from bidoctor.api.client import ApiError
+from bidoctor.api.snapshot import (
+    STATUS_KEYS,
+    ApiSnapshot,
+    CameraState,
+    is_group,
+    parse_camlist,
+    parse_status,
+)
 from bidoctor.monitor.runtime import Collector, Reading, Record
 from bidoctor.monitor.store import Event
 from bidoctor.monitor.summary import Sample, Series
@@ -48,19 +56,35 @@ class ApiCollector(Collector):
         self.snapshot_ts = 0.0
 
     def collect(self, now: float) -> list[Record]:
-        cams = self.api.call("camlist")
-        status = self.api.call("status")
+        """Both commands, each on its own: a failed status keeps the camera data, and the
+        reverse. Only when both fail does the collector fail (and back off)."""
         out: list[Record] = []
+        commands: dict[str, str] = {}
         shown: list[CameraState] = []
-        if isinstance(cams, list):
-            for raw in cams:
-                if isinstance(raw, dict) and not is_group(raw):
+        status: dict = {}
+        try:
+            raws = self.api.call("camlist")
+            parse_camlist(raws)  # shape check: a list
+            for raw in raws:
+                if isinstance(raw, dict) and raw.get("optionValue") and not is_group(raw):
                     c = CameraState.from_api(raw)
                     out += self._camera(c, raw, now)
                     shown.append(self._as_shown(c))
-        if isinstance(status, dict):
+            commands["camlist"] = "ok"
+        except ApiError as exc:
+            commands["camlist"] = str(exc)
+        try:
+            status = parse_status(self.api.call("status"))
             out += self._status(status, now)
-        self.snapshot = self._snapshot(shown, status if isinstance(status, dict) else {})
+            commands["status"] = "ok"
+        except ApiError as exc:
+            commands["status"] = str(exc)
+        if all(v != "ok" for v in commands.values()):
+            err = commands.get("camlist") or "no answer"
+            self.snapshot = ApiSnapshot(ok=False, error=err, commands=commands)
+            self.snapshot_ts = now
+            raise ApiError(err)
+        self.snapshot = self._snapshot(shown, status, commands, now)
         self.snapshot_ts = now
         return out
 
@@ -73,7 +97,9 @@ class ApiCollector(Collector):
             return c
         return self.last_up.get(key, c)
 
-    def _snapshot(self, cams: list[CameraState], status: dict) -> ApiSnapshot:
+    def _snapshot(
+        self, cams: list[CameraState], status: dict, commands: dict[str, str], now: float
+    ) -> ApiSnapshot:
         session = getattr(self.api, "session", None)
         data = getattr(session, "data", None) or {}
         return ApiSnapshot(
@@ -82,7 +108,8 @@ class ApiCollector(Collector):
             server_version=str(data.get("version") or "") or None,
             cameras=cams,
             status={k: status[k] for k in STATUS_KEYS if k in status},
-            commands={"status": "ok", "camlist": "ok"},
+            commands=dict(commands),
+            observed={k: now for k, v in commands.items() if v == "ok"},
         )
 
     def _camera(self, c: CameraState, raw: dict, now: float) -> list[Record]:

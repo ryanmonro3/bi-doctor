@@ -40,6 +40,30 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
 MARK = {"high": "HIGH  ", "medium": "MEDIUM", "low": "LOW   ", "info": "INFO  "}
 
 
+def _print_coverage(ctx) -> None:
+    """What the scan could not see, so that "no finding" is not read as "healthy"."""
+    from collections import Counter
+
+    from bidoctor.rules.coverage import camera_states, unevaluated
+
+    if ctx.api is not None:
+        states = camera_states(ctx)
+        n = Counter(c["state"] for c in states)
+        parts = [f"{n[k]} {label}" for k, label in (("healthy", "healthy"),
+                 ("no_signal", "no signal"), ("paused", "paused"),
+                 ("unobservable", "not observed")) if n[k]]  # fmt: skip
+        if parts:
+            print("Live cameras: " + ", ".join(parts) + ".")
+        for c in states:
+            if c["state"] == "unobservable":
+                print(f"  {c['name']}: not observed ({c['reason']})")
+    by_reason: dict[str, list[str]] = {}
+    for rule_id, reason in sorted(unevaluated(ctx).items()):
+        by_reason.setdefault(reason, []).append(rule_id)
+    for reason, ids in by_reason.items():
+        print(f"Not checked because {reason}: {', '.join(ids)}")
+
+
 def _cmd_scan(args: argparse.Namespace) -> int:
     from datetime import timedelta, timezone
 
@@ -83,6 +107,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         for f in result.muted:
             until = f" until {f.muted_until}" if f.muted_until else ""
             print(f"  [muted{until}] {f.title}" + (f" ({f.subject})" if f.subject else ""))
+    _print_coverage(result.context)
     for n in result.notes:
         print(f"Note: {n}")
     for e in result.errors:

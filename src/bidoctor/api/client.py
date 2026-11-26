@@ -92,6 +92,36 @@ class LoginGuard:
     def reset(self) -> None:
         self.path.unlink(missing_ok=True)
 
+    @contextlib.contextmanager
+    def attempt(self, timeout: float = 30.0):
+        """One login attempt at a time across processes (a scan and the monitor), so two
+        attempts cannot both pass the check and use up more than MAX_FAILURES."""
+        lock_path = self.path.with_suffix(".lock")
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(lock_path, "a+b") as f:  # noqa: SIM115
+            try:
+                import msvcrt
+            except ImportError:  # not Windows: no other process to coordinate with here
+                yield
+                return
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() > deadline:
+                        raise LoginPaused(
+                            "Another bi-doctor process is logging in; try again."
+                        ) from None
+                    time.sleep(0.2)
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
 
 def _session_problem(reason: Any) -> bool:
     """Blue Iris says "Invalid session", "Session expired" or similar."""
@@ -112,6 +142,16 @@ class Session:
 
 
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+DIAGNOSTIC_COMMANDS = frozenset({"camlist", "status"})
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would send the next request (with the session) somewhere else."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, PLR0913
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+
 MAX_ANSWER = 16 << 20  # bytes; camlist and status are a few kilobytes
 
 
@@ -134,7 +174,10 @@ class BlueIrisApi:
         self.guard = guard
         self.timeout = timeout
         # No proxy, even if Windows or the environment sets one: a proxy would see the login.
-        self._open = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        self._open = (
+            opener
+            or urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect()).open
+        )
         self.session: Session | None = None
 
     @classmethod
@@ -170,6 +213,12 @@ class BlueIrisApi:
         return data
 
     def login(self) -> Session:
+        if not self.guard:
+            return self._login()
+        with self.guard.attempt():
+            return self._login()
+
+    def _login(self) -> Session:
         if self.guard:
             self.guard.check()
         first = self._post({"cmd": "login"})
@@ -198,10 +247,15 @@ class BlueIrisApi:
         self.session = Session(str(answer.get("session") or sid), bool(data.get("admin")), data)
         return self.session
 
-    def call(self, cmd: str, **params: Any) -> Any:
+    def call(self, cmd: str) -> Any:
+        """Run one read-only diagnostic command (camlist or status) and return its data.
+        Nothing else can be sent: other commands could change Blue Iris (6.1.6.0 added an
+        admin `config` command that writes settings)."""
+        if cmd not in DIAGNOSTIC_COMMANDS:
+            raise ValueError(f"bi-doctor does not send the Blue Iris command {cmd!r}")
         for attempt in (1, 2):
             session = self.session or self.login()
-            answer = self._post({"cmd": cmd, "session": session.session, **params})
+            answer = self._post({"cmd": cmd, "session": session.session})
             if answer.get("result") == "success":
                 return answer.get("data")
             data = answer.get("data")

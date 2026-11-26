@@ -6,6 +6,7 @@ Only read commands are sent. Nothing is changed in Blue Iris.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -15,10 +16,23 @@ from bidoctor.api.client import ApiError, BlueIrisApi
 
 
 def _num(v: Any) -> float | None:
+    """A finite number, or None when the value is missing, not a number, NaN or infinite."""
+    if v is None or v == "" or isinstance(v, bool):
+        return None
     try:
-        return float(v) if v not in (None, "") else None
+        x = float(v)
     except (TypeError, ValueError):
         return None
+    return x if math.isfinite(x) else None
+
+
+def _flag(v: Any) -> bool | None:
+    """Blue Iris flags are JSON booleans (older builds: 0/1). Anything else is unknown."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, int) and v in (0, 1):
+        return bool(v)
+    return None
 
 
 @dataclass(frozen=True)
@@ -36,7 +50,7 @@ class CameraState:
     @classmethod
     def from_api(cls, d: dict[str, Any]) -> CameraState:
         def flag(key: str) -> bool | None:
-            return None if key not in d else bool(d[key])
+            return _flag(d.get(key))  # missing or of another type: unknown, not False
 
         nns = _num(d.get("nNoSignal"))
         err = d.get("error")
@@ -71,6 +85,13 @@ class ApiSnapshot:
     # Cameras that had no signal at the first look but came back on a recheck:
     # display name -> seconds until they were seen again.
     recovered: dict[str, float] = field(default_factory=dict)
+    # When each command was answered (UTC seconds), for freshness.
+    observed: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def cameras_ok(self) -> bool:
+        """A valid camera list was received (possibly empty)."""
+        return self.commands.get("camlist") == "ok"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -90,11 +111,30 @@ def _down(c: CameraState) -> bool:
     return c.enabled and not c.paused and bool(c.no_signal or c.online is False)
 
 
+class BadAnswer(ApiError):
+    """Blue Iris answered "success" but the data has the wrong shape."""
+
+
+def parse_camlist(data: Any) -> list[CameraState]:
+    """Cameras from a camlist answer. Raises BadAnswer unless it is a list; an empty list
+    is a valid answer (this user may see no cameras), not proof that there are none."""
+    if not isinstance(data, list):
+        raise BadAnswer("camlist did not return a list")
+    return [
+        CameraState.from_api(c)
+        for c in data
+        if isinstance(c, dict) and c.get("optionValue") and not is_group(c)
+    ]
+
+
+def parse_status(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        raise BadAnswer("status did not return an object")
+    return data
+
+
 def _cameras(api: BlueIrisApi) -> list[CameraState]:
-    cams = api.call("camlist")
-    if not isinstance(cams, list):
-        return []
-    return [CameraState.from_api(c) for c in cams if isinstance(c, dict) and not is_group(c)]
+    return parse_camlist(api.call("camlist"))
 
 
 def _recheck(
@@ -149,16 +189,18 @@ def take_snapshot(
         server_version=str(session.data.get("version") or "") or None,
         system_name=None,  # deliberately not kept: it is often the owner's name
     )
+    # Each command stands alone: a failed status keeps the camera list, and the reverse.
     try:
-        status = api.call("status")
+        status = parse_status(api.call("status"))
+        snap.status = {k: status[k] for k in STATUS_KEYS if k in status}
         snap.commands["status"] = "ok"
-        if isinstance(status, dict):
-            snap.status = {k: status[k] for k in STATUS_KEYS if k in status}
+        snap.observed["status"] = time.time()
     except ApiError as exc:
         snap.commands["status"] = str(exc)
     try:
         snap.cameras = _cameras(api)
         snap.commands["camlist"] = "ok"
+        snap.observed["camlist"] = time.time()
     except ApiError as exc:
         snap.commands["camlist"] = str(exc)
     else:

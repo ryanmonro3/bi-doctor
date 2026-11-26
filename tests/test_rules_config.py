@@ -141,7 +141,7 @@ def test_api002_follows_net003_link_limits():
     cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 333334}, "keys": {}}
     bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
     live = CameraState("cam1", "Cam1", True, True, False, False, 15.0, 0, None)
-    snap = ApiSnapshot(ok=True, cameras=[live])
+    snap = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[live])
     probe = slow_ping(name=bi.cameras[0].name)
 
     def sev(cfg):

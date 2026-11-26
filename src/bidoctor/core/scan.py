@@ -16,6 +16,7 @@ from bidoctor.core import config as config_mod
 from bidoctor.core.paths import Paths
 from bidoctor.core.probe import ProbeResult, Target, probe
 from bidoctor.discovery import bilog, events, model, registry, sysinfo, winver
+from bidoctor.rules.coverage import coverage
 from bidoctor.rules.engine import Context, Finding, RuleError, Severity, run_rules
 
 # findings.json format (docs/formats.md). Bump the version on any change that removes or
@@ -85,6 +86,7 @@ class ScanResult:
             "rule_errors": [e.__dict__ for e in self.errors],
             "probes": [p.to_dict() for p in self.context.probes],
             "api": self.context.api.to_dict() if self.context.api else None,
+            "coverage": coverage(self.context),
             "log": {
                 "files": s.files,
                 "parsed": s.parsed,

@@ -169,7 +169,9 @@ def ids(ctx):
 def test_api_rules():
     assert ids(Context()) == []
     assert ids(Context(api=ApiSnapshot(ok=False, error="x"))) == ["API-004"]
-    snap = ApiSnapshot(ok=True, admin=True, cameras=[cam_state("a", no_signal=True)])
+    snap = ApiSnapshot(
+        ok=True, admin=True, commands={"camlist": "ok"}, cameras=[cam_state("a", no_signal=True)]
+    )
     assert ids(Context(api=snap)) == ["API-001", "API-003"]
     paused = ApiSnapshot(
         ok=True, admin=False, cameras=[cam_state("a", no_signal=True, paused=True)]
@@ -183,21 +185,23 @@ def test_api002_low_fps_against_registry_setting():
     cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 666667}, "keys": {}}
     bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
     assert bi.cameras[0].expected_fps == 15.0
-    fine = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=14.0)])
+    fine = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=14.0)])
     assert ids(Context(bi=bi, api=fine)) == []
 
     def api002(ctx):
         return [(f.severity.label, f.title) for f in run_rules(ctx, only=["API-002"])[0]]
 
     # Steady low rate on a healthy link: fewer frames than before, reported as low.
-    steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0)])
+    steady = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=7.0)])
     ((sev, title),) = api002(Context(bi=bi, api=steady))
     assert sev == "low"
     assert "fewer frames" in title
 
     # No-signal events since Blue Iris started are dropouts (NET-001), not lost
     # frames, so they alone do not make it medium.
-    dropouts = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)])
+    dropouts = ApiSnapshot(
+        ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)]
+    )
     ((sev, _),) = api002(Context(bi=bi, api=dropouts))
     assert sev == "low"
 
@@ -230,7 +234,7 @@ def test_api002_log_history_alone_does_not_mean_losing_frames():
     ]  # 12 losses a day
     logs = summarize(entries)
     clean_ping = ProbeResult("cam1", "192.0.2.10", 554, 60, 58, [20.0] * 58)  # 3% loss
-    steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.1)])
+    steady = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=15.1)])
 
     (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=steady), only=["API-002"])[
         0
@@ -244,7 +248,11 @@ def test_api002_log_history_alone_does_not_mean_losing_frames():
     # Seen live: a camera that drops for ~30 s every hour (26 no-signal events since
     # Blue Iris started) but sends a steady 15 fps with a clean ping is not losing
     # frames. The count is shown as context only.
-    flaky = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.1, no_signal_count=26)])
+    flaky = ApiSnapshot(
+        ok=True,
+        commands={"camlist": "ok"},
+        cameras=[cam_state("cam1", fps=15.1, no_signal_count=26)],
+    )
     (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=flaky), only=["API-002"])[0]
     assert f.severity.label == "low"
     assert "26 no-signal events" in " ".join(f.evidence)
@@ -307,14 +315,14 @@ def test_other_command_failures_do_not_relogin():
     class Refusing(FakeServer):
         def __call__(self, req, timeout=None):
             body = json.loads(req.data)
-            if body["cmd"] == "camconfig":
+            if body["cmd"] == "status":
                 return io.BytesIO(json.dumps({"result": "fail", "data": "nope"}).encode())
             return super().__call__(req, timeout)
 
     server = Refusing()
     api = BlueIrisApi("http://127.0.0.1:81", CREDS, opener=server)
-    with pytest.raises(ApiError, match="camconfig"):
-        api.call("camconfig")
+    with pytest.raises(ApiError, match="status"):
+        api.call("status")
     assert sum(1 for c in server.calls if c.get("response")) == 1
 
 
@@ -439,7 +447,7 @@ def test_api002_points_to_net001_only_when_net001_reports_it():
 
     cam = {"values": {"shortname": "cam1", "enabled": 1, "interval": 333334}, "keys": {}}
     bi = model.from_tree({"values": {}, "keys": {"Cameras": {"values": {}, "keys": {"cam1": cam}}}})
-    steady = ApiSnapshot(ok=True, cameras=[cam_state("cam1", fps=15.0)])
+    steady = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=15.0)])
     t0 = datetime(2026, 11, 1)
 
     def run_with(per_day):
@@ -476,5 +484,6 @@ def test_only_this_pc_and_never_through_a_proxy(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "build_opener", spy)
     BlueIrisApi("http://127.0.0.1:81", CREDS)
-    (handler,) = built["handlers"]
-    assert isinstance(handler, urllib.request.ProxyHandler) and handler.proxies == {}
+    proxy, redirect = built["handlers"]
+    assert isinstance(proxy, urllib.request.ProxyHandler) and proxy.proxies == {}
+    assert isinstance(redirect, urllib.request.HTTPRedirectHandler)  # refuses redirects

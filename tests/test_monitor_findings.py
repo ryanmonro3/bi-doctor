@@ -79,7 +79,7 @@ def test_version_1_store_is_upgraded(tmp_path):
     path = tmp_path / "m.db"
     new_store(path).close()
     db = sqlite3.connect(path)
-    for col in ("subject", "title", "muted", "resolved_at", "times_opened"):
+    for col in ("subject", "title", "muted", "resolved_at", "times_opened", "held", "last_held"):
         db.execute(f"ALTER TABLE findings DROP COLUMN {col}")
     db.execute("UPDATE meta SET value='1' WHERE key='schema_version'")
     db.commit()
@@ -87,7 +87,7 @@ def test_version_1_store_is_upgraded(tmp_path):
     with pytest.raises(Exception, match="older store version"):
         Store(path, readonly=True)
     with new_store(path) as st:
-        assert st.info()["version"] == SCHEMA_VERSION == 3
+        assert st.info()["version"] == SCHEMA_VERSION == 4
         st.update_findings([finding()], T0)
         assert st.findings()[0].title == "Stream drops"
 
@@ -136,7 +136,10 @@ class FakeScan:
         assert write_report is False
         self.inputs = inputs
         self.had_store = inputs.store is not None and inputs.store.readonly
+        from bidoctor.rules.engine import Context
+
         return SimpleNamespace(
+            context=Context(),
             findings=[FakeFinding(finding())],
             errors=[SimpleNamespace(rule_id="X-1", error="boom")],
         )

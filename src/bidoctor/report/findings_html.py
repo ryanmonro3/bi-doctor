@@ -121,6 +121,7 @@ def _finding(f: dict[str, Any]) -> list[str]:
 
 
 def _tail(parts: list[str], data: dict[str, Any]) -> None:
+    _coverage(parts, data.get("coverage") or {})
     probes = data.get("probes") or []
     if probes:
         parts.append(
@@ -147,3 +148,30 @@ def _tail(parts: list[str], data: dict[str, Any]) -> None:
         "<p class='note'>bi-doctor is not affiliated with Blue Iris or Perspective "
         "Software.</p></body></html>"
     )
+
+
+STATE_TEXT = {"healthy": "healthy", "no_signal": "no signal", "paused": "paused",
+              "disabled": "disabled", "unobservable": "not observed"}  # fmt: skip
+
+
+def _coverage(parts: list[str], cov: dict[str, Any]) -> None:
+    """What could not be checked: missing findings there do not mean healthy."""
+    cams = cov.get("cameras") or []
+    if cams and (cov.get("api") or {}).get("status") not in (None, "not used"):
+        parts.append("<h2>Live cameras</h2><table><tr><th>Camera</th><th>State</th></tr>")
+        for c in cams:
+            state = STATE_TEXT.get(c.get("state"), str(c.get("state")))
+            reason = f" ({c['reason']})" if c.get("reason") else ""
+            parts.append(
+                f"<tr><td>{escape(str(c.get('name')))}</td><td>{escape(state + reason)}</td></tr>"
+            )
+        parts.append("</table>")
+    missing = cov.get("not_evaluated") or {}
+    if missing:
+        by_reason: dict[str, list[str]] = {}
+        for rule_id, reason in sorted(missing.items()):
+            by_reason.setdefault(reason, []).append(rule_id)
+        parts.append("<h2>Not checked</h2><ul>")
+        for reason, ids in by_reason.items():
+            parts.append(f"<li>{escape(', '.join(ids))}: {escape(reason)}</li>")
+        parts.append("</ul>")

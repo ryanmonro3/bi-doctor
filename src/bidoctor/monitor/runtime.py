@@ -20,7 +20,7 @@ import threading
 import time
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +66,8 @@ class FindingsUpdate:
 
     ts: float
     findings: list[dict[str, Any]]
+    held_rules: dict[str, str] = field(default_factory=dict)  # check ID -> why not evaluated
+    held_keys: dict[str, str] = field(default_factory=dict)  # finding key -> why not observed
 
 
 Record = Reading | Sample | Event | Snapshot | FindingsUpdate
@@ -164,7 +166,9 @@ class Writer:
             elif isinstance(r, Snapshot):
                 self._snapshot(r)
             elif isinstance(r, FindingsUpdate):
-                self.store.update_findings(r.findings, int(r.ts))
+                self.store.update_findings(
+                    r.findings, int(r.ts), held_rules=r.held_rules, held_keys=r.held_keys
+                )
 
     def _snapshot(self, s: Snapshot) -> None:
         previous = self.store.latest_snapshot(s.kind)
