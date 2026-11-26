@@ -206,15 +206,22 @@ class FakeApi:
 
 def test_api_snapshot_hides_a_short_reconnect():
     api = FakeApi()
-    c = ApiCollector(api)
-    c.collect(1000)
+    clock = [0.0]
+    c = ApiCollector(api, clock=lambda: clock[0])
+
+    def collect(now):
+        clock[0] = now
+        c.collect(now)
+
+    collect(1000)
     snap = c.snapshot
     assert snap.ok and snap.admin is False and snap.server_version == "6.0.9.17"
     assert snap.status == {"cpu": 30, "profile": 1, "uptime": "1:00"} and c.snapshot_ts == 1000
     api.cams = [cam("gate", ok=False)]
-    c.collect(1015)
+    collect(1015)
     assert c.snapshot.camera("gate").no_signal is False  # reconnecting: shown as last seen
-    c.collect(1015 + DOWN_AFTER)
+    for t in range(1030, int(1015 + DOWN_AFTER) + 1, 15):
+        collect(t)
     assert c.snapshot.camera("gate").no_signal is True  # down for a minute: shown down
 
 

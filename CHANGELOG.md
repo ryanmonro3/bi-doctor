@@ -71,6 +71,13 @@ All notable changes to this project are documented here. The format follows
   not shown as a cause. The summary counts every event before the table is cut to the
   events nearest the crash, and a crash with no memory samples says so instead of
   reporting low memory.
+- Camera outages in the monitor: a camera counts as down only after a minute of looks that
+  all showed no signal, with no gap over 45 seconds between them, so failed polls or a camera
+  missing from the list no longer add up to an outage. Elapsed time comes from the monotonic
+  clock. Pausing or disabling a down camera ends the outage (`camera_down_ended`) instead
+  of reporting it back up; a recovery after a gap says how long the camera was not watched.
+  A Blue Iris restart (smaller uptime or a new version) resets the no-signal baseline, also
+  across monitor restarts.
 
 ### Added- Documentation for a public audience: a new README (what a finding looks like, the
   checks by area, what the monitor costs, the roadmap at a glance), a documentation

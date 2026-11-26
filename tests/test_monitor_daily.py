@@ -45,6 +45,9 @@ def fill(st, lo=LO, minutes=720):
         Event(lo + 300, "api", "no_signal_count", "camera:pool", {"count": 9, "added": 2}),
         Event(lo + 400, "api", "camera_down", "camera:pool", {}),
         Event(lo + 700, "api", "camera_up", "camera:pool", {"down_s": 300}),
+        Event(
+            lo + 900, "api", "camera_down_ended", "camera:pool", {"down_s": 120, "reason": "paused"}
+        ),
         Event(lo + 500, "bilog", "ai_check", "camera:pool", {"ms": 1000, "found": True}),
         Event(lo + 501, "bilog", "ai_check", "camera:pool", {"ms": 3000, "found": False}),
         Event(
@@ -81,7 +84,7 @@ def test_build_daily(store):
     assert gate["link"]["rtt_ms"] == 4.0 and gate["link"]["port_ok_pct"] == 100.0
     assert gate["main_mbit"] == 4.0
     pool = next(c for c in d["cameras"] if c["subject"] == "camera:pool")
-    assert (pool["no_signal_api"], pool["offline"], pool["offline_minutes"]) == (2, 1, 5)
+    assert (pool["no_signal_api"], pool["offline"], pool["offline_minutes"]) == (2, 1, 7)
     assert (pool["ai_checks"], pool["ai_median_ms"]) == (2, 2000)
     assert [x["name"] for x in d["devices"]] == ["Router"]
     (crash,) = d["crashes"]

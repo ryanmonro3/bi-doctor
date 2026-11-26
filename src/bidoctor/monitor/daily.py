@@ -109,7 +109,7 @@ def build_daily(
         )
         down_s = sum(
             int((e.data or {}).get("down_s") or 0)
-            for e in by_kind.get("camera_up", [])
+            for e in by_kind.get("camera_up", []) + by_kind.get("camera_down_ended", [])
             if e.subject_key == key
         )
         cameras.append(
