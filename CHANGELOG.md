@@ -5,81 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-
-### Security
-- The Blue Iris web API client sends only the two read-only diagnostic commands (`camlist`,
-  `status`) with no extra parameters, refuses redirects, and serialises login attempts
-  between the scan and the monitor so the two-refusal limit holds.
-- Windows programs (PowerShell, wevtutil, Explorer) are started by their full path in the
-  Windows folder, never found through the current folder or PATH. Crash events count only
-  from Windows' own crash reporter (`Application Error`), which a standard user cannot
-  write as. The login-guard file is written atomically, a report is never copied into a
-  folder that is a link, and the process counters use limited query rights only. The
-  personal-data scan also catches credentials in URLs and user profile paths, and a real
-  address in brackets is no longer mistaken for a version number.
-- The installer accepts only the exact python.org package it was built for: its SHA-256
-  is pinned (and was checked against the hash NuGet publishes). The package is downloaded
-  and unpacked in a staging folder inside the program folder instead of the user's temp
-  folder, entries that would land outside the target folder are refused, TLS 1.2 or later
-  is required and the signer must be exactly the Python Software Foundation. The
-  development setup uses the same code.
-- Releases: GitHub Actions are pinned to full commit SHAs; the release is built in a
-  read-only job and only a separate job can create the draft; the tag must be on main;
-  the draft lists the SHA-256 of each file; public releases get a build provenance
-  attestation. The release zip's personal-data scan also looks inside the wheel.
-  Dependabot proposes updates to the pinned actions and development dependencies.
-- The installer refuses a data folder (or a non-default program folder) that someone
-  other than an administrator created, and refuses links (junctions) inside it; new
-  folders are created already restricted, and files below them inherit the restricted
-  permissions again. A program folder outside Program Files is locked down before
-  anything is copied into it.
-- The `bidoctor` command and the monitor's scheduled task run Python in isolated mode
-  (`-I`), so neither imports code from the current folder; the task's working folder is
-  the program folder. The task's Python and data folder come from the install itself,
-  never from environment variables, and the command always sets its data folder.
-  Upgrades re-create the task with these settings.
-- Camera stream paths are stored and shown without credentials (`user=`, `pwd=`,
-  `user:password@` and similar become `<redacted>`).
-- The Blue Iris web API client talks only to this PC and never through a proxy.
-- The Blue Iris log is split on newlines only (other line separators in a login line
-  can no longer start a forged line), messages are cut to 1,000 characters before any
-  pattern sees them, a line longer than a whole read is skipped instead of stopping the
-  reader, and web logins are counted per minute instead of stored one by one.
-
-### Fixed
-- Live camera data: each API command is checked on its own (a failed `status` keeps the
-  camera list and the reverse); answers of the wrong shape are failures, not empty data;
-  missing, null, zero and non-finite values stay distinct. `findings.json` gains a
-  `coverage` section (what could not be checked, and each camera as healthy, no signal,
-  paused or not observed), shown in the scan's output and report too. In the monitor, a
-  check that could not look (no log, no camera list, a camera not observed) holds its
-  findings open with the reason, shown in `monitor status`; a finding resolves only after
-  24 hours of checks that could look and did not see it. Store version 4.
-- The monitor's Blue Iris log reader: at the month change it reads the old file to its
-  end before moving on (a backlog larger than one read was cut short); a file replaced
-  under the same name is noticed by its identity, not only by shrinking; the header is read
-  without loading the whole file; in UTF-16 logs a line ends only on a character boundary;
-  the hour repeated when daylight saving ends gets the right times; and possible gaps
-  (file replaced or gone, a line too long to read) are recorded as `log_gap` events.
-  Events read are stored before the read position is saved.
-- STB-007 judges crashes after a Blue Iris update on the new version only, like STB-001
-  and STB-002.
-- Crash pages: the moments before a crash keep the log's stream losses, reconnects and
-  failed connections apart from the web API's no-signal counts. Each API count carries the
-  poll window it was seen in (`from`/`to` on `no_signal_count` events), and the page says
-  when that window ends after the crash, so a camera that dropped because Blue Iris died is
-  not shown as a cause. The summary counts every event before the table is cut to the
-  events nearest the crash, and a crash with no memory samples says so instead of
-  reporting low memory.
-- Camera outages in the monitor: a camera counts as down only after a minute of looks that
-  all showed no signal, with no gap over 45 seconds between them, so failed polls or a camera
-  missing from the list no longer add up to an outage. Elapsed time comes from the monotonic
-  clock. Pausing or disabling a down camera ends the outage (`camera_down_ended`) instead
-  of reporting it back up; a recovery after a gap says how long the camera was not watched.
-  A Blue Iris restart (smaller uptime or a new version) resets the no-signal baseline, also
-  across monitor restarts.
-
-### Added- Documentation for a public audience: a new README (what a finding looks like, the
+### Added
+- Documentation for a public audience: a new README (what a finding looks like, the
   checks by area, what the monitor costs, the roadmap at a glance), a documentation
   index (`docs/README.md`) and a list of every check (`docs/rules/README.md`, generated
   by `tools/rules_index.py`; a test keeps it up to date).
@@ -87,17 +14,7 @@ All notable changes to this project are documented here. The format follows
   and the commit limit (RAM plus page file; Windows raises it by growing a system-managed
   page file). Crash pages chart it and say so when memory was 90% committed or more in
   the 5 minutes before a crash; the daily report has a memory section.
-- The monitor's Windows settings snapshot no longer records values that change by
-  themselves: the page file's current size and the commit limit (a system-managed page
-  file grows on its own), the last boot time (boots are events), and the display adapter
-  Windows adds during a Remote Desktop session. On the test PC these made 9 false
-  "settings changed" entries in one evening.
 - `bidoctor note --time "2026-11-22 21:03"` records a note for a change made earlier.
-- The monitor writes far less to disk: the store (version 3, upgraded automatically)
-  keys samples by time first, so each minute's rows are appended instead of touching a
-  page per series; per-minute samples are written every 5 minutes (events still within
-  10 seconds); the status file is written once a minute. If the monitor is ended
-  without a clean stop, up to 5 minutes of per-minute samples can be lost.
 - Daily report: shortly after 00:05 the monitor writes `reports\daily\<date>\daily.html`
   and `daily.json` for the day before: per camera stream losses, reconnects, time
   offline, frame rate, bitrate, link quality and AI check times; router and internet;
@@ -195,8 +112,44 @@ All notable changes to this project are documented here. The format follows
   AI check times, GPU use), a `series` table so per-minute rows stay small, new
   log and System-log events, and a "just before the crash" section for crash
   pages.
-
+### Changed
+- The monitor writes far less to disk: the store (version 3, upgraded automatically)
+  keys samples by time first, so each minute's rows are appended instead of touching a
+  page per series; per-minute samples are written every 5 minutes (events still within
+  10 seconds); the status file is written once a minute. If the monitor is ended
+  without a clean stop, up to 5 minutes of per-minute samples can be lost.
 ### Fixed
+- Live camera data: each API command is checked on its own (a failed `status` keeps the
+  camera list and the reverse); answers of the wrong shape are failures, not empty data;
+  missing, null, zero and non-finite values stay distinct. `findings.json` gains a
+  `coverage` section (what could not be checked, and each camera as healthy, no signal,
+  paused or not observed), shown in the scan's output and report too. In the monitor, a
+  check that could not look (no log, no camera list, a camera not observed) holds its
+  findings open with the reason, shown in `monitor status`; a finding resolves only after
+  24 hours of checks that could look and did not see it. Store version 4.
+- The monitor's Blue Iris log reader: at the month change it reads the old file to its
+  end before moving on (a backlog larger than one read was cut short); a file replaced
+  under the same name is noticed by its identity, not only by shrinking; the header is read
+  without loading the whole file; in UTF-16 logs a line ends only on a character boundary;
+  the hour repeated when daylight saving ends gets the right times; and possible gaps
+  (file replaced or gone, a line too long to read) are recorded as `log_gap` events.
+  Events read are stored before the read position is saved.
+- STB-007 judges crashes after a Blue Iris update on the new version only, like STB-001
+  and STB-002.
+- Crash pages: the moments before a crash keep the log's stream losses, reconnects and
+  failed connections apart from the web API's no-signal counts. Each API count carries the
+  poll window it was seen in (`from`/`to` on `no_signal_count` events), and the page says
+  when that window ends after the crash, so a camera that dropped because Blue Iris died is
+  not shown as a cause. The summary counts every event before the table is cut to the
+  events nearest the crash, and a crash with no memory samples says so instead of
+  reporting low memory.
+- Camera outages in the monitor: a camera counts as down only after a minute of looks that
+  all showed no signal, with no gap over 45 seconds between them, so failed polls or a camera
+  missing from the list no longer add up to an outage. Elapsed time comes from the monotonic
+  clock. Pausing or disabling a down camera ends the outage (`camera_down_ended`) instead
+  of reporting it back up; a recovery after a gap says how long the camera was not watched.
+  A Blue Iris restart (smaller uptime or a new version) resets the no-signal baseline, also
+  across monitor restarts.
 - CAM-003 reads the watchdog timeout of Blue Iris's active profile. Blue Iris can
   keep watchdog settings per profile (`Watchdog\1` to `\7`), and they win over the
   camera's general ones. Seen live: general timeout 10, every profile 30, Blue Iris
@@ -212,7 +165,57 @@ All notable changes to this project are documented here. The format follows
   NET-001 already reports; it is now shown as context only. (Seen live: the same
   hourly-dropout camera, steady at 15 fps, was reported as medium "losing
   frames".)
-
+- The monitor's Windows settings snapshot no longer records values that change by
+  themselves: the page file's current size and the commit limit (a system-managed page
+  file grows on its own), the last boot time (boots are events), and the display adapter
+  Windows adds during a Remote Desktop session. On the test PC these made 9 false
+  "settings changed" entries in one evening.
+- `install.cmd` and `uninstall.cmd` work when started from PowerShell 7. Windows
+  PowerShell 5.1 inherited PowerShell 7's module path and could not load its own
+  commands (`Get-FileHash` "not recognized"); the launchers now clear it, and the
+  scripts reset it to the machine's module path when run under Windows PowerShell.
+### Security
+- `install.cmd` and `uninstall.cmd` start Windows PowerShell by its full path. Started by
+  name, `cmd` looks in the current folder first, which is the unzipped download, so a
+  `powershell.exe` placed next to the installer would have run with administrator rights.
+- The Blue Iris web API client sends only the two read-only diagnostic commands (`camlist`,
+  `status`) with no extra parameters, refuses redirects, and serialises login attempts
+  between the scan and the monitor so the two-refusal limit holds.
+- Windows programs (PowerShell, wevtutil, Explorer) are started by their full path in the
+  Windows folder, never found through the current folder or PATH. Crash events count only
+  from Windows' own crash reporter (`Application Error`), which a standard user cannot
+  write as. The login-guard file is written atomically, a report is never copied into a
+  folder that is a link, and the process counters use limited query rights only. The
+  personal-data scan also catches credentials in URLs and user profile paths, and a real
+  address in brackets is no longer mistaken for a version number.
+- The installer accepts only the exact python.org package it was built for: its SHA-256
+  is pinned (and was checked against the hash NuGet publishes). The package is downloaded
+  and unpacked in a staging folder inside the program folder instead of the user's temp
+  folder, entries that would land outside the target folder are refused, TLS 1.2 or later
+  is required and the signer must be exactly the Python Software Foundation. The
+  development setup uses the same code.
+- Releases: GitHub Actions are pinned to full commit SHAs; the release is built in a
+  read-only job and only a separate job can create the draft; the tag must be on main;
+  the draft lists the SHA-256 of each file; public releases get a build provenance
+  attestation. The release zip's personal-data scan also looks inside the wheel.
+  Dependabot proposes updates to the pinned actions and development dependencies.
+- The installer refuses a data folder (or a non-default program folder) that someone
+  other than an administrator created, and refuses links (junctions) inside it; new
+  folders are created already restricted, and files below them inherit the restricted
+  permissions again. A program folder outside Program Files is locked down before
+  anything is copied into it.
+- The `bidoctor` command and the monitor's scheduled task run Python in isolated mode
+  (`-I`), so neither imports code from the current folder; the task's working folder is
+  the program folder. The task's Python and data folder come from the install itself,
+  never from environment variables, and the command always sets its data folder.
+  Upgrades re-create the task with these settings.
+- Camera stream paths are stored and shown without credentials (`user=`, `pwd=`,
+  `user:password@` and similar become `<redacted>`).
+- The Blue Iris web API client talks only to this PC and never through a proxy.
+- The Blue Iris log is split on newlines only (other line separators in a login line
+  can no longer start a forged line), messages are cut to 1,000 characters before any
+  pattern sees them, a line longer than a whole read is skipped instead of stopping the
+  reader, and web logins are counted per minute instead of stored one by one.
 ## [0.1.0] - 2026-11-21
 
 First release: a one-off scan of a Blue Iris PC with 32 checks, an HTML and JSON

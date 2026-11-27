@@ -109,3 +109,19 @@ Describe 'Assert-PsfSignature' {
         { Assert-PsfSignature -Path "$env:SystemRoot\System32\notepad.exe" } | Should -Throw
     }
 }
+
+Describe 'Launchers' {
+    BeforeAll { $installer = Join-Path $PSScriptRoot '..\..\installer' }
+    It '<_>.cmd starts Windows PowerShell by full path, without PowerShell 7''s module path' -ForEach 'install', 'uninstall' {
+        $text = Get-Content (Join-Path $installer "$_.cmd") -Raw
+        $text | Should -Match 'set "PSModulePath="'
+        $text | Should -Match '%SystemRoot%\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe'
+        $text | Should -Not -Match '(?m)^powershell\.exe'
+        $text | Should -Match "-FilePath '%WINPS%' -Verb RunAs"
+    }
+    It '<_>.ps1 resets the module path under Windows PowerShell' -ForEach 'install', 'uninstall' {
+        $text = Get-Content (Join-Path $installer "$_.ps1") -Raw
+        $text | Should -Match "GetEnvironmentVariable\('PSModulePath', 'Machine'\)"
+        $text.IndexOf('PSModulePath') | Should -BeLessThan $text.IndexOf('Import-Module')
+    }
+}

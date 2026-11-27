@@ -1,3 +1,8 @@
 @echo off
 rem Removes bi-doctor and keeps your data. Asks for administrator rights.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-NoExit','-File','""%~dp0uninstall.ps1""'"
+rem Windows PowerShell is started by its full path (cmd would look in this folder first),
+rem and without the module path PowerShell 7 sets, which 5.1 cannot use.
+setlocal
+set "PSModulePath="
+set "WINPS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+"%WINPS%" -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%WINPS%' -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-NoExit','-File','""%~dp0uninstall.ps1""'"

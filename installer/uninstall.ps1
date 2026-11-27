@@ -16,6 +16,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
+# Started from PowerShell 7, Windows PowerShell 5.1 inherits 7's module path and cannot
+# load its own modules (Get-FileHash "not recognized"). Use the machine's module path.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $machine = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    $env:PSModulePath = if ($machine) { $machine } else { Join-Path $PSHOME 'Modules' }
+}
 Import-Module (Join-Path $PSScriptRoot 'BiDoctorInstall.psm1') -Force -DisableNameChecking
 
 if (-not (Test-IsAdmin)) {
