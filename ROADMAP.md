@@ -46,6 +46,10 @@
 ## 💡 Later
 - Copy the data to a second PC for analysis there
 - Remote AI servers (only the built-in Blue Iris AI is watched now)
+- Notice when Blue Iris's AI loses the GPU and falls back to the CPU ("GPU lost during
+  analysis", "using CPU"): its own event and a line in AI-002. Seen once on the test PC
+  (an Intel UHD 630 driver error); today these count only as "detection failed". Add it
+  if it turns out to matter, for example if it recurs or makes AI checks slow
 - A share-safe export that removes names and addresses
 - A Windows installer (.exe or .msi) instead of the zip
 - Prometheus metrics export; Home Assistant / MQTT integration
