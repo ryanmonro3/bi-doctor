@@ -217,7 +217,7 @@ Treat them like your Blue Iris settings before sharing them.
 | **0.1** | Scan and findings | ✅ released |
 | **0.2** | Background monitor, crash pages, daily reports, findings over time | 🧪 in testing |
 | **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | 🗓️ next |
-| **0.4** | Deeper analysis of what comes before crashes and stream losses | 🗓️ planned |
+| **0.4** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
 | **0.5** | Optional email alerts and a daily summary | 🗓️ planned |
 
 Details and later ideas are in the [roadmap](ROADMAP.md).

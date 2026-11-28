@@ -22,6 +22,7 @@
 | Page | What it covers |
 |---|---|
 | [0.2 monitor design](design/0.2-monitor.md) | How the monitor runs, stores data and turns it into findings, crash pages and daily reports; what changed while building it |
+| [Time-of-day check (proposed)](design/time-of-day-check.md) | NET-007, which would replace NET-002: stream losses that cluster at certain times of day, and what the shape of the pattern says |
 | [Research for 0.2](design/research-0.2.md) | Blue Iris 6 log formats, registry values and behaviour the monitor relies on |
 | [Blue Iris API fields](design/blue-iris-api-fields.md) | The Blue Iris web API answers bi-doctor reads, and what each field means |
 | [Best-practice checklist](best-practice.md) | Configuration checks planned for the 0.4 analyzer, with their evidence |

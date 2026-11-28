@@ -38,7 +38,21 @@
 
 ## 🗓️ v0.4 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
-  stream losses, daylight and load effects, trends over weeks
+  stream losses, daylight and load effects
+- Trend analysis: whether each camera, the network, memory and Blue Iris are
+  getting better or worse over days and weeks; before and after a change (an
+  update, a setting, a note on the timeline); a finding for steady drift, such as
+  memory that keeps climbing or ping times that rise week by week
+- Crashes against any kind of event, not only stream drops (STB-007 today): GPU
+  and AI errors, high memory, profile changes, AI checks
+- Bring your own AI: an easy way to give an AI assistant bi-doctor's data for
+  deeper analysis and troubleshooting. bi-doctor itself sends nothing; you choose
+  what to share and with which AI:
+  - a self-describing export of a period or an incident (findings, timeline,
+    summaries, what each field means), with names and addresses removed by
+    default, ready to attach to an AI chat
+  - a local, read-only connection (an MCP server) so AI tools on this PC can
+    query the monitor's data and findings directly, with no network port opened
 
 ## 🗓️ v0.5 — Email
 - Optional email alerts and a daily summary
