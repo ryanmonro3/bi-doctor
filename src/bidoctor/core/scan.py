@@ -199,6 +199,10 @@ def run_scan(
     return result
 
 
+# Retired checks that another check took over (docs/rules/RETIRED.md).
+REPLACED = {"NET-002": "NET-007"}
+
+
 def rule_config_notes(cfg: config_mod.Config) -> list[str]:
     """Plain-language notes about the ``rules`` section: what is off, and entries that
     do nothing (an unknown or retired check, a threshold the check does not have)."""
@@ -212,6 +216,12 @@ def rule_config_notes(cfg: config_mod.Config) -> list[str]:
     for key, s in sorted(cfg.rules.items()):
         rule_id = key.split("@")[0]
         r = known.get(rule_id)
+        if r is None and rule_id in REPLACED:
+            notes.append(
+                f"config.json mentions {key}, but {rule_id} was replaced by "
+                f"{REPLACED[rule_id]}; ignored. Mute or set the new check instead."
+            )
+            continue
         if r is None:
             notes.append(f"config.json mentions {key}, but there is no check {rule_id}; ignored.")
             continue

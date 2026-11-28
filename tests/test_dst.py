@@ -97,12 +97,12 @@ def _losses(hour: int, minute: int = 0) -> LogSummary:
     return summarize(entries)
 
 
-def test_daylight_rule_across_the_clock_change():
-    bi = _bi()
-    noon = run_rules(Context(bi=bi, logs=_losses(12), tz=EASTERN), only=["NET-002"])
-    assert noon[0] and not noon[1]  # all losses at noon: daylight
-    night = run_rules(Context(bi=bi, logs=_losses(22), tz=EASTERN), only=["NET-002"])
-    assert not night[0] and not night[1]  # all at 22:00: night, before and after
+def test_time_of_day_rule_across_the_clock_change():
+    # Two losses at 22:00 local every day, before and after the change: one hour.
+    found, errors = run_rules(Context(bi=_bi(), logs=_losses(22), tz=EASTERN), only=["NET-007"])
+    assert not errors
+    (f,) = found
+    assert "at 22:00" in f.summary and "The pattern held on 28 of 28 days" in " ".join(f.evidence)
 
 
 def test_daylight_share_counts_each_side_correctly():

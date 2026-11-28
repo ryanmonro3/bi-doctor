@@ -21,7 +21,7 @@ from bidoctor.rules.engine import Context
 #   api_cameras a valid camera list from Blue Iris
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "AI-001": ("logs",), "AI-002": ("logs",), "CAM-003": ("logs",), "DB-001": ("logs",),
-    "LOG-001": ("logs",), "NET-001": ("logs",), "NET-002": ("logs",), "NET-005": ("logs",),
+    "LOG-001": ("logs",), "NET-001": ("logs",), "NET-005": ("logs",), "NET-007": ("logs",),
     "NET-006": ("logs",), "SEC-004": ("logs",), "SEC-006": ("logs",),
     "STB-001": ("history",), "STB-002": ("history",), "STB-003": ("history",),
     "STB-004": ("history", "sysinfo"), "STB-005": ("sysinfo",), "STB-006": ("history", "sysinfo"),

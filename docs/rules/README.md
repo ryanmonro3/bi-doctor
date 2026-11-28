@@ -23,11 +23,11 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | ID | Check |
 |---|---|
 | [NET-001](NET-001.md) | Camera loses its stream often |
-| [NET-002](NET-002.md) | Stream losses happen mostly in daylight |
 | [NET-003](NET-003.md) | High latency or packet loss to a device |
 | [NET-004](NET-004.md) | Device did not respond during the scan |
 | [NET-005](NET-005.md) | Wired camera loses its stream |
 | [NET-006](NET-006.md) | Wi-Fi cameras drop far more than wired ones |
+| [NET-007](NET-007.md) | Stream losses happen at certain times of day |
 
 ## 💥 Stability
 

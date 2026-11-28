@@ -115,7 +115,7 @@ administrator rights, because bi-doctor's data is readable only by administrator
 | Area | Checks |
 |---|---|
 | 📷 **Camera setup** | Main and sub streams, watchdog timeout for the active profile, duplicate cameras |
-| 🌐 **Network** | Dropouts per camera, dropouts that cluster in daylight, latency and packet loss, unreachable devices, wired versus Wi-Fi |
+| 🌐 **Network** | Dropouts per camera, dropouts that cluster at certain times of day, latency and packet loss, unreachable devices, wired versus Wi-Fi |
 | 💥 **Stability** | Blue Iris crashes and whether they repeat at the same place, crashes that follow a camera's stream dropping, decoder and recording errors, hardware errors and graphics driver resets, unexpected shutdowns, low memory, crash dumps |
 | 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors |
 | 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris |

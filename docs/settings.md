@@ -34,7 +34,7 @@ bidoctor unmute NET-001@camera:pool
 Without `--days` or `--until`, the mute lasts until you unmute it. A mute with an
 end date is in force through that date.
 
-Mute a whole check with its ID (`bidoctor mute NET-002`). To mute a check but keep
+Mute a whole check with its ID (`bidoctor mute NET-007`). To mute a check but keep
 seeing one finding, mute the check and unmute that finding's key.
 
 Keys use the camera's Blue Iris **short name**, so renaming a camera's display

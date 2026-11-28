@@ -51,8 +51,8 @@ def test_known_answers(scan):
     # Front Gate drops often and has watchdog timeout 10 at the top level, but 30 in
     # every profile, and Blue Iris uses the profile value. Not reported (seen live).
     assert ("CAM-003", "cam-5") not in subj
-    assert ("NET-002", "cam-5") in subj  # daylight-concentrated losses
-    assert ("NET-002", "cam-6") in subj
+    assert ("NET-007", "cam-5") in subj  # losses at certain times of day
+    assert ("NET-007", "cam-6") in subj
     assert ("SEC-003", "Remote Desktop") in subj and ("SEC-003", "Intel AMT") in subj
     assert not scan.errors
 
@@ -79,7 +79,7 @@ def test_report_files(scan):
 def test_finding_keys_are_stable(scan):
     keys = {f.key for f in scan.findings}
     # Front Gate is "cam-5" in the fixture, short name "cam5": the key uses the short name.
-    assert "NET-002@camera:cam5" in keys
+    assert "NET-007@camera:cam5" in keys
     assert "SEC-003@item:remote desktop" in keys
     assert "STB-001" in keys  # findings without a subject use the rule ID alone
     # Renaming a camera's display name keeps the key.
@@ -246,14 +246,12 @@ def test_net001_frequent_loss():
     assert high[0].severity.label == "high"
 
 
-def test_net002_daylight():
+def test_net007_uses_the_blue_iris_location():
     bi = bi_with(camera("a"), options={"latitude": 40.7, "longitude": -74.0})
-    day = logs_with("a", 5, hours=(11, 13, 15))
-    night = logs_with("a", 5, hours=(1, 3, 22))
-    assert run(Context(bi=bi, logs=day, tz=EST), "NET-002")
-    assert not run(Context(bi=bi, logs=night, tz=EST), "NET-002")
-    no_loc = bi_with(camera("a"))
-    assert not run(Context(bi=no_loc, logs=day, tz=EST), "NET-002")
+    day = logs_with("a", 6, hours=(11, 12, 13))
+    (f,) = run(Context(bi=bi, logs=day, tz=EST), "NET-007")
+    assert "between 11:00 and 14:00" in f.summary
+    assert any("(Blue Iris settings)" in e for e in f.evidence)
 
 
 def probe_result(name, received, sent=60, rtt=10.0, port_ok=3):

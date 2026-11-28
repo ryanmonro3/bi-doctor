@@ -113,6 +113,16 @@ All notable changes to this project are documented here. The format follows
   log and System-log events, and a "just before the crash" section for crash
   pages.
 ### Changed
+- NET-007 "Stream losses happen at certain times of day" replaces NET-002 (which only
+  tested for daylight; its ID is retired, see `docs/rules/RETIRED.md`). It finds any
+  daily pattern in a camera's stream losses and describes its shape: a block of hours,
+  sharp start and stop times, spikes at fixed hours, whether it follows dawn and dusk,
+  and which other cameras share the same hours. The advice follows the shape
+  (bitrate and signal for daylight; something on a timer for a block at set hours;
+  scheduled reboots or backups for spikes; the shared access point when several
+  cameras share it). It works without a location, leaving out only the daylight
+  comparison. Mutes and settings for NET-002 no longer apply, and the scan notes say
+  so.
 - The monitor writes far less to disk: the store (version 3, upgraded automatically)
   keys samples by time first, so each minute's rows are appended instead of touching a
   page per series; per-minute samples are written every 5 minutes (events still within

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import timedelta, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from bidoctor.core import sun
 from bidoctor.rules.engine import Context, Severity, make, rule
@@ -65,45 +66,229 @@ def frequent_loss(ctx: Context):
         )
 
 
-@rule("NET-002", "Stream losses happen mostly in daylight", CAT)
-def daylight_losses(ctx: Context):
+@dataclass
+class HourPattern:
+    """A camera's stream losses that cluster at certain local clock hours."""
+
+    total: int
+    counts: list[int]  # losses per local hour, 0-23
+    busy: set[int]  # the hours that hold busy_share of the losses
+    busy_losses: int
+    days: int  # days with losses
+    held_days: int  # days on which most losses were in the busy hours
+    blocks: list[tuple[int, int]]  # (first hour, length) of runs of 3 hours or more
+    spikes: list[int]  # busy hours on their own, well above the median hour
+    sharp: bool  # the main block starts and stops abruptly
+
+
+BUSY_LEVEL = 2  # a busy hour has at least this many times the typical hour's losses
+PEAK_SHARE = 0.2  # ...and at least this share of the worst hour's
+
+
+def _runs(hours: set[int]) -> list[tuple[int, int]]:
+    """Runs of consecutive hours as (first, length); a run may wrap past midnight."""
+    if len(hours) == 24:
+        return [(0, 24)]
+    out = []
+    for h in sorted(hours):
+        if (h - 1) % 24 in hours:
+            continue  # not the first hour of a run
+        n = 1
+        while (h + n) % 24 in hours:
+            n += 1
+        out.append((h, n))
+    return out
+
+
+def hour_pattern(ctx: Context, losses: list[datetime]) -> HourPattern | None:
+    """The busy hours of a camera's losses, or None when there is no daily pattern.
+
+    Log times are local clock times, so a schedule that follows the clock stays in the
+    same hour across a daylight-saving change."""
+    th = lambda name: ctx.threshold("NET-007", name)  # noqa: E731
+    by_day: dict = {}
+    for t in losses:
+        by_day.setdefault(t.date(), []).append(t.hour)
+    if len(losses) < th("min_losses") or len(by_day) < th("min_days"):
+        return None
+    counts = [0] * 24
+    for t in losses:
+        counts[t.hour] += 1
+    # Typical: a quiet hour (the 25th percentile), so a block covering half the day or more
+    # does not raise it. Busy: at least BUSY_LEVEL times typical and PEAK_SHARE of the
+    # worst hour. A single hour between two busy ones is filled in when it is still above the
+    # quiet level, so one quieter hour does not split a block, but two separate
+    # spikes stay separate.
+    quiet = sorted(counts)[6]
+    typical = max(quiet, 1)
+    floor = max(BUSY_LEVEL * typical, PEAK_SHARE * max(counts))
+    busy = {h for h in range(24) if counts[h] >= floor}
+    busy |= {
+        h for h in range(24)
+        if h not in busy and (h - 1) % 24 in busy and (h + 1) % 24 in busy
+        and counts[h] > quiet
+    }  # fmt: skip
+    held = sum(counts[h] for h in busy)
+    if not busy or len(busy) > th("max_busy_hours") or held < len(losses) * th("busy_share") / 100:
+        return None  # spread over the day: NET-001's finding, not a pattern
+    held_days = sum(1 for hs in by_day.values() if sum(h in busy for h in hs) * 2 > len(hs))
+    if held_days < 0.6 * len(by_day):
+        return None  # a few bad days, not a daily pattern
+    runs = _runs(busy)
+    blocks = sorted((r for r in runs if r[1] >= 3), key=lambda r: -sum(_hours_counts(counts, r)))
+    spikes = sorted(
+        h for start, n in runs if n <= 2 for h in _span(start, n)
+        if counts[h] >= th("spike_ratio") * typical
+    )  # fmt: skip
+    sharp = False
+    if blocks:
+        start, n = blocks[0]
+        inside = sum(_hours_counts(counts, blocks[0])) / n
+        edges = (counts[(start - 1) % 24], counts[(start + n) % 24])
+        sharp = all(e * th("edge_ratio") < inside for e in edges)
+    return HourPattern(len(losses), counts, busy, held, len(by_day), held_days, blocks, spikes,
+                       sharp)  # fmt: skip
+
+
+def _span(start: int, n: int) -> list[int]:
+    return [(start + i) % 24 for i in range(n)]
+
+
+def _hours_counts(counts: list[int], run: tuple[int, int]) -> list[int]:
+    return [counts[h] for h in _span(*run)]
+
+
+def _when(p: HourPattern) -> str:
+    """ "between 06:00 and 17:00, and at 01:00 and 03:00"."""
+    parts = [f"between {s:02d}:00 and {(s + n) % 24:02d}:00" for s, n in p.blocks]
+    single = sorted(
+        h for s, n in _runs(p.busy) if n <= 2 for h in _span(s, n)
+    )  # every short run, spike or not
+    if single:
+        times = [f"{h:02d}:00" for h in single]
+        at = times[0] if len(times) == 1 else ", ".join(times[:-1]) + " and " + times[-1]
+        parts.append(f"at {at}")
+    return ", and ".join(parts)
+
+
+def _daylight(ctx: Context, losses: list[datetime], block: tuple[int, int]) -> tuple[str, str]:
+    """("follows" | "not" | "unclear" | "unknown", evidence line) for the main block."""
     loc = ctx.location()
-    if not ctx.logs or not loc:
-        return
+    if not loc:
+        return "unknown", "Location not set: cannot compare with daylight (run bidoctor setup)"
     lat, lon, source = loc
+    dawns, dusks = [], []
+    for d in sorted({t.date() for t in losses}):
+        off = ctx.aware(datetime(d.year, d.month, d.day, 12)).utcoffset() or timedelta(0)
+        tw = sun.civil_twilight(d, lat, lon, timezone(off))
+        if tw:
+            dawns.append(tw[0].hour + tw[0].minute / 60)
+            dusks.append(tw[1].hour + tw[1].minute / 60)
+    if not dawns:
+        return "unknown", "No dawn or dusk at this latitude in the period"
+    dawn, dusk = sorted(dawns)[len(dawns) // 2], sorted(dusks)[len(dusks) // 2]
+    start, n = block
+    end = start + n
+
+    def gap(a: float, b: float) -> float:
+        return min(abs(a - b), 24 - abs(a - b))
+
+    off_by = max(gap(start, dawn), gap(end % 24, dusk))
+    verdict = "follows" if off_by <= 1 else "not" if off_by >= 2 else "unclear"
+    line = (
+        f"Civil dawn about {int(dawn):02d}:{int(dawn % 1 * 60):02d}, dusk about "
+        f"{int(dusk):02d}:{int(dusk % 1 * 60):02d} at {lat:.2f}, {lon:.2f} ({source})"
+    )
+    return verdict, line
+
+
+DAYLIGHT_FIX = [
+    "Lower the camera's bitrate in its own web page, or use variable bitrate with a cap: "
+    "cameras send much more data in daylight (colour, detail, motion).",
+    "Improve the Wi-Fi signal, or wire the camera.",
+    "Check the camera's day and night switching; a camera that switches often in "
+    "changing light can drop its stream.",
+]
+SCHEDULE_FIX = [
+    "Look for something that runs on a timer during these hours near the camera or its "
+    "access point: pumps, heaters, motors or other wireless devices, or heavy use of the "
+    "same Wi-Fi then.",
+    "Try another Wi-Fi channel, and compare a day with the suspected device turned off.",
+]
+SPIKE_FIX = [
+    "Look for scheduled jobs at these times: an automatic reboot of the camera, router or "
+    "access point, firmware checks, backups, or Windows tasks.",
+]
+SHARED_FIX = (
+    "Several cameras share these hours: start with what they have in common, such as the "
+    "access point, its channel or its power."
+)
+
+
+@rule(
+    "NET-007",
+    "Stream losses happen at certain times of day",
+    CAT,
+    thresholds={"min_losses": 30, "min_days": 5, "busy_share": 75, "max_busy_hours": 16,
+                "edge_ratio": 3, "spike_ratio": 4},
+)  # fmt: skip
+def time_of_day_losses(ctx: Context):
+    if not ctx.logs:
+        return
+    found: dict[str, tuple[str, list[datetime], HourPattern]] = {}
     for log_name, sig in sorted(ctx.logs.signal.items()):
         losses = recent_losses(ctx, sig)
-        if len(losses) < 30:
-            continue
-        aware = [ctx.aware(t) for t in losses]
-        day = sum(1 for t in aware if sun.is_daylight(t, lat, lon))
-        share = day / len(aware)
-        # Each day uses its own UTC offset, so a daylight-saving change in the window
-        # does not shift the expected daylight share.
-        offsets: dict = {}
-        for t in aware:
-            offsets.setdefault(t.date(), timezone(t.utcoffset() or timedelta(0)))
-        expected = sum(sun.daylight_fraction(d, lat, lon, off) for d, off in offsets.items()) / len(
-            offsets
-        )
-        if share < 0.75 or share < expected + 0.25:
-            continue
-        cam = ctx.camera_for_log_name(log_name)
-        name = cam.name if cam else log_name
-        yield make(
-            "NET-002",
-            Severity.MEDIUM,
-            f"{share:.0%} of {name}'s stream losses happened between dawn and dusk, although "
-            f"daylight is only about {expected:.0%} of the day. Cameras send much more data "
-            "in daylight (colour, detail, motion); a weak link that copes at night can fail "
-            "by day.",
-            evidence=[
-                f"{day} of {len(losses)} stream losses in daylight",
-                f"Day and night from civil dawn/dusk at {lat:.2f}, {lon:.2f} ({source})",
-            ],
-            fix=WIFI_FIX,
-            subject=name,
-        )
+        p = hour_pattern(ctx, losses)
+        if p:
+            cam = ctx.camera_for_log_name(log_name)
+            found[log_name] = (cam.name if cam else log_name, losses, p)
+    for log_name, (name, losses, p) in found.items():
+        others = [
+            n for other, (n, _, q) in found.items()
+            if other != log_name and len(p.busy & q.busy) * 2 >= len(p.busy | q.busy)
+        ]  # fmt: skip
+        share = p.busy_losses / p.total
+        summary = f"{share:.0%} of {name}'s stream losses were {_when(p)}."
+        evidence = [
+            "Losses per hour, 00:00 to 23:00: "
+            + " | ".join(" ".join(str(c) for c in p.counts[i : i + 6]) for i in range(0, 24, 6)),
+            f"The pattern held on {p.held_days} of {p.days} days with losses",
+        ]
+        fix: list[str] = []
+        if p.blocks:
+            verdict, line = _daylight(ctx, losses, p.blocks[0])
+            evidence.append(line)
+            same = (
+                " They start and stop at about the same times every day"
+                if p.sharp
+                else " They keep to the same hours every day"
+            )
+            if verdict == "follows":
+                summary += " They follow daylight: they start around dawn and stop around dusk."
+                fix += DAYLIGHT_FIX
+            elif verdict == "not":
+                summary += same + ", not with daylight, which points to something on a schedule."
+                fix += SCHEDULE_FIX
+            else:  # close to dawn and dusk but not on them, or no location: both causes
+                summary += same + "; daylight or something on a schedule could explain it."
+                fix += DAYLIGHT_FIX + SCHEDULE_FIX
+        if p.spikes:
+            spikes = ", ".join(f"{h:02d}:00" for h in p.spikes)
+            if not p.blocks:
+                summary += " Losses at the same hour every day point to a scheduled job."
+            evidence.append(f"Hours well above the rest of the day: {spikes}")
+            fix += SPIKE_FIX
+        if not fix:
+            fix = SCHEDULE_FIX + SPIKE_FIX
+        if others:
+            summary += f" {_names(others)} show the same hours."
+            evidence.append(f"Same hours: {', '.join(others)}")
+            fix.insert(0, SHARED_FIX)
+        yield make("NET-007", Severity.MEDIUM, summary, evidence=evidence, fix=fix, subject=name)
+
+
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 PING_THRESHOLDS = {"loss_pct": 5, "p95_ms": 300, "high_loss_pct": 20, "high_p95_ms": 1000}
