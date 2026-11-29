@@ -191,19 +191,17 @@ def test_api002_low_fps_against_registry_setting():
     def api002(ctx):
         return [(f.severity.label, f.title) for f in run_rules(ctx, only=["API-002"])[0]]
 
-    # Steady low rate on a healthy link: fewer frames than before, reported as low.
+    # Steady low rate on a healthy link, and no history: Blue Iris's max frame rate may
+    # be higher than the camera is set to, so nothing is reported.
     steady = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=7.0)])
-    ((sev, title),) = api002(Context(bi=bi, api=steady))
-    assert sev == "low"
-    assert "fewer frames" in title
+    assert api002(Context(bi=bi, api=steady)) == []
 
     # No-signal events since Blue Iris started are dropouts (NET-001), not lost
     # frames, so they alone do not make it medium.
     dropouts = ApiSnapshot(
         ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=7.0, no_signal_count=4)]
     )
-    ((sev, _),) = api002(Context(bi=bi, api=dropouts))
-    assert sev == "low"
+    assert api002(Context(bi=bi, api=dropouts)) == []
 
     # The ping test showing loss does.
     from bidoctor.core.probe import ProbeResult
@@ -236,14 +234,9 @@ def test_api002_log_history_alone_does_not_mean_losing_frames():
     clean_ping = ProbeResult("cam1", "192.0.2.10", 554, 60, 58, [20.0] * 58)  # 3% loss
     steady = ApiSnapshot(ok=True, commands={"camlist": "ok"}, cameras=[cam_state("cam1", fps=15.1)])
 
-    (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=steady), only=["API-002"])[
-        0
-    ]
-    assert f.severity.label == "low"
-    assert "fewer frames" in f.title
-    text = " ".join(f.evidence)
-    assert "Link now:" in text and "3% loss" in text
-    assert "12 times a day over the last 30 days" in text  # history kept as context
+    # Without history it is not reported at all (seen live on two cameras).
+    ctx = Context(bi=bi, logs=logs, probes=[clean_ping], api=steady)
+    assert run_rules(ctx, only=["API-002"])[0] == []
 
     # Seen live: a camera that drops for ~30 s every hour (26 no-signal events since
     # Blue Iris started) but sends a steady 15 fps with a clean ping is not losing
@@ -253,9 +246,8 @@ def test_api002_log_history_alone_does_not_mean_losing_frames():
         commands={"camlist": "ok"},
         cameras=[cam_state("cam1", fps=15.1, no_signal_count=26)],
     )
-    (f,) = run_rules(Context(bi=bi, logs=logs, probes=[clean_ping], api=flaky), only=["API-002"])[0]
-    assert f.severity.label == "low"
-    assert "26 no-signal events" in " ".join(f.evidence)
+    ctx = Context(bi=bi, logs=logs, probes=[clean_ping], api=flaky)
+    assert run_rules(ctx, only=["API-002"])[0] == []
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
@@ -441,6 +433,7 @@ def test_api002_points_to_net001_only_when_net001_reports_it():
     from datetime import datetime, timedelta
 
     from bidoctor.analysis.logsummary import summarize
+    from bidoctor.core.probe import ProbeResult
     from bidoctor.discovery import model
     from bidoctor.discovery.bilog import LogEntry
     from bidoctor.rules.helpers import FREQUENT_LOSSES_PER_DAY
@@ -457,7 +450,8 @@ def test_api002_points_to_net001_only_when_net001_reports_it():
             LogEntry(0, t0 + timedelta(hours=h), "cam1", "Signal: main stream loss")
             for h in range(0, 20 * 24, step)
         ]
-        ctx = Context(bi=bi, logs=summarize(entries), api=steady)
+        bad_ping = ProbeResult("cam1", "192.0.2.10", 554, 60, 50, [20.0] * 50)
+        ctx = Context(bi=bi, logs=summarize(entries), api=steady, probes=[bad_ping])
         api002 = run_rules(ctx, only=["API-002"])[0]
         net001 = run_rules(ctx, only=["NET-001"])[0]
         return " ".join(api002[0].evidence), bool(net001)

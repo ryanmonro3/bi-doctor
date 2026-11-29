@@ -149,7 +149,7 @@ def test_api002_follows_net003_link_limits():
         return [f.severity.label for f in run_rules(ctx, only=["API-002"])[0]]
 
     assert sev(Config()) == ["medium"]  # 400 ms counts as a poor link
-    assert sev(cfg_with({"NET-003": {"thresholds": {"p95_ms": 500}}})) == ["low"]
+    assert sev(cfg_with({"NET-003": {"thresholds": {"p95_ms": 500}}})) == []  # link fine
     assert sev(cfg_with({"API-002": {"thresholds": {"fps_pct": 40}}})) == []  # 50% is fine
 
 

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+from bidoctor.monitor.summary import percentile
 from bidoctor.rules.engine import Context, Severity, make, rule
 from bidoctor.rules.helpers import per_day, recent_losses, window_days
 from bidoctor.rules.network import poor_link
@@ -34,6 +37,44 @@ def no_signal_now(ctx: Context):
             )
 
 
+# The camera's usual frame rate comes from the monitor's per-minute history: the 90th
+# percentile over the last USUAL_DAYS, from at least USUAL_MIN_MINUTES of data. "Now" is
+# the median of the last NOW_MINUTES when that history is recent, otherwise the live value.
+USUAL_DAYS = 7
+USUAL_MIN_MINUTES = 360
+NOW_MINUTES = 15
+RECENT_S = 30 * 60
+
+
+@dataclass
+class FpsHistory:
+    usual: float  # what the camera normally sends
+    now: float | None  # median of the last minutes, None when the history is not recent
+    minutes: int
+
+
+def fps_history(ctx: Context, cam) -> FpsHistory | None:
+    """The camera's usual frame rate from the monitor's store (read-only), or None."""
+    store = ctx.store
+    if store is None:
+        return None
+    latest = store.latest_sample_ts()
+    if not latest:
+        return None
+    rows = store.samples(
+        "fps", f"camera:{cam.short_name.lower()}", since=latest - USUAL_DAYS * 86400,
+        until=latest + 60, source="api",
+    )  # fmt: skip
+    vals = [(s.ts, s.value) for s in rows if s.value is not None]
+    if len(vals) < USUAL_MIN_MINUTES:
+        return None
+    usual = percentile([v for _, v in vals], 90) or 0.0
+    recent = sorted(v for ts, v in vals if ts > latest - NOW_MINUTES * 60)
+    fresh = ctx.current_time().timestamp() - latest <= RECENT_S
+    now = recent[len(recent) // 2] if recent and fresh else None
+    return FpsHistory(usual, now, len(vals))
+
+
 @rule("API-002", "Camera is losing frames", CAT, thresholds={"fps_pct": 60, "min_max_fps": 5})
 def low_fps(ctx: Context):
     snap = ctx.api
@@ -43,51 +84,98 @@ def low_fps(ctx: Context):
     floor = ctx.threshold("API-002", "min_max_fps")
     for cam in ctx.bi.cameras:
         live = snap.camera(cam.short_name)
-        if not cam.enabled or not live or live.paused or live.no_signal:
+        if not cam.enabled or not live or live.paused or live.no_signal or live.fps is None:
             continue
-        if not cam.expected_fps or cam.expected_fps < floor or live.fps is None:
-            continue
-        if live.fps / cam.expected_fps * 100 >= pct:
-            continue
-        # For a network camera, expected_fps is Blue Iris's "max frame rate": the
-        # highest rate it has seen from the camera. Blue Iris raises it by itself but
-        # never lowers it, so it is a reference point, not a setting.
-        evidence = [
-            f"Live frame rate {live.fps:g} fps (Blue Iris API)",
-            f"Blue Iris max frame rate {cam.expected_fps:g} fps (the highest rate it "
-            "has seen from this camera)",
-        ]
-        if _link_trouble(ctx, cam, live):
-            yield make(
-                "API-002",
-                Severity.MEDIUM,
-                f"{cam.name} delivers {live.fps:g} frames per second, well below the "
-                f"{cam.expected_fps:g} Blue Iris has seen from it, and the camera's link is "
-                "unstable right now. Frames are probably being lost on the way.",
-                evidence=evidence + _trouble_evidence(ctx, cam, live) + _history_note(ctx, cam),
-                fix=[
-                    "Improve the camera's network link (Wi-Fi signal, cable, switch port).",
-                    "Lower the camera's bitrate or frame rate in its own web page.",
-                ],
-                subject=cam.name,
-            )
+        hist = fps_history(ctx, cam)
+        if hist:
+            yield from _against_usual(ctx, cam, live, hist, pct, floor)
         else:
-            yield make(
-                "API-002",
-                Severity.LOW,
-                f"{cam.name} delivers a steady {live.fps:g} frames per second, but Blue Iris "
-                f"has seen up to {cam.expected_fps:g} from it. The link is fine right now, so "
-                "the camera is most likely set to a lower frame rate than it used to send.",
-                evidence=evidence + [_live_ok_line(ctx, cam, live)] + _history_note(ctx, cam),
-                fix=[
-                    "If you lowered the camera's frame rate on purpose, recording is fine. "
-                    "Blue Iris never lowers its max frame rate by itself; set it to the "
-                    "camera's rate in camera settings > Video to clear this finding.",
-                    "If you did not, check the frame rate in the camera's own web page.",
-                ],
-                subject=cam.name,
-                title="Camera sends fewer frames than Blue Iris has seen from it",
-            )
+            yield from _against_max(ctx, cam, live, pct, floor)
+
+
+def _max_line(cam) -> str:
+    return (
+        f"Blue Iris max frame rate {cam.expected_fps:g} fps (the highest rate it has seen "
+        "from this camera; it never lowers it by itself)"
+    )
+
+
+def _against_usual(ctx: Context, cam, live, hist: FpsHistory, pct, floor):
+    """With the monitor's history: compare with what this camera usually sends. A camera
+    set to 15 fps that steadily sends 15 is fine, whatever Blue Iris's max frame rate."""
+    if hist.usual < floor:
+        return
+    now = hist.now if hist.now is not None else live.fps
+    if now / hist.usual * 100 >= pct:
+        return
+    how = f"median of the last {NOW_MINUTES} minutes" if hist.now is not None else "live"
+    evidence = [
+        f"Frame rate now {now:g} fps ({how}), usually {hist.usual:g} fps (90th percentile "
+        f"of {hist.minutes / 60:.0f} hours of monitor data over the last {USUAL_DAYS} days)",
+    ]
+    if cam.expected_fps:
+        evidence.append(_max_line(cam))
+    if _link_trouble(ctx, cam, live):
+        yield make(
+            "API-002",
+            Severity.MEDIUM,
+            f"{cam.name} delivers {now:g} frames per second, well below the {hist.usual:g} it "
+            "usually sends, and the camera's link is unstable right now. Frames are probably "
+            "being lost on the way.",
+            evidence=evidence + _trouble_evidence(ctx, cam, live) + _history_note(ctx, cam),
+            fix=LOSING_FIX,
+            subject=cam.name,
+        )
+    else:
+        yield make(
+            "API-002",
+            Severity.LOW,
+            f"{cam.name} delivers {now:g} frames per second, below the {hist.usual:g} it "
+            "usually sends, while its link looks fine. Something changed at the camera: its "
+            "frame rate setting, its light (many cameras slow down in the dark), or its load.",
+            evidence=evidence + [_live_ok_line(ctx, cam, live)] + _history_note(ctx, cam),
+            fix=[
+                "If you lowered the camera's frame rate on purpose, recording is fine; the "
+                "finding clears once the lower rate is what the camera usually sends.",
+                "If you did not, check the frame rate and exposure settings in the camera's own "
+                "web page; a long shutter time at night lowers the frame rate.",
+            ],
+            subject=cam.name,
+            title="Camera sends fewer frames than usual",
+        )
+
+
+def _against_max(ctx: Context, cam, live, pct, floor):
+    """No history (the monitor is not installed): Blue Iris's max frame rate is the only
+    reference, and it can be higher than the camera is set to send. So only a low rate
+    together with a poor link right now is reported."""
+    if not cam.expected_fps or cam.expected_fps < floor:
+        return
+    if live.fps / cam.expected_fps * 100 >= pct or not _link_trouble(ctx, cam, live):
+        return
+    yield make(
+        "API-002",
+        Severity.MEDIUM,
+        f"{cam.name} delivers {live.fps:g} frames per second, well below the "
+        f"{cam.expected_fps:g} Blue Iris has seen from it, and the camera's link is unstable "
+        "right now. Frames are probably being lost on the way.",
+        evidence=[
+            f"Live frame rate {live.fps:g} fps (Blue Iris API)",
+            _max_line(cam),
+            "No frame-rate history (the monitor is not installed): the max frame rate may be "
+            "higher than the camera is set to send",
+        ]
+        + _trouble_evidence(ctx, cam, live)
+        + _history_note(ctx, cam),
+        fix=LOSING_FIX,
+        subject=cam.name,
+    )
+
+
+LOSING_FIX = [
+    "Improve the camera's network link (Wi-Fi signal, cable, switch port).",
+    "Lower the camera's bitrate or frame rate in its own web page.",
+]
 
 
 def _probe_for(ctx: Context, cam):

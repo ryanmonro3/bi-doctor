@@ -129,6 +129,14 @@ All notable changes to this project are documented here. The format follows
   10 seconds); the status file is written once a minute. If the monitor is ended
   without a clean stop, up to 5 minutes of per-minute samples can be lost.
 ### Fixed
+- API-002 compares a camera's frame rate with what it usually sends (the monitor's
+  last 7 days), not with Blue Iris's max frame rate, the highest rate Blue Iris has
+  ever seen, which it never lowers. Cameras set to 15 fps and steady at 15 were
+  reported because Blue Iris had once seen 30. "Now" is the median of the last 15
+  minutes, not one poll. The low form is now "Camera sends fewer frames than usual".
+  Without the monitor, a camera is reported only when its rate is low and its link
+  is poor right now. `bidoctor scan` reads the monitor's history (read-only) when the
+  monitor is installed.
 - Checks that had nothing they could read now say so instead of looking clear. If the
   Blue Iris log shows no AI activity in 30 days, AI-001 and AI-002 are listed as not
   checked (AI is off, or a separate AI server is used, which bi-doctor does not watch

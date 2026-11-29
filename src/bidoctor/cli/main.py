@@ -64,9 +64,33 @@ def _print_coverage(ctx) -> None:
         print(f"Not checked because {reason}: {', '.join(ids)}")
 
 
+@contextlib.contextmanager
+def _monitor_store(paths):
+    """The monitor's store, read-only, when the monitor has one; otherwise None. A store
+    that cannot be opened is skipped: the scan works without it."""
+    if paths is None:
+        yield None
+        return
+    from bidoctor.monitor.store import Store, StoreError, default_path
+
+    path = default_path(paths)
+    st = None
+    if path.is_file():
+        try:
+            st = Store(path, readonly=True)
+        except (StoreError, OSError):
+            st = None
+    try:
+        yield st
+    finally:
+        if st is not None:
+            st.close()
+
+
 def _cmd_scan(args: argparse.Namespace) -> int:
     from datetime import timedelta, timezone
 
+    from bidoctor.core.paths import Paths
     from bidoctor.core.scan import ScanInputs, run_scan
     from bidoctor.discovery.registry import RegistryNotFound, load_tree
 
@@ -79,12 +103,15 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         tz=timezone(timedelta(minutes=args.tz_offset)) if args.tz_offset is not None else None,
     )
     quiet = args.json
+    offline = any((args.registry, args.log_dir, args.events, args.sysinfo))
     try:
-        result = run_scan(
-            inputs,
-            out_dir=args.out,
-            progress=None if quiet else lambda m: print(f"... {m}", flush=True),
-        )
+        with _monitor_store(None if offline else Paths.default()) as store:
+            inputs.store = store  # the camera's usual frame rate for API-002, if monitored
+            result = run_scan(
+                inputs,
+                out_dir=args.out,
+                progress=None if quiet else lambda m: print(f"... {m}", flush=True),
+            )
     except RegistryNotFound as exc:
         print(f"Blue Iris was not found on this PC: {exc}", file=sys.stderr)
         return 1
