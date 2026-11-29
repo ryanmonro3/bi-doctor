@@ -93,6 +93,10 @@ def low_fps(ctx: Context):
             yield from _against_max(ctx, cam, live, pct, floor)
 
 
+def _fps(v: float) -> str:
+    return f"{round(v, 1):g}"
+
+
 def _max_line(cam) -> str:
     return (
         f"Blue Iris max frame rate {cam.expected_fps:g} fps (the highest rate it has seen "
@@ -110,7 +114,7 @@ def _against_usual(ctx: Context, cam, live, hist: FpsHistory, pct, floor):
         return
     how = f"median of the last {NOW_MINUTES} minutes" if hist.now is not None else "live"
     evidence = [
-        f"Frame rate now {now:g} fps ({how}), usually {hist.usual:g} fps (90th percentile "
+        f"Frame rate now {_fps(now)} fps ({how}), usually {_fps(hist.usual)} fps (90th percentile "
         f"of {hist.minutes / 60:.0f} hours of monitor data over the last {USUAL_DAYS} days)",
     ]
     if cam.expected_fps:
@@ -119,9 +123,9 @@ def _against_usual(ctx: Context, cam, live, hist: FpsHistory, pct, floor):
         yield make(
             "API-002",
             Severity.MEDIUM,
-            f"{cam.name} delivers {now:g} frames per second, well below the {hist.usual:g} it "
-            "usually sends, and the camera's link is unstable right now. Frames are probably "
-            "being lost on the way.",
+            f"{cam.name} delivers {_fps(now)} frames per second, well below the "
+            f"{_fps(hist.usual)} it usually sends, and the camera's link is unstable right now. "
+            "Frames are probably being lost on the way.",
             evidence=evidence + _trouble_evidence(ctx, cam, live) + _history_note(ctx, cam),
             fix=LOSING_FIX,
             subject=cam.name,
@@ -130,7 +134,7 @@ def _against_usual(ctx: Context, cam, live, hist: FpsHistory, pct, floor):
         yield make(
             "API-002",
             Severity.LOW,
-            f"{cam.name} delivers {now:g} frames per second, below the {hist.usual:g} it "
+            f"{cam.name} delivers {_fps(now)} frames per second, below the {_fps(hist.usual)} it "
             "usually sends, while its link looks fine. Something changed at the camera: its "
             "frame rate setting, its light (many cameras slow down in the dark), or its load.",
             evidence=evidence + [_live_ok_line(ctx, cam, live)] + _history_note(ctx, cam),
@@ -156,11 +160,11 @@ def _against_max(ctx: Context, cam, live, pct, floor):
     yield make(
         "API-002",
         Severity.MEDIUM,
-        f"{cam.name} delivers {live.fps:g} frames per second, well below the "
+        f"{cam.name} delivers {_fps(live.fps)} frames per second, well below the "
         f"{cam.expected_fps:g} Blue Iris has seen from it, and the camera's link is unstable "
         "right now. Frames are probably being lost on the way.",
         evidence=[
-            f"Live frame rate {live.fps:g} fps (Blue Iris API)",
+            f"Live frame rate {_fps(live.fps)} fps (Blue Iris API)",
             _max_line(cam),
             "No frame-rate history (the monitor is not installed): the max frame rate may be "
             "higher than the camera is set to send",
