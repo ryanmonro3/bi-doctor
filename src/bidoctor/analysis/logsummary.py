@@ -33,6 +33,12 @@ DB_ISSUES = (
 _VERSION_AVAILABLE = re.compile(r"Version (\d+(?:\.\d+){2,3}) is now available")
 _RESTART_VERSION = re.compile(r"Restarted after unexpected shutdown \((\d+(?:\.\d+){2,3})")
 _STARTED_VERSION = re.compile(r"Started version (\d+(?:\.\d+){2,3})")
+# Starts of camera lines that every Blue Iris 6 log has in some mix (signal, motion and
+# AI triggers, clip housekeeping, notifications). If a log's camera lines almost never
+# start like this, its format is not one bi-doctor knows, and finding no stream losses
+# in it proves nothing (see rules/coverage.py).
+KNOWN_CAMERA_LINES = ("Signal:", "Trigger:", "AI:", "DeleteFile", "Push:", "Email:",
+                      "Retaining", "AddToBIDB")  # fmt: skip
 _DELETE = re.compile(
     r"Delete:.*?\[?(?P<used>[\d.]+)/(?P<cap>[\d.]+)GB,\s*(?P<free>[\d.]+)GB free", re.I
 )
@@ -123,6 +129,10 @@ class LogSummary:
     decoder_issues: list[LogIssue] = field(default_factory=list)
     db_issues: list[LogIssue] = field(default_factory=list)
     logins: list[Login] = field(default_factory=list)
+    # Lines per log object (camera short name, App, AI...), and how many of them start
+    # like a known camera line (KNOWN_CAMERA_LINES).
+    lines_by_object: dict[str, int] = field(default_factory=dict)
+    known_by_object: dict[str, int] = field(default_factory=dict)
 
     @property
     def days(self) -> float:
@@ -144,6 +154,9 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
         if s.last is None or e.time > s.last:
             s.last = e.time
         msg = e.message
+        s.lines_by_object[e.obj] = s.lines_by_object.get(e.obj, 0) + 1
+        if msg.startswith(KNOWN_CAMERA_LINES):
+            s.known_by_object[e.obj] = s.known_by_object.get(e.obj, 0) + 1
         if msg.startswith("Signal:"):
             cam = s.signal.setdefault(e.obj, CameraSignal(e.obj))
             low = msg.lower()

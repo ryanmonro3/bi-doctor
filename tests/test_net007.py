@@ -134,7 +134,7 @@ def test_thresholds_can_be_changed():
 def test_net002_is_retired_and_replaced():
     ids = {r.rule_id for r in iter_rules()}
     assert "NET-007" in ids and "NET-002" not in ids
-    assert RULE_INPUTS["NET-007"] == ("logs",) and "NET-002" not in RULE_INPUTS
+    assert RULE_INPUTS["NET-007"] == ("logs", "camera_log") and "NET-002" not in RULE_INPUTS
     cfg = Config(rules={"NET-002@camera:gate": RuleSetting(enabled=False)})
     (note,) = rule_config_notes(cfg)
     assert "NET-002 was replaced by NET-007" in note

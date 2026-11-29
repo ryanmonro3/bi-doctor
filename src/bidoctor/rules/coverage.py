@@ -10,9 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 from bidoctor.rules.engine import Context
+from bidoctor.rules.helpers import recent_items
 
 # Inputs each check needs. A check with any input missing is "not evaluated".
 #   logs        the Blue Iris log files
+#   camera_log  camera lines in a format bi-doctor recognises
+#   ai_log      AI activity in the log (the built-in AI is in use)
 #   history     the Windows crash and event history
 #   sysinfo     the Windows settings (PowerShell script)
 #   probes      network results (the scan's test, or the monitor's pings)
@@ -20,12 +23,14 @@ from bidoctor.rules.engine import Context
 #   api         a successful Blue Iris login
 #   api_cameras a valid camera list from Blue Iris
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
-    "AI-001": ("logs",), "AI-002": ("logs",), "CAM-003": ("logs",), "DB-001": ("logs",),
-    "LOG-001": ("logs",), "NET-001": ("logs",), "NET-005": ("logs",), "NET-007": ("logs",),
-    "NET-006": ("logs",), "SEC-004": ("logs",), "SEC-006": ("logs",),
+    "AI-001": ("logs", "camera_log", "ai_log"), "AI-002": ("logs", "ai_log"),
+    "CAM-003": ("logs", "camera_log"), "DB-001": ("logs",), "LOG-001": ("logs",),
+    "NET-001": ("logs", "camera_log"), "NET-005": ("logs", "camera_log"),
+    "NET-006": ("logs", "camera_log"), "NET-007": ("logs", "camera_log"),
+    "SEC-004": ("logs",), "SEC-006": ("logs",),
     "STB-001": ("history",), "STB-002": ("history",), "STB-003": ("history",),
     "STB-004": ("history", "sysinfo"), "STB-005": ("sysinfo",), "STB-006": ("history", "sysinfo"),
-    "STB-007": ("logs", "history"),
+    "STB-007": ("logs", "camera_log", "history"),
     "SEC-002": ("sysinfo",), "SEC-003": ("sysinfo",), "STO-002": ("sysinfo",),
     "STO-003": ("sysinfo",), "SYS-001": ("sysinfo",), "SYS-002": ("sysinfo",),
     "SYS-003": ("sysinfo",),
@@ -36,6 +41,10 @@ RULE_INPUTS: dict[str, tuple[str, ...]] = {
 
 INPUT_REASON = {
     "logs": "the Blue Iris log could not be read",
+    "camera_log": "the camera lines in the Blue Iris log are in a format bi-doctor does not "
+    "recognise, so finding no stream losses in them proves nothing",
+    "ai_log": "the Blue Iris log shows no AI activity in the last 30 days: AI is off, or "
+    "Blue Iris uses a separate AI server, which bi-doctor does not watch yet",
     "history": "the Windows event history could not be read",
     "sysinfo": "the Windows settings could not be read",
     "probes": "there are no network results",
@@ -50,6 +59,8 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
     snap = ctx.api
     have = {
         "logs": ctx.logs is not None,
+        "camera_log": ctx.logs is None or camera_log_recognised(ctx),
+        "ai_log": ctx.logs is None or ai_activity(ctx),
         "history": ctx.history is not None,
         "sysinfo": bool(ctx.sysinfo),
         "probes": bool(ctx.probes),
@@ -58,6 +69,33 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
         "api_cameras": bool(snap is not None and snap.ok and snap.cameras_ok),
     }
     return {name: INPUT_REASON[name] for name, ok in have.items() if not ok}
+
+
+# The format test needs enough camera lines to judge, and almost none recognised.
+MIN_CAMERA_LINES = 200
+MIN_KNOWN_SHARE = 0.05
+
+
+def camera_log_recognised(ctx: Context) -> bool:
+    """False when the log has plenty of lines from this Blue Iris's cameras but almost
+    none start like a camera line bi-doctor knows (another version's or language's
+    wording). Without the camera list, or with few lines, it cannot tell: True."""
+    if not ctx.logs or not ctx.bi or not ctx.bi.cameras:
+        return True
+    cams = [o for o in ctx.logs.lines_by_object if ctx.camera_for_log_name(o)]
+    total = sum(ctx.logs.lines_by_object[o] for o in cams)
+    known = sum(ctx.logs.known_by_object.get(o, 0) for o in cams)
+    return total < MIN_CAMERA_LINES or known >= MIN_KNOWN_SHARE * total
+
+
+def ai_activity(ctx: Context) -> bool:
+    """Any AI check or AI error in the last 30 days of the log. bi-doctor reads only the
+    built-in AI's lines, so none at all means the AI checks had nothing to look at."""
+    if not ctx.logs:
+        return False
+    if recent_items(ctx, ctx.logs.ai_errors):
+        return True
+    return any(recent_items(ctx, checks) for checks in ctx.logs.ai_checks.values())
 
 
 def unevaluated(ctx: Context) -> dict[str, str]:

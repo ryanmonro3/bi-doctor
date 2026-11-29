@@ -129,6 +129,14 @@ All notable changes to this project are documented here. The format follows
   10 seconds); the status file is written once a minute. If the monitor is ended
   without a clean stop, up to 5 minutes of per-minute samples can be lost.
 ### Fixed
+- Checks that had nothing they could read now say so instead of looking clear. If the
+  Blue Iris log shows no AI activity in 30 days, AI-001 and AI-002 are listed as not
+  checked (AI is off, or a separate AI server is used, which bi-doctor does not watch
+  yet). If the log has plenty of lines from the cameras but almost none in a form
+  bi-doctor knows (another version's or language's wording), the checks that count
+  stream losses (NET-001, NET-005, NET-006, NET-007, CAM-003, STB-007, AI-001) are
+  listed as not checked. `findings.json` coverage gains the inputs `camera_log` and
+  `ai_log`.
 - Live camera data: each API command is checked on its own (a failed `status` keeps the
   camera list and the reverse); answers of the wrong shape are failures, not empty data;
   missing, null, zero and non-finite values stay distinct. `findings.json` gains a

@@ -59,7 +59,7 @@ What the scan could see, so that a missing finding is not read as "healthy":
 
 | Field | Meaning |
 |---|---|
-| `inputs_missing` | Input -> why it was not available: `logs`, `history`, `sysinfo`, `probes`, `api_attempt`, `api`, `api_cameras` |
+| `inputs_missing` | Input -> why it was not available: `logs`, `camera_log` (the log's camera lines are in a format bi-doctor does not recognise), `ai_log` (no AI activity in the last 30 days), `history`, `sysinfo`, `probes`, `api_attempt`, `api`, `api_cameras` |
 | `not_evaluated` | Check ID -> why it could not be evaluated (one of the reasons above) |
 | `api` | `status`: `not used`, `unavailable` (with `error`), `partial` or `ok`; `commands` (each command: `ok` or the error); `observed` (when each was answered) |
 | `cameras` | Per camera: `name`, `key`, `state` (`healthy`, `no_signal`, `paused`, `disabled`, `unobservable`), `reason` when not observed |
