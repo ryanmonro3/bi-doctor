@@ -126,6 +126,10 @@ administrator rights, because bi-doctor's data is readable only by administrator
 After a Blue Iris update, the crash checks judge the new version on its own, so you
 can see within days whether the update helped.
 
+A check that has nothing it can read (no Blue Iris log, no live camera list, no AI
+activity, or log lines in a form bi-doctor does not know) is listed under **Not
+checked** with the reason, instead of looking clear.
+
 ## 📈 The monitor
 
 > [!NOTE]
@@ -168,6 +172,9 @@ What you get from it:
 - **🔁 Findings over time.** The checks run every 15 minutes on the recorded data.
   Each finding shows when it was first and last seen, and resolves on its own after
   24 hours without being seen.
+- **📏 A baseline for each camera.** Frame rates are compared with what each camera
+  usually sends, not with the highest rate Blue Iris has ever seen. `bidoctor scan`
+  uses the same history when the monitor is installed.
 - **📝 Notes.** `bidoctor note "new PoE switch"` puts your changes on the same timeline.
 
 ## ⌨️ Command line

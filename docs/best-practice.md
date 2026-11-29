@@ -24,7 +24,7 @@ anything. Nothing here needs a camera login.
 |---|---|---|---|---|
 | Sub stream | Cameras over 2 MP have a sub stream configured | Registry `ip_subpath`, resolution | Guide | Built (CAM-002) |
 | Main and sub stream differ | The sub stream is not the main stream again | Registry | Guide | Built (CAM-001) |
-| Max frame rate | The camera sends at the rate Blue Iris has seen from it | API `FPS`, registry `interval` | Guide, measured | Built (API-002) |
+| Frame rate | The camera sends at its usual rate | API `FPS` against the monitor's per-minute history; without the monitor, Blue Iris's max frame rate (registry `interval`) | Guide, measured | Built (API-002) |
 | Direct-to-disc | Recordings are not re-encoded | Registry `Clips\<profile>\transcode` = 0 for the active profile | Guide, measured (confirmed on one camera by the user) | Verified |
 | Overlays | Blue Iris text and graphics overlays are off when recording Direct-to-disc | Registry `overlays` = 1 means on (confirmed by the user) | Guide | Needs evidence: whether overlays cost CPU with Direct-to-disc |
 | Hardware decoding | Consistent across cameras; no decoder failures | Registry `ip_hwaccel` per camera, `Options\hwaccel`; log `HW decode could not start` | Guide, measured | Verified |

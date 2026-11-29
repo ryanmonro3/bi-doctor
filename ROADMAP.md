@@ -27,8 +27,14 @@
     after, and what happened just before it; `bidoctor report crash`
   - Notes on the timeline (`bidoctor note`)
   - A daily report
+  - Checks that cannot look say so ("Not checked" with the reason) instead of
+    looking clear; the monitor holds their findings open
+  - Stream losses at certain times of day (NET-007, replacing NET-002): blocks,
+    spikes, daylight or not, cameras that share the hours
+  - Frame rates compared with what each camera usually sends (API-002)
+  - Tested for a week on a real Blue Iris PC
 - Next:
-  - One week on a real Blue Iris PC before release
+  - Release 0.2.0
 
 ## 🗓️ v0.3 — Dashboard
 - Browser-based UI on this PC only (127.0.0.1), with login
