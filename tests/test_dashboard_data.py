@@ -165,3 +165,16 @@ def test_rounding_keeps_four_significant_figures():
     assert _round(15.175) == 15.18 and _round(0.012345) == 0.01235 and _round(1234567.0) == 1235000
     assert _round(15.0) == 15 and isinstance(_round(15.0), int) and _round(None) is None
     assert _round(0) == 0 and _round(-2.5) == -2.5
+
+
+def test_samples_grid_weights_by_count_and_keeps_extremes(store):
+    store.write(
+        [
+            Sample(FPS, NOW, 1, 10.0, 9.0, 11.0, 11.0),
+            Sample(FPS, NOW + MIN, 3, 20.0, 18.0, 25.0, 24.0),
+            Sample(FPS, NOW + 15 * MIN, 2, 5.0, 5.0, 5.0, 5.0),  # the next step
+        ]
+    )
+    a, b = store.samples_grid(NOW, NOW + 30 * MIN, 15 * MIN)
+    assert (a.ts, a.n, a.value, a.min, a.max, a.p95) == (NOW, 4, 17.5, 9.0, 25.0, 24.0)
+    assert (b.ts, b.n, b.value) == (NOW + 15 * MIN, 2, 5.0)

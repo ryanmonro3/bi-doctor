@@ -665,6 +665,26 @@ class Store:
         )
         return [Series(r[0], r[1], r[2], r[3]) for r in rows]
 
+    def samples_grid(
+        self, since: int, until: int, step: int, *, hourly: bool = False
+    ) -> list[Sample]:
+        """Every series' samples in [since, until), summarised in SQLite per ``step``
+        seconds: count-weighted mean, lowest min, highest max, highest p95, total count.
+        One Sample per series and step, with ``ts`` the start of the step."""
+        table = "hourly" if hourly else "samples"
+        sql = (
+            "SELECT s.source, s.subject_key, s.metric, s.unit, (x.ts - ?) / ? * ? + ?, "  # noqa: S608 - fixed table name
+            "SUM(x.n), SUM(x.n * x.value) / SUM(x.n), MIN(x.min), MAX(x.max), MAX(x.p95) "
+            f"FROM {table} x JOIN series s ON s.id = x.series_id "
+            "WHERE x.ts >= ? AND x.ts < ? AND x.value IS NOT NULL AND x.n > 0 "
+            "GROUP BY x.series_id, 5"
+        )
+        args = (since, step, step, since, since, until)
+        return [
+            Sample(Series(r[0], r[1], r[2], r[3]), r[4], r[5], r[6], r[7], r[8], r[9])
+            for r in self.db.execute(sql, args)
+        ]
+
     def sample_minutes(
         self, since: int, until: int, source: str | None = None, *, hourly: bool = False
     ) -> list[int]:

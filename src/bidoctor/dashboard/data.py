@@ -111,13 +111,11 @@ def _range(store, series: list[Series], now: int, span: int, step: int, hourly: 
     if hourly:
         done = store.sample_minutes(start, end, hourly=True)
         cutoff = done[-1] + HOUR if done else start
-    for metric in sorted({s.metric for s in series}):
-        found = []
-        if hourly:
-            found += store.samples(metric, since=start, until=cutoff, hourly=True)
-        found += store.samples(metric, since=cutoff, until=end)
-        for smp in found:
-            rows.setdefault(smp.series, []).append(smp)
+    # Summarised per step in SQLite: a week of minutes is about 800,000 rows otherwise.
+    found = store.samples_grid(start, cutoff, step, hourly=True) if hourly else []
+    found += store.samples_grid(cutoff, end, step)
+    for smp in found:
+        rows.setdefault(smp.series, []).append(smp)
     out = []
     for s in series:
         values, lo, hi, p95, n = _grid(rows.get(s, []), start, step, count)
