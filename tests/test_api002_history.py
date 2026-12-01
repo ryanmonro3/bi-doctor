@@ -119,3 +119,36 @@ def test_scan_reads_the_monitor_store_when_there_is_one(tmp_path):
         assert st is None  # damaged: the scan works without it
     with _monitor_store(None) as st:
         assert st is None  # offline analysis of given files
+
+
+def put(st, values, end=NOW, metric="fps", subject="camera:cam1", source="api"):
+    """Per-minute samples ending at ``end``, oldest first."""
+    series = Series(source, subject, metric, "x")
+    n = len(values)
+    st.write([Sample(series, end - (n - 1 - i) * 60, 4, v, v, v, v) for i, v in enumerate(values)])
+
+
+def test_too_few_recent_minutes_are_not_judged(store):
+    # The monitor restarted: a day of 15 fps, a gap, then two low minutes.
+    put(store, [15.0] * (24 * 60), end=NOW - 40 * 60)
+    put(store, [6.0, 6.0], end=NOW)
+    assert api002(store, 6.0) == []
+    put(store, [6.0] * 5, end=NOW + 5 * 60)  # five low minutes: now it counts
+    (f,) = api002(store, 6.0, now=NOW + 5 * 60)
+    assert f.title == "Camera sends fewer frames than usual"
+
+
+def test_a_deliberate_cut_becomes_usual_in_about_three_days(store):
+    day = 24 * 60
+    put(store, [15.0] * (3 * day) + [6.0] * day)  # cut to 6 fps a day ago
+    (f,) = api002(store, 6.0)
+    assert "about 3 days later" in " ".join(f.fix)
+    put(store, [6.0] * (2 * day), end=NOW + 2 * day * 60)  # three days after the cut
+    assert api002(store, 6.0, now=NOW + 2 * day * 60) == []
+
+
+def test_freshness_is_judged_from_the_camera_not_the_whole_store(store):
+    put(store, [15.0] * (24 * 60), end=NOW - 3 * 3600)  # this camera stopped 3 hours ago
+    put(store, [1.0] * 10, end=NOW, metric="loss_pct", subject="camera:other", source="ping")
+    (f,) = api002(store, 6.0)
+    assert "now 6 fps (live)" in " ".join(f.evidence)

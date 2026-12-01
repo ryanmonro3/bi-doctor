@@ -132,8 +132,9 @@ All notable changes to this project are documented here. The format follows
 - API-002 compares a camera's frame rate with what it usually sends (the monitor's
   last 7 days), not with Blue Iris's max frame rate, the highest rate Blue Iris has
   ever seen, which it never lowers. Cameras set to 15 fps and steady at 15 were
-  reported because Blue Iris had once seen 30. "Now" is the median of the last 15
-  minutes, not one poll. The low form is now "Camera sends fewer frames than usual".
+  reported because Blue Iris had once seen 30. The usual rate is the 90th percentile
+  of the last 3 days, so a deliberate change becomes usual in about 3 days. "Now" is
+  the median of the last 15 minutes (at least 5 of them), not one poll. The low form is now "Camera sends fewer frames than usual".
   Without the monitor, a camera is reported only when its rate is low and its link
   is poor right now. `bidoctor scan` reads the monitor's history (read-only) when the
   monitor is installed.
@@ -153,6 +154,9 @@ All notable changes to this project are documented here. The format follows
   check that could not look (no log, no camera list, a camera not observed) holds its
   findings open with the reason, shown in `monitor status`; a finding resolves only after
   24 hours of checks that could look and did not see it. Store version 4.
+- The monitor's Blue Iris log reader keeps which occurrence of the repeated hour it is
+  in when daylight saving ends across a restart, so a reboot inside that hour no
+  longer dates the rest of it an hour early.
 - The monitor's Blue Iris log reader: at the month change it reads the old file to its
   end before moving on (a backlog larger than one read was cut short); a file replaced
   under the same name is noticed by its identity, not only by shrinking; the header is read

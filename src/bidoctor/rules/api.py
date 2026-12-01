@@ -38,11 +38,15 @@ def no_signal_now(ctx: Context):
 
 
 # The camera's usual frame rate comes from the monitor's per-minute history: the 90th
-# percentile over the last USUAL_DAYS, from at least USUAL_MIN_MINUTES of data. "Now" is
-# the median of the last NOW_MINUTES when that history is recent, otherwise the live value.
-USUAL_DAYS = 7
+# percentile over the last USUAL_DAYS, from at least USUAL_MIN_MINUTES of data (the 90th
+# percentile ignores slower hours, such as at night). After a deliberate change of the
+# camera's rate, the new rate becomes usual within about USUAL_DAYS.
+# "Now" is the median of the last NOW_MINUTES, from at least NOW_MIN_SAMPLES minutes,
+# when the camera's history is recent (the monitor is running); otherwise the live value.
+USUAL_DAYS = 3
 USUAL_MIN_MINUTES = 360
 NOW_MINUTES = 15
+NOW_MIN_SAMPLES = 5
 RECENT_S = 30 * 60
 
 
@@ -51,6 +55,7 @@ class FpsHistory:
     usual: float  # what the camera normally sends
     now: float | None  # median of the last minutes, None when the history is not recent
     minutes: int
+    recent: bool = True  # the camera's history reaches the last RECENT_S
 
 
 def fps_history(ctx: Context, cam) -> FpsHistory | None:
@@ -69,10 +74,12 @@ def fps_history(ctx: Context, cam) -> FpsHistory | None:
     if len(vals) < USUAL_MIN_MINUTES:
         return None
     usual = percentile([v for _, v in vals], 90) or 0.0
-    recent = sorted(v for ts, v in vals if ts > latest - NOW_MINUTES * 60)
-    fresh = ctx.current_time().timestamp() - latest <= RECENT_S
-    now = recent[len(recent) // 2] if recent and fresh else None
-    return FpsHistory(usual, now, len(vals))
+    last = vals[-1][0]  # this camera's newest sample, not the store's
+    fresh = ctx.current_time().timestamp() - last <= RECENT_S
+    recent = sorted(v for ts, v in vals if ts > last - NOW_MINUTES * 60)
+    enough = len(recent) >= NOW_MIN_SAMPLES
+    now = recent[len(recent) // 2] if fresh and enough else None
+    return FpsHistory(usual, now, len(vals), recent=fresh)
 
 
 @rule("API-002", "Camera is losing frames", CAT, thresholds={"fps_pct": 60, "min_max_fps": 5})
@@ -109,6 +116,8 @@ def _against_usual(ctx: Context, cam, live, hist: FpsHistory, pct, floor):
     set to 15 fps that steadily sends 15 is fine, whatever Blue Iris's max frame rate."""
     if hist.usual < floor:
         return
+    if hist.recent and hist.now is None:
+        return  # the monitor is running but has too few recent minutes to judge (a restart)
     now = hist.now if hist.now is not None else live.fps
     if now / hist.usual * 100 >= pct:
         return
@@ -140,7 +149,8 @@ def _against_usual(ctx: Context, cam, live, hist: FpsHistory, pct, floor):
             evidence=evidence + [_live_ok_line(ctx, cam, live)] + _history_note(ctx, cam),
             fix=[
                 "If you lowered the camera's frame rate on purpose, recording is fine; the "
-                "finding clears once the lower rate is what the camera usually sends.",
+                f"finding clears by itself about {USUAL_DAYS} days later, once the lower rate is "
+                "what the camera usually sends.",
                 "If you did not, check the frame rate and exposure settings in the camera's own "
                 "web page; a long shutter time at night lowers the frame rate.",
             ],

@@ -9,7 +9,7 @@ when Blue Iris starts one. Only complete lines are read.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -95,9 +95,15 @@ def classify(e: LogEntry, cameras) -> list[tuple[str, dict[str, Any]] | tuple[st
     return []
 
 
-def _ambiguous(t: datetime) -> bool:
+def _epoch(t: datetime, tz: tzinfo | None) -> float:
+    """UTC seconds for a log time: in ``tz``, or this PC's local time when None. The
+    ``fold`` of ``t`` picks the first or second occurrence of a repeated hour."""
+    return t.replace(tzinfo=tz).timestamp() if tz is not None else t.timestamp()
+
+
+def _ambiguous(t: datetime, tz: tzinfo | None = None) -> bool:
     """The local time exists twice (the hour repeated when daylight saving ends)."""
-    return t.replace(fold=0).timestamp() != t.replace(fold=1).timestamp()
+    return _epoch(t.replace(fold=0), tz) != _epoch(t.replace(fold=1), tz)
 
 
 def _last_newline(chunk: bytes, encoding: str) -> int:
@@ -133,8 +139,15 @@ class BilogCollector(Collector):
     name = "bilog"
     interval = 10.0
 
-    def __init__(self, log_pattern: str | None, cameras: set[str] | dict[str, str]) -> None:
-        """``cameras``: short names, or {name as it may appear in the log: short name}."""
+    def __init__(
+        self,
+        log_pattern: str | None,
+        cameras: set[str] | dict[str, str],
+        tz: tzinfo | None = None,
+    ) -> None:
+        """``cameras``: short names, or {name as it may appear in the log: short name}.
+        ``tz``: the log's time zone (for tests); None is this PC's local time."""
+        self.tz = tz
         self.pattern = log_pattern
         pairs = cameras.items() if isinstance(cameras, dict) else ((c, c) for c in cameras)
         self.cameras = {k.lower(): v.lower() for k, v in pairs}
@@ -261,7 +274,7 @@ class BilogCollector(Collector):
             return []
         t = self._unfold(t)
         e = LogEntry(int(level) if level.isdigit() else None, t, obj, msg)
-        ts = t.timestamp()  # the log is in this PC's local time
+        ts = _epoch(t, self.tz)  # the log is in this PC's local time
         is_cam = obj.lower() in self.cameras
         subject = f"camera:{self.cameras[obj.lower()]}" if is_cam else ""
         out: list[Record] = []
@@ -296,8 +309,8 @@ class BilogCollector(Collector):
         happens twice; a time that goes back into that hour is its second occurrence."""
         last, self._last_local = self._last_local, t
         if last is None or t >= last - timedelta(seconds=5):
-            return t.replace(fold=last.fold) if last and _ambiguous(t) and t >= last else t
-        if _ambiguous(t):
+            return t.replace(fold=last.fold) if last and _ambiguous(t, self.tz) and t >= last else t
+        if _ambiguous(t, self.tz):
             t = t.replace(fold=1)
             self._last_local = t
         return t
@@ -309,6 +322,12 @@ class BilogCollector(Collector):
             "offset": self.offset,
             "fmt": self.fmt,
             "encoding": self.encoding,
+            # The last log time and which occurrence of a repeated hour it was, so a
+            # restart inside the hour repeated when daylight saving ends keeps counting
+            # its second occurrence.
+            "last_local": [self._last_local.isoformat(), self._last_local.fold]
+            if self._last_local
+            else None,
         }
 
     def restore(self, state: dict[str, Any]) -> None:
@@ -317,3 +336,9 @@ class BilogCollector(Collector):
         self.file, self.offset = str(state["file"]), int(state["offset"])
         self.fmt, self.encoding = state.get("fmt"), str(state.get("encoding") or "utf-8")
         self.ident = state.get("ident") if isinstance(state.get("ident"), str) else None
+        last = state.get("last_local")
+        try:
+            when, fold = last
+            self._last_local = datetime.fromisoformat(when).replace(fold=1 if fold else 0)
+        except (TypeError, ValueError):
+            self._last_local = None

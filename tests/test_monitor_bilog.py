@@ -1,7 +1,7 @@
 """Following the Blue Iris log: positions, month change, formats, and what is kept."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, tzinfo
 
 from bidoctor.monitor.collectors.bilog import BilogCollector
 from bidoctor.monitor.runtime import Reading
@@ -224,26 +224,79 @@ def test_partial_line_waits_and_the_header_is_read_without_the_whole_file(tmp_pa
     c._switch(log, at_end=True)  # must not read the whole file
 
 
-def test_the_repeated_hour_when_daylight_saving_ends(tmp_path, monkeypatch):
-    import time as _time
+class Eastern2026(tzinfo):
+    """US Eastern for 2026, without the tz database (Windows Python has none): daylight
+    saving ends at 02:00 on 1 November, so 01:00-02:00 happens twice. ``fold`` picks the
+    occurrence, as Python's own zones do."""
 
-    if not hasattr(_time, "tzset"):
-        from datetime import datetime as _dt
+    def utcoffset(self, dt):
+        naive = dt.replace(tzinfo=None, fold=0)
+        start, end = datetime(2026, 3, 8, 2), datetime(2026, 11, 1, 1)
+        if start <= naive < end:
+            return timedelta(hours=-4)
+        if end <= naive < end + timedelta(hours=1):
+            return timedelta(hours=-5 if dt.fold else -4)
+        return timedelta(hours=-5)
 
-        probe = _dt(2026, 11, 1, 1, 30)
-        if probe.replace(fold=0).timestamp() == probe.replace(fold=1).timestamp():
-            import pytest
+    def dst(self, dt):
+        return self.utcoffset(dt) + timedelta(hours=5)
 
-            pytest.skip("this PC's time zone has no repeated hour on 1 November")
+    def tzname(self, dt):
+        return "EDT" if self.dst(dt) else "EST"
+
+
+EASTERN = Eastern2026()
+
+
+def dst_collector(tmp_path):
+    return BilogCollector(str(tmp_path / "%Y%m.txt"), {"gate", "deck"}, tz=EASTERN)
+
+
+def loss_times(records):
+    return [r.ts for r in records if isinstance(r, Event) and r.kind == "stream_loss"]
+
+
+def test_the_repeated_hour_when_daylight_saving_ends(tmp_path):
     log = tmp_path / "202611.txt"
     write(log, (0, datetime(2026, 11, 1, 0, 50), "gate", "Signal: main stream loss"))
-    c = collector(tmp_path)
+    c = dst_collector(tmp_path)
     c.collect(0)
     write(
         log,
         (0, datetime(2026, 11, 1, 1, 40), "gate", "Signal: main stream loss"),  # first 01:40
         (0, datetime(2026, 11, 1, 1, 10), "gate", "Signal: main stream loss"),  # second 01:10
         (0, datetime(2026, 11, 1, 1, 20), "gate", "Signal: main stream loss"),
+        (0, datetime(2026, 11, 1, 2, 5), "gate", "Signal: main stream loss"),  # after it
     )
-    ts = [r.ts for r in c.collect(10) if isinstance(r, Event)]
-    assert ts == sorted(ts) and ts[1] - ts[0] == 30 * 60  # 01:40 then 01:10 an hour later
+    ts = loss_times(c.collect(10))
+    first_0140 = datetime(2026, 11, 1, 1, 40, tzinfo=EASTERN).timestamp()
+    assert ts[0] == first_0140
+    assert ts == sorted(ts) and ts[1] - ts[0] == 30 * 60  # 01:10 EST is 30 min after 01:40 EDT
+    assert ts[2] - ts[1] == 10 * 60 and ts[3] - ts[2] == 45 * 60
+
+
+def test_a_restart_inside_the_repeated_hour_keeps_counting_its_second_occurrence(tmp_path):
+    log = tmp_path / "202611.txt"
+    write(log, (0, datetime(2026, 11, 1, 0, 50), "gate", "Signal: main stream loss"))
+    c = dst_collector(tmp_path)
+    c.collect(0)
+    write(
+        log,
+        (0, datetime(2026, 11, 1, 1, 40), "gate", "Signal: main stream loss"),  # first 01:40
+        (0, datetime(2026, 11, 1, 1, 10), "gate", "Signal: main stream loss"),  # second 01:10
+    )
+    (_, second_0110) = loss_times(c.collect(10))
+    saved = json.loads(json.dumps(c.state()))  # the heartbeat stores it as JSON
+    again = dst_collector(tmp_path)  # the monitor restarted (a reboot, an upgrade)
+    again.restore(saved)
+    write(log, (0, datetime(2026, 11, 1, 1, 20), "gate", "Signal: main stream loss"))
+    (ts,) = loss_times(again.collect(20))
+    assert ts - second_0110 == 10 * 60  # still the second 01:20, not an hour earlier
+
+
+def test_an_old_saved_state_without_the_last_time_still_loads(tmp_path):
+    c = dst_collector(tmp_path)
+    c.restore({"file": str(tmp_path / "202611.txt"), "offset": 0, "fmt": None})
+    assert c._last_local is None
+    c.restore({"file": str(tmp_path / "202611.txt"), "offset": 0, "last_local": ["junk", 1]})
+    assert c._last_local is None
