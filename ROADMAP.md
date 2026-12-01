@@ -33,7 +33,9 @@
 - Frame rates compared with what each camera usually sends (API-002)
 - Tested for a week on a real Blue Iris PC
 ## 🗓️ v0.3 — Dashboard
-- Browser-based UI on this PC only (127.0.0.1), with login
+- A page in your browser, made on request from the monitor's data (`bidoctor
+  dashboard` or a Start menu shortcut); no web server or open port. A local web
+  server with a login stays possible later ([design](docs/design/0.3-dashboard.md))
 - Graphs over time: camera frame rate and bitrate, network loss and latency, memory,
   with crashes and stream losses on the same timeline (a day to a month)
 - Monitor status, findings over time, crash pages, daily reports and notes
