@@ -28,7 +28,7 @@ is, what it found and what to do about it.
 - **🔍 Scan:** reads your Blue Iris settings and logs, Windows' crash history and
   settings, tests the network to every camera, and gives you a report of findings.
   Each finding comes with the evidence and the fix.
-- **📈 Monitor** *(coming in 0.2)*: runs in the background and keeps a record of camera,
+- **📈 Monitor**: runs in the background and keeps a record of camera,
   network, memory and Blue Iris health. When Blue Iris crashes, you get a page
   showing the half hour before it. Every night, a daily report.
 
@@ -37,9 +37,8 @@ is, what it found and what to do about it.
 > never logs in to your cameras, and sends nothing anywhere.
 
 > [!NOTE]
-> **Status:** 0.1 (the scan) is released. The monitor (0.2) is built and in a
-> week-long test on a real Blue Iris PC before its release. See the
-> [roadmap](ROADMAP.md).
+> **Status:** 0.2 (the scan and the monitor) is released. Next is a dashboard
+> with graphs over time. See the [roadmap](ROADMAP.md).
 
 ## ✨ What a finding looks like
 
@@ -133,7 +132,7 @@ checked** with the reason, instead of looking clear.
 ## 📈 The monitor
 
 > [!NOTE]
-> The monitor arrives in **0.2**. It is optional and is installed only if you say yes.
+> The monitor is optional and is installed only if you say yes.
 
 It runs as a Windows scheduled task: as **SYSTEM** (so it works with nobody logged
 in), at **below-normal priority**, starting with Windows and restarted within 5
@@ -222,7 +221,7 @@ Treat them like your Blue Iris settings before sharing them.
 | Version | What | |
 |---|---|---|
 | **0.1** | Scan and findings | ✅ released |
-| **0.2** | Background monitor, crash pages, daily reports, findings over time | 🧪 in testing |
+| **0.2** | Background monitor, crash pages, daily reports, findings over time | ✅ released |
 | **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | 🗓️ next |
 | **0.4** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
 | **0.5** | Optional email alerts and a daily summary | 🗓️ planned |

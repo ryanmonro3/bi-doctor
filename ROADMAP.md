@@ -12,30 +12,26 @@
 - Rules engine and first rule set; `bidoctor scan` and `bidoctor setup`
 - Optional Blue Iris API login (a limited user) for live stream health
 
-## 🧪 v0.2 — Monitor
-- Done:
-  - Background monitor as a SYSTEM scheduled task (standard library only,
-    below-normal priority, restarted if it stops); installed only with consent
-  - Pings every second, port checks, the Blue Iris API, the Blue Iris log, Windows
-    events, process and GPU counters, settings snapshots with differences
-  - SQLite store: one-minute detail for 30 days, hourly summaries for a year
-  - Checks from the logs: crashes after stream drops, decoder and database errors,
-    failed web logins, AI times and errors, hardware errors and driver resets
-  - Findings over time: the checks run every 15 minutes; each finding is tracked
-    as open, still open or resolved; muting and thresholds in `config.json`
-  - A page per Blue Iris crash: a timeline from 30 minutes before to 5 minutes
-    after, and what happened just before it; `bidoctor report crash`
-  - Notes on the timeline (`bidoctor note`)
-  - A daily report
-  - Checks that cannot look say so ("Not checked" with the reason) instead of
-    looking clear; the monitor holds their findings open
-  - Stream losses at certain times of day (NET-007, replacing NET-002): blocks,
-    spikes, daylight or not, cameras that share the hours
-  - Frame rates compared with what each camera usually sends (API-002)
-  - Tested for a week on a real Blue Iris PC
-- Next:
-  - Release 0.2.0
-
+## ✅ v0.2 — Monitor
+- Background monitor as a SYSTEM scheduled task (standard library only,
+  below-normal priority, restarted if it stops); installed only with consent
+- Pings every second, port checks, the Blue Iris API, the Blue Iris log, Windows
+  events, process and GPU counters, settings snapshots with differences
+- SQLite store: one-minute detail for 30 days, hourly summaries for a year
+- Checks from the logs: crashes after stream drops, decoder and database errors,
+  failed web logins, AI times and errors, hardware errors and driver resets
+- Findings over time: the checks run every 15 minutes; each finding is tracked
+  as open, still open or resolved; muting and thresholds in `config.json`
+- A page per Blue Iris crash: a timeline from 30 minutes before to 5 minutes
+  after, and what happened just before it; `bidoctor report crash`
+- Notes on the timeline (`bidoctor note`)
+- A daily report
+- Checks that cannot look say so ("Not checked" with the reason) instead of
+  looking clear; the monitor holds their findings open
+- Stream losses at certain times of day (NET-007, replacing NET-002): blocks,
+  spikes, daylight or not, cameras that share the hours
+- Frame rates compared with what each camera usually sends (API-002)
+- Tested for a week on a real Blue Iris PC
 ## 🗓️ v0.3 — Dashboard
 - Browser-based UI on this PC only (127.0.0.1), with login
 - Graphs over time: camera frame rate and bitrate, network loss and latency, memory,

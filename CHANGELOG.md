@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-01
 ### Added
 - Documentation for a public audience: a new README (what a finding looks like, the
   checks by area, what the monitor costs, the roadmap at a glance), a documentation
