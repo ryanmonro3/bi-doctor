@@ -657,6 +657,30 @@ class Store:
     def latest_sample_ts(self) -> int | None:
         return self.db.execute("SELECT MAX(ts) FROM samples").fetchone()[0]
 
+    def series_list(self) -> list[Series]:
+        """Every series the store knows, by source, subject and metric."""
+        rows = self.db.execute(
+            "SELECT source, subject_key, metric, unit FROM series "
+            "ORDER BY source, subject_key, metric"
+        )
+        return [Series(r[0], r[1], r[2], r[3]) for r in rows]
+
+    def sample_minutes(
+        self, since: int, until: int, source: str | None = None, *, hourly: bool = False
+    ) -> list[int]:
+        """The start times that have at least one sample (of ``source``, if given), sorted:
+        where the monitor (or that source) was recording."""
+        table = "hourly" if hourly else "samples"
+        sql = f"SELECT DISTINCT x.ts FROM {table} x"  # noqa: S608 - fixed table name
+        args: list[Any] = []
+        if source is not None:
+            sql += " JOIN series s ON s.id = x.series_id WHERE s.source = ? AND"
+            args.append(source)
+        else:
+            sql += " WHERE"
+        sql += " x.ts >= ? AND x.ts < ? ORDER BY x.ts"
+        return [r[0] for r in self.db.execute(sql, [*args, since, until])]
+
     def info(self) -> dict[str, Any]:
         """Size and row counts, for 'bidoctor monitor status'."""
         counts = {

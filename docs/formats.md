@@ -127,6 +127,27 @@ midnight to midnight. Kept for a year.
 | `settings_changes`, `notes` | What changed (setting paths) and notes, with times |
 | `findings` | `opened`, `resolved` (`key`, `rule_id`, `title`, `subject`, `severity`), `open_at_end` |
 
+## `dashboard.json` (version 1, added in 0.3)
+
+The data the dashboard page draws, built from the monitor's store (read only) by
+`bidoctor dashboard` and written next to `dashboard.html`. Times are UTC seconds.
+Series are dense arrays on each range's own time grid, with `null` where there was no
+data, so a gap is never drawn over.
+
+| Field | Meaning |
+|---|---|
+| `schema`, `schema_version` | `bi-doctor/dashboard`, `1` |
+| `generated_at`, `bi_doctor` | When it was made, and by which bi-doctor version |
+| `now`, `newest_sample` | The end of the ranges, and the newest sample in the store |
+| `names`, `connections` | Subject key to display name, and to `wifi` or `wired` |
+| `ranges` | `24h` (one point a minute), `7d` (15 minutes) and `30d` (an hour): `from`, `to`, `step`, `points`, and `series` |
+| `ranges.*.series` | Per series: `source`, `subject`, `metric`, `unit`, `values` (mean); `min` and `max` in the 7- and 30-day ranges; `p95` for ping latency; `n` (how many) for log series such as AI check times |
+| `events` | `ts`, `kind`, `subject`, and `data` with only the fields listed for that kind (for example a crash's `signature`, `version` and `uptime_s`). Log lines, addresses and setting values are never included |
+| `notes` | `ts`, `text` |
+| `settings_changes` | `ts`, `kind`, `paths`: which settings changed, never their values |
+| `findings` | Per tracked finding: `key`, `rule_id`, `subject`, `title`, `severity`, `state`, `muted`, `held`, and `spans`: `[opened, resolved]` pairs in the period, `resolved` `null` while still open |
+| `coverage` | `first_sample`; `monitor_gaps` (stretches of 3 minutes or more with no data at all: the monitor was not running); `source_gaps` for `ping`, `api` and `perf` (stretches when the monitor ran but that source gave nothing, such as Blue Iris's web server being down) |
+
 ## `config.json` (version 1)
 
 `%ProgramData%\bi-doctor\config\config.json`. Edit it with `bidoctor setup` where
