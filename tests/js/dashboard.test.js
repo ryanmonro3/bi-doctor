@@ -1,0 +1,107 @@
+// Tests for the pure helpers in src/bidoctor/dashboard/dashboard.js (run in CI with
+// `node --test tests/js/`). The page code is not loaded: the file exports its helpers
+// to Node and stops there.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const h = require(path.join(__dirname, "..", "..", "src", "bidoctor", "dashboard", "dashboard.js"));
+
+test("extent ignores nulls and non-numbers", () => {
+  assert.deepEqual(h.extent([[null, 3, 1], [undefined, 7, NaN]]), [1, 7]);
+  assert.equal(h.extent([[null], []]), null);
+});
+
+test("segments split at gaps and never bridge them", () => {
+  assert.deepEqual(h.segments([1, 2, null, null, 5, 6, null], 0, 7), [[0, 2], [4, 6]]);
+  assert.deepEqual(h.segments([1, 2, 3], 1, 3), [[1, 3]]);
+  assert.deepEqual(h.segments([null, null], 0, 2), []);
+});
+
+test("nice ticks are round and cover the range", () => {
+  assert.deepEqual(h.niceTicks(0, 100, 4), [0, 25, 50, 75, 100]);
+  assert.deepEqual(h.niceTicks(0, 1, 2), [0, 0.5, 1]);
+  assert.equal(h.niceMax(0), 1);
+  assert.ok(h.niceMax(93) >= 93 && h.niceMax(93) <= 100);
+});
+
+test("time ticks fall on local hours, also across a clock change", () => {
+  const base = Date.UTC(2026, 10, 1, 0, 0, 0) / 1000; // 1 Nov 2026 00:00 UTC
+  // A zone at UTC-4 until 06:00 UTC, then UTC-5 (US Eastern, the end of daylight saving).
+  const offset = (ts) => (ts < base + 6 * 3600 ? -4 : -5) * 3600;
+  const { step, ticks } = h.timeTicks(base, base + 12 * 3600, 12, offset);
+  assert.equal(step, 3600);
+  ticks.forEach((t) => assert.equal(((t + offset(t)) % 3600 + 3600) % 3600, 0));
+  const day = h.timeTicks(base, base + 30 * 86400, 8, () => 0);
+  assert.equal(day.step, 7 * 86400);
+});
+
+test("numbers are short", () => {
+  assert.equal(h.fmtNum(null), "–");
+  assert.equal(h.fmtNum(0), "0");
+  assert.equal(h.fmtNum(15), "15");
+  assert.equal(h.fmtNum(15.175), "15.2");
+  assert.equal(h.fmtNum(2.5), "2.5");
+  assert.equal(h.fmtNum(3), "3");
+  assert.equal(h.fmtNum(0.0123), "0.012");
+  assert.equal(h.fmtNum(12345), "12,345");
+});
+
+test("units: bytes per second as Mbit/s, MB as GB", () => {
+  assert.deepEqual(h.display("B/s"), { unit: "Mbit/s", k: 8 / 1e6 });
+  assert.equal(h.display("MB").unit, "GB");
+  assert.deepEqual(h.display("%"), { unit: "%", k: 1 });
+  assert.deepEqual(h.scaled([1e6, null], 8 / 1e6), [8, null]);
+});
+
+test("index range and zoom stay inside the range", () => {
+  const r = { from: 0, to: 1440 * 60, step: 60, points: 1440 };
+  assert.deepEqual(h.indexRange(r, 600, 1200), [10, 20]);
+  assert.deepEqual(h.indexRange(r, -100, 1e9), [0, 1440]);
+  assert.deepEqual(h.clampView(100, 110, r, 600), [0, 600]); // widened, then kept inside
+  assert.deepEqual(h.clampView(86000, 90000, r, 600), [82400, 86400]);
+});
+
+test("outage bands pair a camera going down with it coming back", () => {
+  const ev = [
+    { ts: 10, kind: "camera_down", subject: "camera:a" },
+    { ts: 20, kind: "camera_down", subject: "camera:b" },
+    { ts: 30, kind: "camera_up", subject: "camera:a" },
+    { ts: 40, kind: "camera_down", subject: "camera:a" },
+    { ts: 50, kind: "camera_down_ended", subject: "camera:a" },
+    { ts: 60, kind: "camera_down", subject: "camera:a" },
+  ];
+  assert.deepEqual(h.outageBands(ev, "camera:a", 100), [[10, 30], [40, 50], [60, 100]]);
+  assert.deepEqual(h.outageBands(ev, "camera:b", 100), [[20, 100]]);
+});
+
+test("hour-of-day profile and counts use the local hour", () => {
+  const r = { from: 0, to: 48 * 3600, step: 3600, points: 48 };
+  const values = Array.from({ length: 48 }, (_, i) => (i % 24 === 9 ? 10 : 0));
+  const hourOf = (ts) => Math.floor(ts / 3600) % 24;
+  const prof = h.hourProfile(r, values, 0, 48 * 3600, hourOf);
+  assert.equal(prof[9], 10);
+  assert.equal(prof[3], 0);
+  const counts = h.countByHour([9 * 3600, 9 * 3600 + 5, 33 * 3600, 3600], hourOf);
+  assert.equal(counts[9], 3);
+  assert.equal(counts[1], 1);
+});
+
+test("value at a time, and gaps read as null", () => {
+  const r = { from: 0, to: 300, step: 60, points: 5 };
+  assert.equal(h.valueAt(r, [1, null, 3, 4, 5], 130), 3);
+  assert.equal(h.valueAt(r, [1, null, 3, 4, 5], 61), null);
+  assert.equal(h.valueAt(r, [1, null, 3, 4, 5], 999), null);
+});
+
+test("only relative report links are allowed", () => {
+  assert.ok(h.safeHref("../daily/2026-12-01/daily.html"));
+  assert.ok(!h.safeHref("javascript:alert(1)"));
+  assert.ok(!h.safeHref("JavaScript:alert(1)"));
+  assert.ok(!h.safeHref("https://example.com/"));
+  assert.ok(!h.safeHref("file:///C:/x"));
+  assert.ok(!h.safeHref("/etc/passwd"));
+  assert.ok(!h.safeHref("\\\\server\\share"));
+  assert.ok(!h.safeHref(""));
+  assert.ok(!h.safeHref(null));
+});

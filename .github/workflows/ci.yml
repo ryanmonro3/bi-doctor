@@ -35,6 +35,11 @@ jobs:
 
       - name: Tests with coverage (fails below the floor in pyproject.toml)
         run: python -m pytest --cov --cov-report=term
+      - name: Dashboard drawing code (Node.js on the runner; not used at runtime)
+        run: |
+          node --version
+          node --check src/bidoctor/dashboard/dashboard.js
+          node --test tests/js/
       - name: Monitor soak test (memory, handles and threads stay flat)
         run: python tools/monitor_soak.py 600
 
