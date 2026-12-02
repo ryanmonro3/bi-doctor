@@ -1,5 +1,5 @@
 // Tests for the pure helpers in src/bidoctor/dashboard/dashboard.js (run in CI with
-// `node --test tests/js/`). The page code is not loaded: the file exports its helpers
+// `node --test tests/js/dashboard.test.js`). The page code is not loaded: the file exports its helpers
 // to Node and stops there.
 "use strict";
 const test = require("node:test");

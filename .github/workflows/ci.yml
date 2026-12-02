@@ -39,7 +39,7 @@ jobs:
         run: |
           node --version
           node --check src/bidoctor/dashboard/dashboard.js
-          node --test tests/js/
+          node --test tests/js/dashboard.test.js
       - name: Monitor soak test (memory, handles and threads stay flat)
         run: python tools/monitor_soak.py 600
 
