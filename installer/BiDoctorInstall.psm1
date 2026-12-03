@@ -327,6 +327,7 @@ function Get-ShortcutDefinition {
     return @(
         @{ Name = 'Run scan'; Arguments = '--pause scan'; Description = 'Scan Blue Iris, the PC and the cameras for problems' }
         @{ Name = 'Open latest report'; Arguments = '--pause-on-error open'; Description = 'Open the most recent bi-doctor report' }
+        @{ Name = 'Open dashboard'; Arguments = '--pause-on-error dashboard'; Description = 'Graphs over time from the monitor, in your browser' }
         @{ Name = 'Run setup'; Arguments = '--pause setup'; Description = 'Camera tags, location and other options' }
         @{ Name = 'Set Blue Iris user'; Arguments = '--pause set-credentials'; Description = 'Save the limited Blue Iris user for live camera checks' }
         @{ Name = 'Monitor status'; Arguments = '--pause monitor status'; Description = 'Check that the bi-doctor monitor is running' }

@@ -207,6 +207,10 @@ def render(d: dict[str, Any]) -> str:
             parts.append(f"<li>{datetime.fromtimestamp(ts):%H:%M} {escape(text)}</li>")
         parts.append("</ul>")
     parts.append(
+        "<p class='note'>Graphs of this day and the days around it: Start menu &gt; bi-doctor &gt; "
+        "Open dashboard, or <code>bidoctor dashboard</code> in an administrator window.</p>"
+    )
+    parts.append(
         "<p class='note'>bi-doctor is not affiliated with Blue Iris or Perspective "
         "Software.</p></body></html>"
     )

@@ -175,6 +175,10 @@ What you get from it:
   usually sends, not with the highest rate Blue Iris has ever seen. `bidoctor scan`
   uses the same history when the monitor is installed.
 - **📝 Notes.** `bidoctor note "new PoE switch"` puts your changes on the same timeline.
+- **📊 Dashboard** *(coming in 0.3)*. Start menu > bi-doctor > Open dashboard: graphs of
+  every camera, the network, Blue Iris and the PC's memory over 24 hours, 7 days or 30
+  days, on one time axis with crashes, updates and your notes, made on request from the
+  monitor's data.
 
 ## ⌨️ Command line
 
@@ -194,6 +198,7 @@ bidoctor monitor install | status | uninstall | run
 bidoctor note [text] [--time "2026-11-22 21:03"]
 bidoctor report crash [--latest | --time "2026-11-22 17:41"]
 bidoctor report daily [--date 2026-11-22 | today]
+bidoctor dashboard [--days 90] [--no-open]
 bidoctor rules [off | on | set | reset]
 bidoctor mute <key or ID> [--days N | --until DATE] [--reason TEXT]
 bidoctor unmute <key or ID>

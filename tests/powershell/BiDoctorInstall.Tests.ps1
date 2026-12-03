@@ -45,7 +45,7 @@ Describe 'Shortcuts' {
     }
     It 'defines the planned shortcuts' {
         $names = (Get-ShortcutDefinition).Name
-        $names | Should -Be @('Run scan', 'Open latest report', 'Run setup', 'Set Blue Iris user', 'Monitor status', 'Add note')
+        $names | Should -Be @('Run scan', 'Open latest report', 'Open dashboard', 'Run setup', 'Set Blue Iris user', 'Monitor status', 'Add note')
     }
 }
 

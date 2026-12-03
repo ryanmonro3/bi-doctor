@@ -958,7 +958,7 @@
     var bar = document.getElementById("bd-controls");
     bar.textContent = "";
     var group = el("span", { "class": "group" });
-    [["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"]].forEach(function (rg) {
+    Object.keys(doc.ranges).map(function (k) { return [k, doc.ranges[k].label || k]; }).forEach(function (rg) {
       var b = el("button", { type: "button" }, rg[1]);
       if (state.range === rg[0] && !state.view) b.setAttribute("class", "on");
       b.addEventListener("click", function () { state.range = rg[0]; state.view = null; render(); });

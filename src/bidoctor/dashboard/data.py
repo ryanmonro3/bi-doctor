@@ -19,12 +19,14 @@ from bidoctor.monitor.summary import Sample, Series
 SCHEMA = "bi-doctor/dashboard"
 SCHEMA_VERSION = 1
 MINUTE, HOUR, DAY = 60, 3600, 86400
-# name: (seconds covered, step in seconds, from the hourly table)
+# name: (seconds covered, step in seconds, from the hourly table); the longest range can
+# be made longer (build(days=...)), up to the hourly summaries' year.
 RANGES: dict[str, tuple[int, int, bool]] = {
     "24h": (DAY, MINUTE, False),
     "7d": (7 * DAY, 15 * MINUTE, False),
     "30d": (30 * DAY, HOUR, True),
 }
+MIN_DAYS, MAX_DAYS = 8, 365
 # A stretch without samples this long or longer is a gap in coverage.
 GAP_MINUTES = 3
 # Sources whose own gaps are shown (the monitor was running but this source was not seen).
@@ -69,13 +71,19 @@ def build(
     *,
     names: dict[str, str] | None = None,
     connections: dict[str, str] | None = None,
+    days: int = 30,
 ) -> dict[str, Any]:
     """The document for the ranges ending at ``now`` (UTC seconds; default: the newest
     sample). ``names``: subject key -> display name. ``connections``: subject key ->
-    "wifi" or "wired"."""
+    "wifi" or "wired". ``days``: length of the longest range (hourly), 8 to 365."""
+    if not MIN_DAYS <= days <= MAX_DAYS:
+        raise ValueError(f"days must be from {MIN_DAYS} to {MAX_DAYS}")
+    ranges = dict(RANGES)
+    del ranges["30d"]
+    ranges[f"{days}d"] = (days * DAY, HOUR, True)
     latest = store.latest_sample_ts()
     now = int(now if now is not None else (latest + MINUTE if latest else 0))
-    longest = max(span for span, _, _ in RANGES.values())
+    longest = max(span for span, _, _ in ranges.values())
     series = [s for s in store.series_list() if s.metric not in SKIP_METRICS]
     events = [_event(e) for e in store.events(since=now - longest, until=now)]
     return {
@@ -89,7 +97,7 @@ def build(
         "connections": dict(sorted((connections or {}).items())),
         "ranges": {
             name: _range(store, series, now, span, step, hourly)
-            for name, (span, step, hourly) in RANGES.items()
+            for name, (span, step, hourly) in ranges.items()
         },
         "events": [e for e in events if e is not None],
         "notes": [{"ts": n.ts, "text": n.text} for n in store.notes(now - longest, now)],
@@ -130,7 +138,10 @@ def _range(store, series: list[Series], now: int, span: int, step: int, hourly: 
         if s.source == "bilog":
             entry["n"] = n  # AI checks, reconnect attempts: how many, not only the mean
         out.append(entry)
-    return {"from": start, "to": end, "step": step, "points": count, "series": out}
+    days = span // DAY
+    label = "24 hours" if span == DAY else f"{days} days"
+    return {"label": label, "from": start, "to": end, "step": step, "points": count,
+            "series": out}  # fmt: skip
 
 
 def _grid(samples: list[Sample], start: int, step: int, count: int):
@@ -238,13 +249,19 @@ def _findings(store, since: int, until: int) -> list[dict[str, Any]]:
 def _coverage(store, since: int, until: int) -> dict[str, Any]:
     """Where the monitor was not recording at all, and where one source was not seen
     while the monitor ran, as [from, to] stretches (UTC seconds)."""
-    running = store.sample_minutes(since, until)
+    minutes = store.sample_minutes(since, until)
+    # Per-minute samples are kept for the retention period (30 days by default); before
+    # that, an hour with a summary counts as recorded for its whole hour.
+    oldest = minutes[0] if minutes else until
+    older = [h + m * MINUTE for h in store.sample_minutes(since, oldest, hourly=True)
+             for m in range(60) if h + m * MINUTE < oldest]  # fmt: skip
+    running = sorted(set(older) | set(minutes))
     out: dict[str, Any] = {
         "first_sample": running[0] if running else None,
         "monitor_gaps": _gaps(running, since, until),
         "source_gaps": {},
     }
-    present = set(running)
+    present = set(minutes)
     for source in GAP_SOURCES:
         own = store.sample_minutes(since, until, source)
         # Count only gaps while the monitor ran: minutes it recorded something else.

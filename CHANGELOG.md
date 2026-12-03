@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Dashboard (`bidoctor dashboard`, Start menu > bi-doctor > Open dashboard): one page in
+  the browser, made on request from the monitor's store (read only), with graphs over
+  24 hours, 7 days and 30 days (`--days` up to 365): each camera's frame rate, bitrate,
+  ping loss and ping time with stream losses and outages; the router and internet;
+  Blue Iris's CPU, memory, handles and graphics processor use; the PC's committed
+  memory against its limit; AI check times; findings over time; and losses by hour of
+  the day. One time axis and cursor for every chart, drag to zoom, units, legends and an
+  explanation on each chart, summary figures, and a timeline of crashes, starts,
+  settings changes, notes and findings. Gaps in the record are shown as gaps. No web
+  server and nothing loaded from elsewhere: the page is a file with its data inside,
+  also saved as `dashboard.json` (format in `docs/formats.md`).
 
 ## [0.2.0] - 2026-12-01
 ### Added

@@ -130,7 +130,10 @@ midnight to midnight. Kept for a year.
 ## `dashboard.json` (version 1, added in 0.3)
 
 The data the dashboard page draws, built from the monitor's store (read only) by
-`bidoctor dashboard` and written next to `dashboard.html`. Times are UTC seconds.
+`bidoctor dashboard` and written next to `dashboard.html` in
+`reports\dashboard\YYYYMMDD-HHMMSS\` (the last 10 are kept). Copies of the daily
+reports and crash pages in the period are in a `reports` folder next to it. Times are
+UTC seconds.
 Series are dense arrays on each range's own time grid, with `null` where there was no
 data, so a gap is never drawn over.
 
@@ -140,12 +143,13 @@ data, so a gap is never drawn over.
 | `generated_at`, `bi_doctor` | When it was made, and by which bi-doctor version |
 | `now`, `newest_sample` | The end of the ranges, and the newest sample in the store |
 | `names`, `connections` | Subject key to display name, and to `wifi` or `wired` |
-| `ranges` | `24h` (one point a minute), `7d` (15 minutes) and `30d` (an hour): `from`, `to`, `step`, `points`, and `series` |
+| `ranges` | `24h` (one point a minute), `7d` (15 minutes) and `30d` (an hour; `90d` and so on with `--days`): `label`, `from`, `to`, `step`, `points`, and `series` |
 | `ranges.*.series` | Per series: `source`, `subject`, `metric`, `unit`, `values` (mean); `min` and `max` in the 7- and 30-day ranges; `p95` for ping latency; `n` (how many) for log series such as AI check times |
 | `events` | `ts`, `kind`, `subject`, and `data` with only the fields listed for that kind (for example a crash's `signature`, `version` and `uptime_s`). Log lines, addresses and setting values are never included |
 | `notes` | `ts`, `text` |
 | `settings_changes` | `ts`, `kind`, `paths`: which settings changed, never their values |
 | `findings` | Per tracked finding: `key`, `rule_id`, `subject`, `title`, `severity`, `state`, `muted`, `held`, and `spans`: `[opened, resolved]` pairs in the period, `resolved` `null` while still open |
+| `links` | The copied reports in the period: `ts`, `kind` (`daily` or `crash`), `label`, `href` (relative to the page) |
 | `coverage` | `first_sample`; `monitor_gaps` (stretches of 3 minutes or more with no data at all: the monitor was not running); `source_gaps` for `ping`, `api` and `perf` (stretches when the monitor ran but that source gave nothing, such as Blue Iris's web server being down) |
 
 ## `config.json` (version 1)
@@ -181,6 +185,7 @@ defaults, because that would lose your settings.
   reports\scan-YYYYMMDD-HHMMSS\findings.html, findings.json
   reports\crashes\YYYYMMDD-HHMMSS\crash.html, crash.json
   reports\daily\YYYY-MM-DD\daily.html, daily.json
+  reports\dashboard\YYYYMMDD-HHMMSS\dashboard.html, dashboard.json, reports\
   secret\bi-credentials.bin
 ```
 

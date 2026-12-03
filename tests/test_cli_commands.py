@@ -35,7 +35,7 @@ def test_every_command_has_help():
     names = set(sub.choices)
     expected = {"selftest", "scan", "setup", "open", "rules", "discover",
                 "set-credentials", "api-probe", "mute", "unmute", "monitor", "note",
-                "report", *PLANNED}  # fmt: skip
+                "report", "dashboard", *PLANNED}  # fmt: skip
     assert names == expected
     helps = {a.dest: a.help for a in sub._choices_actions}
     assert set(helps) == names
