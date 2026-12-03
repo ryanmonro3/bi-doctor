@@ -257,7 +257,8 @@
       display_reset: [C.amber, "Graphics driver reset"], log_gap: [C.gray, "Possible gap in the Blue Iris log"] } },
   ];
 
-  var state = { range: "24h", view: null, camera: "all", sel: null };
+  var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null };
+  var specs = {}; // chart key -> its spec in the current render, for the large view
   var hooks = [];
   var main = document.getElementById("bd-main");
   var tip = el("div", { "class": "tip" });
@@ -382,10 +383,19 @@
     parent.appendChild(box);
     var lines = spec.lines.filter(function (l) { return l.s && l.s[l.field || "values"]; });
     var unit = spec.unit !== undefined ? spec.unit : (lines[0] ? display(lines[0].s.unit).unit : "");
+    var key = (lines[0] ? lines[0].s.subject + "/" + lines[0].s.metric + "/" : "") + spec.title;
     var head = el("div", { "class": "chead" });
     head.appendChild(el("h4", {}, spec.title + (unit ? " (" + unit + ")" : "")));
+    var right = el("span", { "class": "cright" });
     var readout = el("span", { "class": "cval" }, "");
-    head.appendChild(readout);
+    right.appendChild(readout);
+    if (!spec.large) {
+      specs[key] = spec;
+      var xb = el("button", { type: "button", "class": "xbtn", title: "Show this chart large" }, "Expand");
+      xb.addEventListener("click", function () { state.expanded = key; openLarge(); });
+      right.appendChild(xb);
+    }
+    head.appendChild(right);
     box.appendChild(head);
     if (spec.desc) box.appendChild(el("p", { "class": "cdesc" }, spec.desc));
 
@@ -539,7 +549,7 @@
       sel.setAttribute("width", Math.max(1, x(b) - x(a)));
       sel.setAttribute("visibility", "visible");
     }
-    hooks.push(function (t) {
+    var hook = function (t) {
       if (t === null || t < v[0] || t > v[1]) {
         cur.setAttribute("visibility", "hidden");
         readout.textContent = "";
@@ -548,8 +558,71 @@
       cur.setAttribute("x1", x(t)); cur.setAttribute("x2", x(t));
       cur.setAttribute("visibility", "visible");
       readout.textContent = lines.length ? fmtTime(t) + "  " + fmtNum(valueAt(r, lines[0].vals, t)) + " " + unit : "";
-    });
+    };
+    hooks.push(hook);
+    return hook;
   }
+
+  // ---- one chart, large ------------------------------------------------------------
+
+  var overlay = null, largeHook = null;
+
+  /** Show the chart state.expanded names over the page, large, with the same hover and
+   * zoom. It is rebuilt after every render, so a zoom or a new range keeps it open. */
+  function openLarge() {
+    closeLarge(true);
+    var spec = specs[state.expanded];
+    if (!spec) { state.expanded = null; return; }
+    overlay = el("div", { "class": "overlay", role: "dialog", "aria-modal": "true" });
+    var panel = el("div", { "class": "panel" });
+    var bar = el("div", { "class": "pbar" });
+    var group = el("span", { "class": "group" });
+    Object.keys(doc.ranges).forEach(function (k) {
+      var b = el("button", { type: "button" }, doc.ranges[k].label || k);
+      if (state.range === k && !state.view) b.setAttribute("class", "on");
+      b.addEventListener("click", function () { state.range = k; state.view = null; render(); });
+      group.appendChild(b);
+    });
+    bar.appendChild(group);
+    if (state.view) {
+      var z = el("button", { type: "button", "class": "zoom" }, "Zoom out");
+      z.addEventListener("click", function () { state.view = null; render(); });
+      bar.appendChild(z);
+    }
+    bar.appendChild(el("span", { "class": "hint" }, "Drag across the chart to zoom in. Esc closes."));
+    var close = el("button", { type: "button", "class": "close", title: "Close (Esc)" }, "\u2715");
+    close.addEventListener("click", function () { closeLarge(); });
+    bar.appendChild(close);
+    panel.appendChild(bar);
+    var body = el("div", { "class": "pbody" });
+    var subject = state.expanded.split("/")[0];
+    if (subject.indexOf(":") > 0 && subject.indexOf("process:") !== 0 && subject.indexOf("system:") !== 0) {
+      body.appendChild(el("h3", { "class": "ptitle" }, name(subject)));
+    }
+    panel.appendChild(body);
+    overlay.appendChild(panel);
+    overlay.addEventListener("mousedown", function (evt) { if (evt.target === overlay) closeLarge(); });
+    document.body.appendChild(overlay);
+    document.body.classList.add("noscroll");
+    var large = {};
+    for (var k in spec) large[k] = spec[k];
+    large.large = true;
+    large.height = Math.max(320, Math.round(window.innerHeight * 0.62));
+    largeHook = chart(body, large);
+    close.focus();
+  }
+
+  function closeLarge(keepState) {
+    if (overlay) { overlay.remove(); overlay = null; }
+    if (largeHook) { hooks = hooks.filter(function (h) { return h !== largeHook; }); largeHook = null; }
+    document.body.classList.remove("noscroll");
+    hideTip();
+    if (!keepState) state.expanded = null;
+  }
+
+  document.addEventListener("keydown", function (evt) {
+    if (evt.key === "Escape" && overlay) closeLarge();
+  });
 
   function setCursor(t) { hooks.forEach(function (f) { f(t); }); }
 
@@ -994,7 +1067,9 @@
   }
 
   function render() {
+    closeLarge(true);
     hooks = [];
+    specs = {};
     hideTip();
     main.textContent = "";
     controls();
@@ -1007,11 +1082,17 @@
     findingsSection();
     hoursSection();
     linksSection();
+    if (state.expanded) openLarge();
   }
 
-  // "dashboard.html#7d" opens on that range (links from the daily report can use this).
-  var wanted = (location.hash || "").replace("#", "");
-  if (doc.ranges[wanted]) state.range = wanted;
+  // "dashboard.html#7d" opens on that range, and "#7d&expand=<chart>" with one chart large
+  // (links from the daily report can use this).
+  (location.hash || "").replace("#", "").split("&").forEach(function (part) {
+    if (doc.ranges[part]) state.range = part;
+    if (part.indexOf("expand=") === 0) {
+      try { state.expanded = decodeURIComponent(part.slice(7)); } catch (e) { state.expanded = null; }
+    }
+  });
 
   var resizeTimer = null, lastWidth = main.clientWidth;
   window.addEventListener("resize", function () {

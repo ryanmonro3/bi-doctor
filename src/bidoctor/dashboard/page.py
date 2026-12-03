@@ -78,7 +78,7 @@ margin:4px 0 0 52px}
 .hbox{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .hbox .legend{margin-left:34px}
 ul.notes{margin:8px 0 0 0;padding:0 0 0 20px;font-size:14px;color:#5b21b6}
-.tip{position:fixed;display:none;z-index:10;pointer-events:none;background:#111827;color:#f9fafb;
+.tip{position:fixed;display:none;z-index:30;pointer-events:none;background:#111827;color:#f9fafb;
 border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.25);
 min-width:170px}
 .tiptime{font-weight:600;margin-bottom:4px}
@@ -86,6 +86,26 @@ min-width:170px}
 .tiprow .sw{width:10px;height:10px;border-radius:2px}
 .tiplabel{flex:1;color:#d1d5db}.tipval{font-variant-numeric:tabular-nums}
 noscript p{background:#fff3cd;padding:10px;border:1px solid #e0c36b;margin:12px 20px}
+.cright{display:inline-flex;align-items:center;gap:10px}
+.xbtn{font:inherit;font-size:12px;padding:1px 9px;border:1px solid #cbd5e1;border-radius:6px;
+background:#fff;color:var(--text);cursor:pointer}
+.xbtn:hover{background:#eff6ff;border-color:#93c5fd}
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(17,24,39,.55);display:flex;
+align-items:center;justify-content:center;padding:2vh 2vw}
+.panel{background:#fff;border-radius:12px;width:min(1500px,96vw);max-height:96vh;overflow:auto;
+padding:12px 20px 14px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.pbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 6px}
+.pbar .group{display:inline-flex;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden}
+.pbar button{font:inherit;font-size:14px;padding:4px 12px;border:0;background:#fff;cursor:pointer}
+.pbar .group button+button{border-left:1px solid #cbd5e1}
+.pbar button.on{background:var(--accent);color:#fff}
+.pbar .zoom{border:1px solid #93c5fd;border-radius:8px;background:#eff6ff;color:var(--accent)}
+.pbar .hint{color:var(--muted);font-size:13px}
+.pbar .close{margin-left:auto;font-size:18px;line-height:1;border:1px solid #cbd5e1;
+border-radius:8px;padding:4px 10px}
+.pbody h4{font-size:17px}.ptitle{font-size:19px;margin:2px 0 0}
+.pbody .cdesc{font-size:14px;min-height:0}
+body.noscroll{overflow:hidden}
 """
 
 
