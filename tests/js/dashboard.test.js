@@ -105,3 +105,26 @@ test("only relative report links are allowed", () => {
   assert.ok(!h.safeHref(""));
   assert.ok(!h.safeHref(null));
 });
+
+test("stats: mean, lowest and highest of the values in view", () => {
+  const s = h.stats([1, null, 3, 8, undefined, 2], 0, 5);
+  assert.equal(s.mean, 4);
+  assert.equal(s.max, 8);
+  assert.equal(s.min, 1);
+  assert.equal(s.n, 3);
+  assert.equal(h.stats([null, null], 0, 2).mean, null);
+});
+
+test("overlap counts only the part of each stretch inside the period", () => {
+  assert.equal(h.overlap([[0, 100], [150, 300]], 50, 200), 100);
+  assert.equal(h.overlap([[0, 10]], 20, 30), 0);
+  assert.equal(h.overlap([], 0, 10), 0);
+});
+
+test("worst hour is the hour with the highest value", () => {
+  const p = Array.from({ length: 24 }, () => 1);
+  p[9] = 7;
+  p[13] = null;
+  assert.equal(h.worstHour(p), 9);
+  assert.equal(h.worstHour(Array.from({ length: 24 }, () => null)), null);
+});
