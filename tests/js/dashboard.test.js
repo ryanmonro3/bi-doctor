@@ -44,6 +44,9 @@ test("numbers are short", () => {
   assert.equal(h.fmtNum(2.5), "2.5");
   assert.equal(h.fmtNum(3), "3");
   assert.equal(h.fmtNum(0.0123), "0.012");
+  assert.equal(h.fmtNum(0.00073), "<0.01");
+  assert.equal(h.fmtTick(0.0025), "0.0025");
+  assert.equal(h.fmtTick(50), "50");
   assert.equal(h.fmtNum(12345), "12,345");
 });
 

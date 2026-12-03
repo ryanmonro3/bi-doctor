@@ -91,7 +91,14 @@
     if (a >= 100) return v.toFixed(0);
     if (a >= 10) return v.toFixed(1).replace(/\.0$/, "");
     if (a >= 1) return v.toFixed(2).replace(/0$/, "").replace(/\.0$/, "");
+    if (a < 0.01) return v < 0 ? "-<0.01" : "<0.01"; // a few lost pings in a week, not 0
     return v.toPrecision(2);
+  }
+
+  /** An axis label: like fmtNum, but small round values are shown exactly. */
+  function fmtTick(v) {
+    var a = Math.abs(v);
+    return a > 0 && a < 0.01 ? String(Number(v.toPrecision(2))) : fmtNum(v);
   }
 
   /** How a stored unit is shown: bytes per second as Mbit/s, MB as GB. */
@@ -215,7 +222,7 @@
 
   var helpers = {
     extent: extent, segments: segments, niceTicks: niceTicks, niceMax: niceMax,
-    timeTicks: timeTicks, fmtNum: fmtNum, display: display, scaled: scaled,
+    timeTicks: timeTicks, fmtNum: fmtNum, fmtTick: fmtTick, display: display, scaled: scaled,
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
     hourProfile: hourProfile, countByHour: countByHour, valueAt: valueAt, safeHref: safeHref,
     stats: stats, overlap: overlap, worstHour: worstHour,
@@ -415,7 +422,7 @@
     (spec.bands || []).forEach(function (b) { shade(b[0], b[1], C.outage); });
     niceTicks(0, top, 3).forEach(function (tv) {
       s.appendChild(svg("line", { x1: M.l, x2: M.l + w, y1: y(tv), y2: y(tv), stroke: C.grid }));
-      s.appendChild(svg("text", { x: M.l - 6, y: y(tv) + 4, "text-anchor": "end", "class": "tick" }, fmtNum(tv)));
+      s.appendChild(svg("text", { x: M.l - 6, y: y(tv) + 4, "text-anchor": "end", "class": "tick" }, fmtTick(tv)));
     });
     var tt = timeTicks(v[0], v[1], Math.max(2, Math.floor(w / 110)), offset);
     tt.ticks.forEach(function (ts) {
@@ -896,10 +903,10 @@
       niceTicks(0, top, 2).forEach(function (tv) {
         var yy = t + h - tv / top * h;
         s.appendChild(svg("line", { x1: l, x2: l + w, y1: yy, y2: yy, stroke: C.grid }));
-        s.appendChild(svg("text", { x: l - 4, y: yy + 4, "text-anchor": "end", "class": "tick" }, fmtNum(tv)));
+        s.appendChild(svg("text", { x: l - 4, y: yy + 4, "text-anchor": "end", "class": "tick" }, fmtTick(tv)));
       });
       niceTicks(0, ptop, 2).forEach(function (tv) {
-        s.appendChild(svg("text", { x: l + w + 4, y: t + h - tv / ptop * h + 4, "class": "tick ptick" }, fmtNum(tv) + "%"));
+        s.appendChild(svg("text", { x: l + w + 4, y: t + h - tv / ptop * h + 4, "class": "tick ptick" }, fmtTick(tv) + "%"));
       });
       losses.forEach(function (n, hr) {
         var bh = n / top * h;
