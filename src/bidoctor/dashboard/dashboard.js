@@ -257,7 +257,8 @@
       display_reset: [C.amber, "Graphics driver reset"], log_gap: [C.gray, "Possible gap in the Blue Iris log"] } },
   ];
 
-  var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null };
+  var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null,
+    showResolved: false };
   var specs = {}; // chart key -> its spec in the current render, for the large view
   var hooks = [];
   var main = document.getElementById("bd-main");
@@ -661,7 +662,11 @@
     var c = el("div", { "class": "card" });
     var h = el("div", { "class": "cardhead" });
     h.appendChild(el("h3", {}, title));
-    if (badge) h.appendChild(el("span", { "class": "badge " + badge.toLowerCase().replace(/[^a-z]/g, "") }, badge));
+    if (badge) {
+      var cls = badge.toLowerCase().replace(/[^a-z]/g, "");
+      var icon = cls === "wifi" ? "📶 " : cls === "wired" ? "🔌 " : "";
+      h.appendChild(el("span", { "class": "badge " + cls }, icon + badge));
+    }
     c.appendChild(h);
     if (facts && facts.length) {
       var f = el("div", { "class": "facts" });
@@ -683,7 +688,7 @@
 
   function overview() {
     var v = view(), span = v[1] - v[0];
-    var sec = section("At a glance", "The period shown, from the monitor's record. Hover over any chart " +
+    var sec = section("📊 At a glance", "The period shown, from the monitor's record. Hover over any chart " +
       "for exact values; the cursor follows on every chart, so things that happen together line up.");
     var recorded = 1 - overlap(gaps(), v[0], v[1]) / span;
     var losses = eventsOf(["stream_loss"]);
@@ -721,7 +726,7 @@
   }
 
   function timeline() {
-    var sec = section("Timeline", "What happened when: hover over a mark for details. Grey: the monitor " +
+    var sec = section("🕒 Timeline", "What happened when: hover over a mark for details. Grey: the monitor " +
       "was not recording.");
     var v = view(), W = Math.max(480, main.clientWidth - 32), labW = 140, lane = 26;
     var w = W - labW - M.r, H = LANES.length * lane + 26;
@@ -791,7 +796,7 @@
   function cameraSection() {
     var cams = cameras();
     if (!cams.length) return;
-    var sec = section("Cameras", "One card per camera. Compare the cards: cameras that drop at the same " +
+    var sec = section("📷 Cameras", "One card per camera. Compare the cards: cameras that drop at the same " +
       "times usually share a cause (the Wi-Fi access point, the network), while one camera on its own " +
       "points to that camera or its link.");
     var r = range(), v = view();
@@ -832,7 +837,7 @@
   function networkSection() {
     var devs = subjects("device:");
     if (!devs.length) return;
-    var sec = section("Network", "The router and the internet, measured from this PC. If these are clean " +
+    var sec = section("🌐 Network", "The router and the internet, measured from this PC. If these are clean " +
       "while cameras lose pings, the problem is between the cameras and the network, not the PC or the " +
       "internet connection.");
     devs.forEach(function (d) {
@@ -849,7 +854,7 @@
 
   function blueIrisSection() {
     var p = "process:blueiris", m = "system:memory";
-    var sec = section("Blue Iris and this PC", "Blue Iris's own use of the PC, and the PC's memory. " +
+    var sec = section("🖥️ Blue Iris and this PC", "Blue Iris's own use of the PC, and the PC's memory. " +
       "Committed memory is what programs have reserved, held in RAM or the page file; when it nears the " +
       "limit, Windows grows the page file or programs can fail to get memory.");
     var priv = viewStats(find(p, "private_mb", "perf")), commit = viewStats(find(m, "commit_pct"));
@@ -888,7 +893,7 @@
   function aiSection() {
     var cams = cameras().filter(function (c) { return find(c, "ai_ms", "bilog"); });
     if (!cams.length) return;
-    var sec = section("AI", "Blue Iris's built-in AI, for the cameras that use it. Each alert is checked " +
+    var sec = section("🤖 AI", "Blue Iris's built-in AI, for the cameras that use it. Each alert is checked " +
       "for objects; slow checks delay alerts.");
     var errors = eventsOf(["ai_error"]).map(function (e) { return e.ts; });
     cams.forEach(function (c) {
@@ -908,31 +913,77 @@
 
   function findingsSection() {
     var v = view();
-    var rows = doc.findings.filter(function (f) {
+    var inView = doc.findings.filter(function (f) {
       return f.spans.some(function (sp) { return (sp[1] === null || sp[1] > v[0]) && sp[0] < v[1]; });
-    }).sort(function (a, b) { return (SEV_ORDER[a.severity] || 9) - (SEV_ORDER[b.severity] || 9) || (a.key < b.key ? -1 : 1); });
-    if (!rows.length) return;
-    var sec = section("Findings over time", "Each bar runs from when bi-doctor found a problem to when it " +
-      "was resolved (not seen for 24 hours); a bar to the right edge is still open. Hover for details.");
-    var W = Math.max(480, main.clientWidth - 32), labW = Math.min(340, Math.floor(W * 0.34)), rowH = 24;
-    var w = W - labW - M.r, H = rows.length * rowH + 24;
+    });
+    if (!inView.length) return;
+    var isOpen = function (f) { return f.spans.some(function (sp) { return sp[1] === null; }); };
+    var open = inView.filter(isOpen);
+    var resolved = inView.length - open.length;
+    var sec = section("🔎 Findings over time", "Each bar runs from when bi-doctor found a problem to " +
+      "when it was resolved (not seen for 24 hours); a bar to the right edge is still open. Grouped " +
+      "by what the finding is about. Hover over a bar for details.");
+    var bar = el("div", { "class": "fbar" });
+    var tog = el("label", { "class": "toggle" });
+    var box = el("input", { type: "checkbox" });
+    box.checked = !!state.showResolved;
+    box.addEventListener("change", function () { state.showResolved = box.checked; render(); });
+    tog.appendChild(box);
+    tog.appendChild(document.createTextNode(" Show resolved (" + resolved + ")"));
+    bar.appendChild(el("span", { "class": "fcount" }, open.length + " open"));
+    if (resolved) bar.appendChild(tog);
+    sec.appendChild(bar);
+    var rows = state.showResolved ? inView : open;
+    if (!rows.length) {
+      sec.appendChild(el("p", { "class": "intro" }, "No findings are open now."));
+      return;
+    }
+    // Groups: findings without a subject first ("Blue Iris and this PC"), then by subject.
+    var groups = {}, order = [];
+    rows.forEach(function (f) {
+      var g = f.subject || "";
+      if (!groups[g]) { groups[g] = []; order.push(g); }
+      groups[g].push(f);
+    });
+    order.sort(function (a, b) { return a === "" ? -1 : b === "" ? 1 : a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+    var W = Math.max(480, main.clientWidth - 32), labW = Math.min(460, Math.floor(W * 0.4)), rowH = 24;
+    var w = W - labW - M.r;
+    var lines = [];
+    order.forEach(function (g) {
+      lines.push({ head: g || "Blue Iris and this PC" });
+      groups[g].sort(function (a, b) {
+        return (SEV_ORDER[a.severity] || 9) - (SEV_ORDER[b.severity] || 9) || (a.rule_id < b.rule_id ? -1 : 1);
+      }).forEach(function (f) { lines.push({ f: f }); });
+    });
+    var H = lines.length * rowH + 24;
     var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img" });
     function x(ts) { return labW + (Math.max(v[0], Math.min(v[1], ts)) - v[0]) / (v[1] - v[0]) * w; }
-    var used = {};
-    rows.forEach(function (f, i) {
+    var maxChars = Math.floor((labW - 16) / 6.6);
+    var used = {}, stripe = 0;
+    lines.forEach(function (ln, i) {
       var y0 = i * rowH + 2;
-      s.appendChild(svg("rect", { x: labW, y: y0, width: w, height: rowH - 4, fill: i % 2 ? "#f9fafb" : "#f3f4f6" }));
-      s.appendChild(svg("text", { x: labW - 8, y: y0 + rowH / 2 + 2, "text-anchor": "end", "class": "lane" },
-        f.rule_id + (f.subject ? " · " + f.subject : "") + (f.held ? " (not checked)" : "")));
+      if (ln.head !== undefined) {
+        s.appendChild(svg("text", { x: 4, y: y0 + rowH / 2 + 4, "class": "fgroup" }, ln.head));
+        s.appendChild(svg("line", { x1: 4, x2: W - M.r, y1: y0 + rowH - 2, y2: y0 + rowH - 2, stroke: C.grid }));
+        return;
+      }
+      var f = ln.f;
+      stripe += 1;
+      s.appendChild(svg("rect", { x: labW, y: y0, width: w, height: rowH - 4, fill: stripe % 2 ? "#f9fafb" : "#f3f4f6" }));
+      var label = f.rule_id + "  " + f.title + (f.held ? " (not checked)" : "");
+      if (label.length > maxChars) label = label.slice(0, maxChars - 1) + "…";
+      var lab = svg("text", { x: labW - 8, y: y0 + rowH / 2 + 2, "text-anchor": "end", "class": "lane" }, label);
+      lab.appendChild(svg("title", {}, f.rule_id + ": " + f.title + (f.subject ? " (" + f.subject + ")" : "")));
+      s.appendChild(lab);
       used[f.severity] = 1;
       f.spans.forEach(function (sp) {
         var a = x(sp[0]), b = x(sp[1] === null ? v[1] : sp[1]);
         if (b <= a) return;
-        var bar = svg("rect", { x: a, y: y0 + 3, width: Math.max(3, b - a), height: rowH - 10, rx: 3,
+        var r = svg("rect", { x: a, y: y0 + 3, width: Math.max(3, b - a), height: rowH - 10, rx: 3,
           fill: SEVERITY[f.severity] || C.gray, opacity: f.muted ? 0.35 : 0.9 });
-        bar.appendChild(svg("title", {}, f.title + " (" + f.severity + (f.muted ? ", muted" : "") + ")\n" +
-          fmtTime(sp[0], true) + " to " + (sp[1] === null ? "still open" : fmtTime(sp[1], true))));
-        s.appendChild(bar);
+        r.appendChild(svg("title", {}, f.rule_id + ": " + f.title + " (" + f.severity + (f.muted ? ", muted" : "") +
+          ")\n" + fmtTime(sp[0], true) + " to " + (sp[1] === null ? "still open" : fmtTime(sp[1], true))));
+        s.appendChild(r);
       });
     });
     var tt = timeTicks(v[0], v[1], Math.max(2, Math.floor(w / 110)), offset);
@@ -958,7 +1009,7 @@
     var cams = cameras();
     if (!cams.length) return;
     var v = view();
-    var sec = section("Time of day", "For the period shown, per hour of the day: stream losses (bars) and " +
+    var sec = section("🌗 Time of day", "For the period shown, per hour of the day: stream losses (bars) and " +
       "average ping loss (line). A block of bad hours every day, or spikes at the same hour, points to a " +
       "cause that follows the clock: daylight, something on a timer, or a scheduled job.");
     var grid = el("div", { "class": "hours" });
@@ -1019,7 +1070,7 @@
     // Only relative links to report files next to this page: never a script or web URL.
     var items = doc.links.filter(function (l) { return l.ts >= v[0] && l.ts < v[1] && safeHref(l.href); });
     if (!items.length) return;
-    var sec = section("Reports", "Crash pages and daily reports in this period.");
+    var sec = section("📄 Reports", "Crash pages and daily reports in this period.");
     var ul = el("ul");
     items.forEach(function (l) {
       var li = el("li");

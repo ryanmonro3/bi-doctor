@@ -106,6 +106,9 @@ border-radius:8px;padding:4px 10px}
 .pbody h4{font-size:17px}.ptitle{font-size:19px;margin:2px 0 0}
 .pbody .cdesc{font-size:14px;min-height:0}
 body.noscroll{overflow:hidden}
+.fbar{display:flex;align-items:center;gap:16px;margin:0 0 6px;font-size:14px}
+.fcount{font-weight:600;color:var(--ink)}.toggle{cursor:pointer;color:var(--text)}
+.fgroup{font-size:13.5px;font-weight:650;fill:#111827}
 """
 
 

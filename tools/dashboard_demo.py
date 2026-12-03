@@ -166,11 +166,27 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
         }
         f3 = {"key": "API-001@camera:patio", "rule_id": "API-001", "subject": "Patio",
               "title": "Camera has no signal right now", "severity": "high"}  # fmt: skip
-        st.update_findings([f1], start + DAY)
-        st.update_findings([f1, f2], crash + 900)
-        st.update_findings([f1, f3], crash + 2 * DAY)
-        st.update_findings([f1], crash + 3 * DAY + 3600)
-        st.update_findings([f1], now - 2 * HOUR)
+
+        def f(key, rule, subject, title, severity):
+            return {"key": key, "rule_id": rule, "subject": subject, "title": title,
+                    "severity": severity}  # fmt: skip
+
+        always = [
+            f1,
+            f("SEC-001", "SEC-001", "", "Web server may be reachable from the internet "
+              "without HTTPS", "high"),
+            f("NET-003@camera:garden", "NET-003", "Garden", "High latency or packet loss to "
+              "a device", "high"),
+            f("NET-001@camera:patio", "NET-001", "Patio", "Camera loses its stream often",
+              "medium"),
+            f("API-002@camera:porch", "API-002", "Porch", "Camera sends fewer frames than "
+              "usual", "low"),
+        ]  # fmt: skip
+        st.update_findings(always, start + DAY)
+        st.update_findings(always + [f2], crash + 900)
+        st.update_findings(always + [f3], crash + 2 * DAY)
+        st.update_findings(always, crash + 3 * DAY + 3600)
+        st.update_findings(always, now - 2 * HOUR)
         st.rollup(now)
 
 
