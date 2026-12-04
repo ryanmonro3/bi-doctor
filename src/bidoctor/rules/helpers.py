@@ -49,6 +49,11 @@ def span_line(items) -> str:
     return f"First {first:%Y-%m-%d %H:%M}, last {last:%Y-%m-%d %H:%M} (Blue Iris log time)"
 
 
+def pc_time(ctx: Context, t: datetime) -> str:
+    """A UTC time (crashes, Windows events) as this PC's local time, for evidence lines."""
+    return f"{t.astimezone(ctx.tz) if ctx.tz else t.astimezone():%Y-%m-%d %H:%M}"
+
+
 def window_days(ctx: Context, days: int = WINDOW_DAYS) -> float:
     """Length of the analysed window: the log span, capped at ``days``."""
     if not ctx.logs:

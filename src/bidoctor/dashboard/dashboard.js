@@ -214,6 +214,26 @@
     return best;
   }
 
+  /** The UTC offset (seconds) in force at ts, from [[from_ts, offset], ...] sorted by time;
+   * null when the list is empty. */
+  function offsetAt(offsets, ts) {
+    if (!offsets || !offsets.length) return null;
+    var off = offsets[0][1];
+    for (var i = 0; i < offsets.length && offsets[i][0] <= ts; i++) off = offsets[i][1];
+    return off;
+  }
+
+  /** Which findings to list for a period: seen at or after the cutoff, or still open but
+   * not checked lately (held). Sorted by severity, then most recently seen. */
+  function findingsSeen(findings, cutoff, order) {
+    return findings.filter(function (f) {
+      return (f.last_seen !== undefined && f.last_seen >= cutoff) || (f.held && f.state === "open");
+    }).sort(function (a, b) {
+      return ((order[a.severity] !== undefined ? order[a.severity] : 9) -
+        (order[b.severity] !== undefined ? order[b.severity] : 9)) || (b.last_seen - a.last_seen);
+    });
+  }
+
   /** A link target the page may use: a relative path, no scheme, no leading slash. */
   function safeHref(href) {
     return typeof href === "string" && href.length > 0 && !/^[a-z][a-z0-9+.-]*:/i.test(href) &&
@@ -225,7 +245,8 @@
     timeTicks: timeTicks, fmtNum: fmtNum, fmtTick: fmtTick, display: display, scaled: scaled,
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
     hourProfile: hourProfile, countByHour: countByHour, valueAt: valueAt, safeHref: safeHref,
-    stats: stats, overlap: overlap, worstHour: worstHour,
+    stats: stats, overlap: overlap, worstHour: worstHour, offsetAt: offsetAt,
+    findingsSeen: findingsSeen,
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -258,7 +279,7 @@
   ];
 
   var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null,
-    showResolved: false };
+    findWindow: 86400 };
   var specs = {}; // chart key -> its spec in the current render, for the large view
   var hooks = [];
   var main = document.getElementById("bd-main");
@@ -283,17 +304,27 @@
     return doc.names[subject] || subject.split(":").slice(1).join(":") || subject;
   }
 
-  function hourOf(ts) { return new Date(ts * 1000).getHours(); }
+  var TZ = doc.timezone || {};
 
-  function offset(ts) { return -new Date(ts * 1000).getTimezoneOffset() * 60; }
+  /** The Blue Iris PC's UTC offset at ts (from the document), or this browser's. */
+  function offset(ts) {
+    var off = offsetAt(TZ.offsets, ts);
+    return off === null ? -new Date(ts * 1000).getTimezoneOffset() * 60 : off;
+  }
+
+  /** A Date whose UTC fields are the Blue Iris PC's local time at ts. */
+  function local(ts) { return new Date((ts + offset(ts)) * 1000); }
+
+  function hourOf(ts) { return local(ts).getUTCHours(); }
+
 
   function two(n) { return ("0" + n).slice(-2); }
 
   function fmtTime(ts, withDate) {
-    var d = new Date(ts * 1000);
-    var hm = two(d.getHours()) + ":" + two(d.getMinutes());
+    var d = local(ts);
+    var hm = two(d.getUTCHours()) + ":" + two(d.getUTCMinutes());
     if (!withDate) return hm;
-    return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + hm;
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" }) + " " + hm;
   }
 
   function fmtDuration(s) {
@@ -912,97 +943,78 @@
   }
 
   function findingsSection() {
-    var v = view();
-    var inView = doc.findings.filter(function (f) {
-      return f.spans.some(function (sp) { return (sp[1] === null || sp[1] > v[0]) && sp[0] < v[1]; });
+    var sec = section("🔎 Findings", "Problems bi-doctor's checks saw in the period you choose: still " +
+      "open, or seen and since resolved (not seen for 24 hours). The checks run every 15 minutes.");
+    var now = doc.newest_sample || doc.now;
+    var longest = range().to - range().from;
+    Object.keys(doc.ranges).forEach(function (k) {
+      longest = Math.max(longest, doc.ranges[k].to - doc.ranges[k].from);
     });
-    if (!inView.length) return;
-    var isOpen = function (f) { return f.spans.some(function (sp) { return sp[1] === null; }); };
-    var open = inView.filter(isOpen);
-    var resolved = inView.length - open.length;
-    var sec = section("🔎 Findings over time", "Each bar runs from when bi-doctor found a problem to " +
-      "when it was resolved (not seen for 24 hours); a bar to the right edge is still open. Grouped " +
-      "by what the finding is about. Hover over a bar for details.");
+    var windows = [[3600, "1 hour"], [3 * 3600, "3 hours"], [12 * 3600, "12 hours"], [DAY, "24 hours"],
+      [7 * DAY, "7 days"], [30 * DAY, "30 days"]].filter(function (wn) { return wn[0] <= longest + 3600; });
+    if (longest > 30 * DAY + 3600) windows.push([longest, fmtDuration(longest)]);
     var bar = el("div", { "class": "fbar" });
-    var tog = el("label", { "class": "toggle" });
-    var box = el("input", { type: "checkbox" });
-    box.checked = !!state.showResolved;
-    box.addEventListener("change", function () { state.showResolved = box.checked; render(); });
-    tog.appendChild(box);
-    tog.appendChild(document.createTextNode(" Show resolved (" + resolved + ")"));
-    bar.appendChild(el("span", { "class": "fcount" }, open.length + " open"));
-    if (resolved) bar.appendChild(tog);
+    bar.appendChild(el("span", { "class": "flab" }, "Seen in the last"));
+    var group = el("span", { "class": "group" });
+    windows.forEach(function (wn) {
+      var b = el("button", { type: "button" }, wn[1]);
+      if (state.findWindow === wn[0]) b.setAttribute("class", "on");
+      b.addEventListener("click", function () { state.findWindow = wn[0]; render(); });
+      group.appendChild(b);
+    });
+    bar.appendChild(group);
     sec.appendChild(bar);
-    var rows = state.showResolved ? inView : open;
-    if (!rows.length) {
-      sec.appendChild(el("p", { "class": "intro" }, "No findings are open now."));
-      return;
-    }
-    // Groups: findings without a subject first ("Blue Iris and this PC"), then by subject.
-    var groups = {}, order = [];
-    rows.forEach(function (f) {
-      var g = f.subject || "";
-      if (!groups[g]) { groups[g] = []; order.push(g); }
-      groups[g].push(f);
+
+    var list = findingsSeen(doc.findings, now - state.findWindow, SEV_ORDER);
+    var open = list.filter(function (f) { return f.state === "open"; }).length;
+    var bySev = {};
+    list.forEach(function (f) { bySev[f.severity] = (bySev[f.severity] || 0) + 1; });
+    var parts = ["high", "medium", "low", "info"].filter(function (s) { return bySev[s]; })
+      .map(function (s) { return bySev[s] + " " + s; });
+    var label = windows.filter(function (wn) { return wn[0] === state.findWindow; })[0];
+    sec.appendChild(el("p", { "class": "fsum" }, list.length
+      ? list.length + " finding" + (list.length === 1 ? "" : "s") + " seen in the last " +
+        (label ? label[1] : fmtDuration(state.findWindow)) + ": " + parts.join(", ") + ". " +
+        open + " still open."
+      : "No findings seen in the last " + (label ? label[1] : fmtDuration(state.findWindow)) + "."));
+    if (!list.length) return;
+
+    var table = el("table", { "class": "flist" });
+    var head = el("tr");
+    ["", "Finding", "About", "Status", "Started", "Last seen", "Came back"].forEach(function (h) {
+      head.appendChild(el("th", {}, h));
     });
-    order.sort(function (a, b) { return a === "" ? -1 : b === "" ? 1 : a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
-    var W = Math.max(480, main.clientWidth - 32), labW = Math.min(460, Math.floor(W * 0.4)), rowH = 24;
-    var w = W - labW - M.r;
-    var lines = [];
-    order.forEach(function (g) {
-      lines.push({ head: g || "Blue Iris and this PC" });
-      groups[g].sort(function (a, b) {
-        return (SEV_ORDER[a.severity] || 9) - (SEV_ORDER[b.severity] || 9) || (a.rule_id < b.rule_id ? -1 : 1);
-      }).forEach(function (f) { lines.push({ f: f }); });
-    });
-    var H = lines.length * rowH + 24;
-    var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img" });
-    function x(ts) { return labW + (Math.max(v[0], Math.min(v[1], ts)) - v[0]) / (v[1] - v[0]) * w; }
-    var maxChars = Math.floor((labW - 16) / 6.6);
-    var used = {}, stripe = 0;
-    lines.forEach(function (ln, i) {
-      var y0 = i * rowH + 2;
-      if (ln.head !== undefined) {
-        s.appendChild(svg("text", { x: 4, y: y0 + rowH / 2 + 4, "class": "fgroup" }, ln.head));
-        s.appendChild(svg("line", { x1: 4, x2: W - M.r, y1: y0 + rowH - 2, y2: y0 + rowH - 2, stroke: C.grid }));
-        return;
+    table.appendChild(head);
+    list.forEach(function (f) {
+      var tr = el("tr", { "class": f.state === "open" ? "open" : "resolved" });
+      var sev = el("td");
+      var badge = el("span", { "class": "sev" }, f.severity);
+      badge.style.background = SEVERITY[f.severity] || C.gray;
+      sev.appendChild(badge);
+      tr.appendChild(sev);
+      var what = el("td", { "class": "fwhat" });
+      what.appendChild(el("div", { "class": "ftitle" }, f.title));
+      what.appendChild(el("div", { "class": "fid" }, f.rule_id + (f.muted ? " · muted" : "")));
+      tr.appendChild(what);
+      tr.appendChild(el("td", {}, f.subject || "Blue Iris and this PC"));
+      var status = el("td");
+      if (f.state === "open") {
+        status.appendChild(el("span", { "class": "dot on" }));
+        status.appendChild(document.createTextNode(f.held ? " Open (not checked lately)" : " Open now"));
+      } else {
+        status.appendChild(el("span", { "class": "dot" }));
+        status.appendChild(document.createTextNode(" Resolved" + (f.resolved_at ? " " + fmtTime(f.resolved_at, true) : "")));
       }
-      var f = ln.f;
-      stripe += 1;
-      s.appendChild(svg("rect", { x: labW, y: y0, width: w, height: rowH - 4, fill: stripe % 2 ? "#f9fafb" : "#f3f4f6" }));
-      var label = f.rule_id + "  " + f.title + (f.held ? " (not checked)" : "");
-      if (label.length > maxChars) label = label.slice(0, maxChars - 1) + "…";
-      var lab = svg("text", { x: labW - 8, y: y0 + rowH / 2 + 2, "text-anchor": "end", "class": "lane" }, label);
-      lab.appendChild(svg("title", {}, f.rule_id + ": " + f.title + (f.subject ? " (" + f.subject + ")" : "")));
-      s.appendChild(lab);
-      used[f.severity] = 1;
-      f.spans.forEach(function (sp) {
-        var a = x(sp[0]), b = x(sp[1] === null ? v[1] : sp[1]);
-        if (b <= a) return;
-        var r = svg("rect", { x: a, y: y0 + 3, width: Math.max(3, b - a), height: rowH - 10, rx: 3,
-          fill: SEVERITY[f.severity] || C.gray, opacity: f.muted ? 0.35 : 0.9 });
-        r.appendChild(svg("title", {}, f.rule_id + ": " + f.title + " (" + f.severity + (f.muted ? ", muted" : "") +
-          ")\n" + fmtTime(sp[0], true) + " to " + (sp[1] === null ? "still open" : fmtTime(sp[1], true))));
-        s.appendChild(r);
-      });
+      tr.appendChild(status);
+      tr.appendChild(el("td", { "class": "num" }, f.first_seen ? fmtTime(f.first_seen, true) : "–"));
+      tr.appendChild(el("td", { "class": "num" }, f.last_seen ? fmtTime(f.last_seen, true) : "–"));
+      var back = (f.times_opened || 1) - 1;
+      tr.appendChild(el("td", { "class": "num" }, back ? back + (back === 1 ? " time" : " times") : "–"));
+      table.appendChild(tr);
     });
-    var tt = timeTicks(v[0], v[1], Math.max(2, Math.floor(w / 110)), offset);
-    tt.ticks.forEach(function (ts) {
-      s.appendChild(svg("text", { x: x(ts), y: H - 6, "text-anchor": "middle", "class": "tick" },
-        fmtTime(ts, tt.step >= DAY || hourOf(ts) === 0)));
-    });
-    sec.appendChild(s);
-    var leg = el("div", { "class": "legend" });
-    ["high", "medium", "low", "info"].forEach(function (sv) {
-      if (!used[sv]) return;
-      var it = el("span", { "class": "li" });
-      var sw = el("span", { "class": "sw area" });
-      sw.style.background = SEVERITY[sv];
-      it.appendChild(sw);
-      it.appendChild(document.createTextNode(sv));
-      leg.appendChild(it);
-    });
-    sec.appendChild(leg);
+    var wrap = el("div", { "class": "card flcard" });
+    wrap.appendChild(table);
+    sec.appendChild(wrap);
   }
 
   function hoursSection() {
@@ -1085,7 +1097,8 @@
   function controls() {
     document.getElementById("bd-meta").textContent = "Data from the monitor up to " +
       (doc.newest_sample ? fmtTime(doc.newest_sample, true) : "–") + ", made " +
-      fmtTime(Date.parse(doc.generated_at) / 1000, true) + ". Times are this PC's local time.";
+      fmtTime(Date.parse(doc.generated_at) / 1000, true) + ". Times are the Blue Iris PC's local " +
+      "time" + (TZ.name ? " (" + TZ.name + ")" : "") + ".";
     var bar = document.getElementById("bd-controls");
     bar.textContent = "";
     var group = el("span", { "class": "group" });

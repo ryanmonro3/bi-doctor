@@ -100,6 +100,7 @@ def build(
             for name, (span, step, hourly) in ranges.items()
         },
         "events": [e for e in events if e is not None],
+        "timezone": timezone_info(now - longest, now),
         "notes": [{"ts": n.ts, "text": n.text} for n in store.notes(now - longest, now)],
         "settings_changes": _settings(store, now - longest, now),
         "findings": _findings(store, now - longest, now),
@@ -241,9 +242,22 @@ def _findings(store, since: int, until: int) -> list[dict[str, Any]]:
         out.append({
             "key": key, "rule_id": f.rule_id, "subject": f.subject, "title": f.title,
             "severity": f.severity, "state": f.state, "muted": f.muted, "spans": spans,
-            "held": f.held or None,
+            "held": f.held or None, "first_seen": f.first_seen, "last_seen": f.last_seen,
+            "resolved_at": f.resolved_at, "times_opened": f.times_opened,
         })  # fmt: skip
     return out
+
+
+def timezone_info(since: int, until: int) -> dict[str, Any]:
+    """This PC's time zone over the period: its name and each UTC offset from the moment
+    it starts, so the page shows this PC's local time even when opened on another PC, and
+    a daylight-saving change in the period lands at the right moment."""
+    changes: list[list[int]] = []
+    for ts in range(since // HOUR * HOUR, until + HOUR, HOUR):
+        off = int(datetime.fromtimestamp(ts).astimezone().utcoffset().total_seconds())
+        if not changes or changes[-1][1] != off:
+            changes.append([ts, off])
+    return {"name": datetime.fromtimestamp(until).astimezone().tzname(), "offsets": changes}
 
 
 def _coverage(store, since: int, until: int) -> dict[str, Any]:

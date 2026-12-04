@@ -9,6 +9,7 @@ elsewhere, so the page works offline and sends nothing anywhere.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from html import escape
 from importlib import resources
 from typing import Any
@@ -107,8 +108,27 @@ border-radius:8px;padding:4px 10px}
 .pbody .cdesc{font-size:14px;min-height:0}
 body.noscroll{overflow:hidden}
 .fbar{display:flex;align-items:center;gap:16px;margin:0 0 6px;font-size:14px}
-.fcount{font-weight:600;color:var(--ink)}.toggle{cursor:pointer;color:var(--text)}
-.fgroup{font-size:13.5px;font-weight:650;fill:#111827}
+.flab{font-size:14px;color:var(--text)}
+.fbar .group{display:inline-flex;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden}
+.fbar button{font:inherit;font-size:13.5px;padding:4px 12px;border:0;background:#fff;cursor:pointer}
+.fbar .group button+button{border-left:1px solid #cbd5e1}
+.fbar button.on{background:var(--accent);color:#fff}
+.fsum{margin:2px 0 8px;font-size:14px;color:var(--text)}
+.flcard{padding:4px 0;overflow-x:auto}
+table.flist{width:100%;border-collapse:collapse;font-size:14px}
+.flist th{text-align:left;font-size:12.5px;font-weight:600;color:var(--muted);
+padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.flist td{padding:9px 12px;border-bottom:1px solid #f1f2f4;vertical-align:top}
+.flist tr:last-child td{border-bottom:0}.flist tr.resolved td{color:var(--muted)}
+.flist .num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ftitle{color:var(--ink);font-weight:600}
+.flist tr.resolved .ftitle{color:var(--text);font-weight:500}
+.fid{font-size:12.5px;color:var(--muted)}
+.sev{display:inline-block;min-width:58px;text-align:center;color:#fff;border-radius:999px;
+font-size:12px;padding:2px 8px;text-transform:capitalize}
+.flist tr.resolved .sev{opacity:.55}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#9ca3af}
+.dot.on{background:#dc2626}
 """
 
 
@@ -127,7 +147,12 @@ def embed(doc: dict[str, Any]) -> str:
 
 
 def render(doc: dict[str, Any]) -> str:
-    made = escape(str(doc.get("generated_at") or ""))
+    try:
+        made = escape(
+            f"{datetime.fromisoformat(str(doc.get('generated_at'))).astimezone():%Y-%m-%d %H:%M}"
+        )
+    except ValueError:
+        made = ""
     return "".join([
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         f"<meta http-equiv='Content-Security-Policy' content=\"{CSP}\">",
@@ -135,7 +160,7 @@ def render(doc: dict[str, Any]) -> str:
         "<title>bi-doctor dashboard</title>",
         f"<style>{CSS}</style></head><body>",
         "<header><h1>bi-doctor dashboard</h1>",
-        f"<p id='bd-meta'>Made {made} (UTC).</p><div id='bd-controls'></div></header>",
+        f"<p id='bd-meta'>Made {made} (this PC's time).</p><div id='bd-controls'></div></header>",
         "<noscript><p>This page needs JavaScript to draw its charts. The same data is in "
         "dashboard.json next to this page.</p></noscript>",
         "<main id='bd-main'></main>",

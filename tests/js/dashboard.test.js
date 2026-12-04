@@ -131,3 +131,25 @@ test("worst hour is the hour with the highest value", () => {
   assert.equal(h.worstHour(p), 9);
   assert.equal(h.worstHour(Array.from({ length: 24 }, () => null)), null);
 });
+
+test("the offset in force at a time, across a clock change", () => {
+  const offs = [[0, -14400], [1000, -18000]];
+  assert.equal(h.offsetAt(offs, -50), -14400); // before the list: its first offset
+  assert.equal(h.offsetAt(offs, 999), -14400);
+  assert.equal(h.offsetAt(offs, 1000), -18000);
+  assert.equal(h.offsetAt([], 5), null);
+  assert.equal(h.offsetAt(undefined, 5), null);
+});
+
+test("findings seen in a period: by severity, then most recently seen", () => {
+  const order = { high: 0, medium: 1, low: 2, info: 3 };
+  const f = [
+    { key: "a", severity: "low", last_seen: 900, state: "open" },
+    { key: "b", severity: "high", last_seen: 500, state: "resolved" },
+    { key: "c", severity: "high", last_seen: 950, state: "open" },
+    { key: "d", severity: "medium", last_seen: 100, state: "resolved" }, // too old
+    { key: "e", severity: "medium", last_seen: 50, state: "open", held: "no log" }, // held: listed
+  ];
+  assert.deepEqual(h.findingsSeen(f, 400, order).map((x) => x.key), ["c", "b", "e", "a"]);
+  assert.deepEqual(h.findingsSeen(f, 2000, order).map((x) => x.key), ["e"]);
+});

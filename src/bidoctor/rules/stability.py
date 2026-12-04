@@ -8,7 +8,14 @@ from datetime import UTC, datetime, timedelta
 from statistics import median
 
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import count_by, plural, recent_items, span_line, sysinfo_section
+from bidoctor.rules.helpers import (
+    count_by,
+    pc_time,
+    plural,
+    recent_items,
+    span_line,
+    sysinfo_section,
+)
 
 CAT = "Stability"
 WINDOW = timedelta(days=30)
@@ -197,7 +204,7 @@ def same_signature(ctx: Context):
     dumps = sysinfo_section(ctx, "local_dumps")
     ev = [
         f"{n} of {len(recent)} recent crashes ({share:.0%}) at {sig}",
-        f"First {same[0].time:%Y-%m-%d %H:%M} UTC, last {same[-1].time:%Y-%m-%d %H:%M} UTC",
+        f"First {pc_time(ctx, same[0].time)}, last {pc_time(ctx, same[-1].time)} (this PC's time)",
         f"Version {same[-1].app_version}",
     ]
     others = sorted(((s, k) for s, k in counts.items() if s != sig), key=lambda x: -x[1])[:3]
@@ -235,7 +242,7 @@ def unexpected_shutdown(ctx: Context):
             Severity.HIGH,
             f"Windows restarted without shutting down cleanly {len(bad)} times in 30 days "
             "(power loss, a hard hang or a blue screen).",
-            evidence=[f"{s.time:%Y-%m-%d %H:%M} UTC ({s.detail})" for s in bad[-5:]],
+            evidence=[f"{pc_time(ctx, s.time)} ({s.detail}; this PC's time)" for s in bad[-5:]],
             fix=[
                 "Check the power supply and consider a UPS.",
                 "Look in Event Viewer > System around these times for BugCheck (blue "

@@ -178,3 +178,24 @@ def test_samples_grid_weights_by_count_and_keeps_extremes(store):
     a, b = store.samples_grid(NOW, NOW + 30 * MIN, 15 * MIN)
     assert (a.ts, a.n, a.value, a.min, a.max, a.p95) == (NOW, 4, 17.5, 9.0, 25.0, 24.0)
     assert (b.ts, b.n, b.value) == (NOW + 15 * MIN, 2, 5.0)
+
+
+def test_the_time_zone_is_in_the_document(store):
+    fill(store)
+    tz = build(store, NOW)["timezone"]
+    assert tz["name"] and tz["offsets"] and tz["offsets"][0][0] <= NOW - 30 * DAY
+    assert all(isinstance(o, int) for _, o in tz["offsets"])
+    assert [t for t, _ in tz["offsets"]] == sorted(t for t, _ in tz["offsets"])
+
+
+def test_findings_carry_when_they_were_seen(store):
+    fill(store)
+    f = {"key": "NET-003@camera:gate", "rule_id": "NET-003", "subject": "Gate",
+         "title": "High latency", "severity": "medium"}  # fmt: skip
+    store.update_findings([f], NOW - 2 * DAY + HOUR)
+    store.update_findings([], NOW - DAY + 2 * HOUR)
+    store.update_findings([f], NOW - 3 * HOUR)
+    (t,) = build(store, NOW)["findings"]
+    # first_seen is when this occurrence started: the store resets it when a finding comes back.
+    assert t["first_seen"] == NOW - 3 * HOUR and t["last_seen"] == NOW - 3 * HOUR
+    assert t["times_opened"] == 2 and t["state"] == "open"

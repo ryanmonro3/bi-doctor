@@ -148,7 +148,8 @@ data, so a gap is never drawn over.
 | `events` | `ts`, `kind`, `subject`, and `data` with only the fields listed for that kind (for example a crash's `signature`, `version` and `uptime_s`). Log lines, addresses and setting values are never included |
 | `notes` | `ts`, `text` |
 | `settings_changes` | `ts`, `kind`, `paths`: which settings changed, never their values |
-| `findings` | Per tracked finding: `key`, `rule_id`, `subject`, `title`, `severity`, `state`, `muted`, `held`, and `spans`: `[opened, resolved]` pairs in the period, `resolved` `null` while still open |
+| `findings` | Per tracked finding: `key`, `rule_id`, `subject`, `title`, `severity`, `state`, `muted`, `held`, `first_seen` (when the current or last occurrence started), `last_seen`, `resolved_at`, `times_opened`, and `spans`: `[opened, resolved]` pairs in the period, `resolved` `null` while still open |
+| `timezone` | The Blue Iris PC's time zone: `name`, and `offsets`, `[from, UTC offset in seconds]` for each offset in force during the period, so the page shows that PC's local time wherever it is opened |
 | `links` | The copied reports in the period: `ts`, `kind` (`daily` or `crash`), `label`, `href` (relative to the page) |
 | `coverage` | `first_sample`; `monitor_gaps` (stretches of 3 minutes or more with no data at all: the monitor was not running); `source_gaps` for `ping`, `api` and `perf` (stretches when the monitor ran but that source gave nothing, such as Blue Iris's web server being down) |
 

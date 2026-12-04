@@ -501,7 +501,8 @@ def format_system(rep) -> str:
     unplanned = h.unplanned()
     lines = ["Blue Iris crashes (Windows Application log)"]
     if h.first_event:
-        lines.append(f"  Events cover {h.first_event:%Y-%m-%d} to {h.last_event:%Y-%m-%d} (UTC)")
+        first, last = h.first_event.astimezone(), h.last_event.astimezone()
+        lines.append(f"  Events cover {first:%Y-%m-%d} to {last:%Y-%m-%d} (this PC's time)")
     lines.append(
         f"  {len(unplanned)} crashes, {len(h.crashes) - len(unplanned)} during a Windows shutdown"
     )

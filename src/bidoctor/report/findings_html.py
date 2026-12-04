@@ -49,6 +49,16 @@ def _build_text(data: dict[str, Any]) -> str:
     return f"{version} (build {commit})"
 
 
+def _local(iso: Any) -> str:
+    """An ISO time from findings.json (UTC) as this PC's local time."""
+    from datetime import datetime
+
+    try:
+        return f"{datetime.fromisoformat(str(iso)).astimezone():%Y-%m-%d %H:%M}"
+    except ValueError:
+        return str(iso or "")[:19]
+
+
 def render(data: dict[str, Any]) -> str:
     counts = data.get("counts", {})
     parts = [
@@ -59,7 +69,7 @@ def render(data: dict[str, Any]) -> str:
         "<h1>bi-doctor scan</h1>",
         f"<p class='meta'>Blue Iris {escape(str(data.get('blue_iris_version') or '?'))}, "
         f"{escape(str(data.get('cameras', 0)))} cameras. "
-        f"Scanned {escape(str(data.get('started', ''))[:19])} UTC "
+        f"Scanned {escape(_local(data.get('started')))} (this PC's time) "
         f"with bi-doctor {escape(_build_text(data))}.</p>",
         "<p class='counts'>"
         + "".join(

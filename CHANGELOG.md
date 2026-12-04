@@ -5,14 +5,21 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Times are shown in the PC's local time everywhere: the scan report's header, crash and
+  Windows shutdown times in STB-002 and STB-003, and `bidoctor discover` used UTC. The
+  dashboard embeds the Blue Iris PC's time zone, so a copy opened on another PC still
+  shows that PC's local time.
+
 ### Added
 - Dashboard (`bidoctor dashboard`, Start menu > bi-doctor > Open dashboard): one page in
   the browser, made on request from the monitor's store (read only), with graphs over
   24 hours, 7 days and 30 days (`--days` up to 365): each camera's frame rate, bitrate,
   ping loss and ping time with stream losses and outages; the router and internet;
   Blue Iris's CPU, memory, handles and graphics processor use; the PC's committed
-  memory against its limit; AI check times; findings over time; and losses by hour of
-  the day. One time axis and cursor for every chart, drag to zoom, an Expand button that
+  memory against its limit; AI check times; the findings seen in a chosen period (the
+  last hour to 30 days: open or resolved, when each started and was last seen, and how
+  often it came back); and losses by hour of the day. One time axis and cursor for every chart, drag to zoom, an Expand button that
   shows a chart large (with its own range buttons; Esc closes), units, legends and an
   explanation on each chart, summary figures, and a timeline of crashes, starts,
   settings changes, notes and findings. Gaps in the record are shown as gaps. No web
