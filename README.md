@@ -92,9 +92,10 @@ administrator rights, because bi-doctor's data is readable only by administrator
 
 | Shortcut | What it does |
 |---|---|
-| ⚙️ **Run setup** | Tag each camera as wired or Wi-Fi and set your location (used to tell day from night). Do this first. Setup ends by offering to install the monitor. |
+| ⚙️ **Run setup** | Tag each camera as wired or Wi-Fi, give your ZIP code (or latitude and longitude outside the US; used to tell day from night) and choose a 12- or 24-hour clock. Do this first. Setup ends by offering to install the monitor. |
 | 🔍 **Run scan** | Checks Blue Iris, Windows and the cameras. About 1½ minutes, mostly a 60-second network test. |
 | 📄 **Open latest report** | Opens the last scan's report in your browser. |
+| 📊 **Open dashboard** | Graphs of the monitor's record in your browser (see [the dashboard](#-the-dashboard)). Needs the monitor. |
 | 👤 **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
 | 📈 **Monitor status** | Whether the monitor is running, what it has recorded, and the open findings with when each was first and last seen. |
 | 📝 **Add note** | Puts a timestamped note on the monitor's timeline, for example "moved the access point", so you can match a change to what happened next. |
@@ -175,10 +176,33 @@ What you get from it:
   usually sends, not with the highest rate Blue Iris has ever seen. `bidoctor scan`
   uses the same history when the monitor is installed.
 - **📝 Notes.** `bidoctor note "new PoE switch"` puts your changes on the same timeline.
-- **📊 Dashboard** *(coming in 0.3)*. Start menu > bi-doctor > Open dashboard: graphs of
-  every camera, the network, Blue Iris and the PC's memory over 24 hours, 7 days or 30
-  days, on one time axis with crashes, updates and your notes, made on request from the
-  monitor's data.
+
+## 📊 The dashboard
+
+**Start > bi-doctor > Open dashboard** shows the monitor's record in your browser:
+every camera, the network, Blue Iris and the PC over the last 24 hours, 7 days or 30
+days (`bidoctor dashboard --days 90` for longer).
+
+![The dashboard's overview: figures for the period, gauges and the timeline](docs/images/dashboard-overview.png)
+
+- **One time axis.** Hover over any chart and the cursor follows on all of them, so
+  things that happen together line up. Drag across a chart to zoom in; **Expand**
+  shows one chart large.
+- **At a glance:** crashes, stream losses, outages and open findings for the period,
+  and gauges for memory, CPU, the graphics processor and each recording drive.
+- **Timeline:** crashes, Blue Iris starts and updates, settings changes, your notes,
+  findings, Windows events and Blue Iris database errors.
+- **Per camera:** frame rate, bitrate, ping loss and ping time, with stream losses and
+  outages marked, and which hours of the day the losses fall in.
+- **Findings** seen in a period you choose, from the last hour to 30 days.
+- Light or dark (follows Windows, or choose), and a 12- or 24-hour clock.
+
+![A camera's charts in dark mode: daytime ping loss on Wi-Fi](docs/images/dashboard-cameras-dark.png)
+
+The page is a file made on request, with its data inside: no web server, nothing
+loaded from the internet. Gaps in the record are shown as gaps, never drawn over.
+The same data is saved as `dashboard.json` next to the page
+([format](docs/formats.md)). The pictures above use made-up cameras.
 
 ## ⌨️ Command line
 
@@ -227,9 +251,10 @@ Treat them like your Blue Iris settings before sharing them.
 |---|---|---|
 | **0.1** | Scan and findings | ✅ released |
 | **0.2** | Background monitor, crash pages, daily reports, findings over time | ✅ released |
-| **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | 🗓️ next |
-| **0.4** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
-| **0.5** | Optional email alerts and a daily summary | 🗓️ planned |
+| **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | 🧪 being released |
+| **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | 🗓️ next |
+| **0.5** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
+| **0.6** | Optional email alerts and a daily summary | 🗓️ planned |
 
 Details and later ideas are in the [roadmap](ROADMAP.md).
 

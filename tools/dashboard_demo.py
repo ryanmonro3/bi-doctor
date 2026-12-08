@@ -208,7 +208,8 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
 
 
 def main() -> int:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.gettempdir()) / "bi-doctor-demo"
+    args = [a for a in sys.argv[1:] if a != "--utc"]
+    out = Path(args[0]) if args else Path(tempfile.gettempdir()) / "bi-doctor-demo"
     out.mkdir(parents=True, exist_ok=True)
     db = out / "demo-monitor.db"
     for suffix in ("", "-wal", "-shm"):
@@ -221,6 +222,8 @@ def main() -> int:
     conns = {k: v[1] for k, v in CAMERAS.items()}
     with Store(db, readonly=True) as st:
         doc = data.build(st, now, names=names, connections=conns)
+    if "--utc" in sys.argv:  # screenshots for the README: no hint of this PC's time zone
+        doc["timezone"] = {"name": "UTC", "offsets": [[now - 400 * 86400, 0]]}
     html = page.render(doc)
     t2 = time.perf_counter()
     target = out / "dashboard.html"

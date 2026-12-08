@@ -32,15 +32,25 @@
   spikes, daylight or not, cameras that share the hours
 - Frame rates compared with what each camera usually sends (API-002)
 - Tested for a week on a real Blue Iris PC
-## 🗓️ v0.3 — Dashboard
+## 🧪 v0.3 — Dashboard
 - A page in your browser, made on request from the monitor's data (`bidoctor
-  dashboard` or a Start menu shortcut); no web server or open port. A local web
-  server with a login stays possible later ([design](docs/design/0.3-dashboard.md))
-- Graphs over time: camera frame rate and bitrate, network loss and latency, memory,
-  with crashes and stream losses on the same timeline (a day to a month)
-- Monitor status, findings over time, crash pages, daily reports and notes
-
-## 🗓️ v0.4 — Analyzer
+  dashboard` or a Start menu shortcut); no web server or open port
+  ([design](docs/design/0.3-dashboard.md))
+- Graphs over time: camera frame rate and bitrate, network loss and latency, Blue
+  Iris and the PC's memory, CPU and graphics processor, AI check times; one cursor
+  across every chart, zoom and a large view (a day to a year)
+- A timeline of crashes, starts, settings changes, notes, findings, Windows events and
+  Blue Iris database errors; findings seen in a chosen period; gauges; losses by hour
+- Light and dark, 12- or 24-hour clock, the Blue Iris PC's local time everywhere
+- Setup takes a US ZIP code (looked up on the PC) instead of latitude and longitude
+## 🗓️ v0.4 — The bi-doctor app
+- One Start menu entry opens bi-doctor in your browser: the dashboard live, findings,
+  reports, Run scan with progress, setup and notes as forms, monitor status always
+  shown
+- A local web server that runs only while the app is open, on 127.0.0.1, with a
+  one-time key per launch, a session cookie, and Host and Origin checks; the Blue Iris
+  password stays out of it
+## 🗓️ v0.5 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses, daylight and load effects
 - Trend analysis: whether each camera, the network, memory and Blue Iris are
@@ -58,7 +68,7 @@
   - a local, read-only connection (an MCP server) so AI tools on this PC can
     query the monitor's data and findings directly, with no network port opened
 
-## 🗓️ v0.5 — Email
+## 🗓️ v0.6 — Email
 - Optional email alerts and a daily summary
 
 ## 💡 Later

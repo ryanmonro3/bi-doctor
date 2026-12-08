@@ -5,31 +5,7 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-### Fixed
-- Start menu > Open dashboard and Open latest report no longer leave a terminal window
-  waiting for Enter: they run without a console window and show any error in a message box.
-### Changed
-- `bidoctor setup` asks for the PC's US ZIP code instead of its latitude and longitude
-  (still accepted outside the US). The ZIP code is looked up in a list shipped with
-  bi-doctor (US Census Bureau ZCTA gazetteer 2024, public domain, about 1 km), not online.
-- Times can be shown on a 12-hour clock (2:05 PM) instead of the default 24-hour clock:
-  the `clock` setting in `config.json`, asked by `bidoctor setup`. It applies to the
-  reports, findings and the dashboard, which also has a 24 h / 12 h switch. Files meant for
-  programs keep 24 hours.
-- Times are shown in the PC's local time everywhere: the scan report's header, crash and
-  Windows shutdown times in STB-002 and STB-003, and `bidoctor discover` used UTC. The
-  dashboard embeds the Blue Iris PC's time zone, so a copy opened on another PC still
-  shows that PC's local time.
-
 ### Added
-- Dashboard timeline: Blue Iris database errors (DB-001) in the "Windows and log" row,
-  one mark per burst with how many of each kind on hover.
-- Dark mode: the dashboard and the reports follow Windows's light or dark setting, and the
-  dashboard has an Auto / ☀️ / 🌙 switch (kept in the browser).
-- Gauges on the dashboard's "At a glance": committed memory, RAM, Blue Iris CPU, the
-  graphics processor (average over the period shown, with a tick at the peak) and each
-  recording drive (space used). The monitor now also records each drive's size from Blue
-  Iris for the drive gauge.
 - Dashboard (`bidoctor dashboard`, Start menu > bi-doctor > Open dashboard): one page in
   the browser, made on request from the monitor's store (read only), with graphs over
   24 hours, 7 days and 30 days (`--days` up to 365): each camera's frame rate, bitrate,
@@ -37,12 +13,34 @@ All notable changes to this project are documented here. The format follows
   Blue Iris's CPU, memory, handles and graphics processor use; the PC's committed
   memory against its limit; AI check times; the findings seen in a chosen period (the
   last hour to 30 days: open or resolved, when each started and was last seen, and how
-  often it came back); and losses by hour of the day. One time axis and cursor for every chart, drag to zoom, an Expand button that
-  shows a chart large (with its own range buttons; Esc closes), units, legends and an
-  explanation on each chart, summary figures, and a timeline of crashes, starts,
-  settings changes, notes and findings. Gaps in the record are shown as gaps. No web
-  server and nothing loaded from elsewhere: the page is a file with its data inside,
-  also saved as `dashboard.json` (format in `docs/formats.md`).
+  often it came back); and losses by hour of the day. One time axis and cursor for
+  every chart, drag to zoom, an Expand button that shows a chart large (with its own
+  range buttons; Esc closes), units, legends and an explanation on each chart, summary
+  figures, and a timeline of crashes, starts, settings changes, notes, findings and
+  Blue Iris database errors (DB-001, one mark per burst). Gaps in the record are shown
+  as gaps. No web server and nothing loaded from elsewhere: the page is a file with its
+  data inside, also saved as `dashboard.json` (format in `docs/formats.md`).
+- Gauges on the dashboard's "At a glance": committed memory, RAM, Blue Iris CPU, the
+  graphics processor (average over the period shown, with a tick at the peak) and each
+  recording drive (space used). The monitor now also records each drive's size from Blue
+  Iris for the drive gauge.
+- Dark mode: the dashboard and the reports follow Windows's light or dark setting, and the
+  dashboard has an Auto / ☀️ / 🌙 switch (kept in the browser).
+- A 12-hour clock (2:05 PM) as an alternative to the default 24-hour clock: the `clock`
+  setting in `config.json`, asked by `bidoctor setup`. It applies to the reports,
+  findings and the dashboard, which also has a 24 h / 12 h switch. Files meant for
+  programs keep 24 hours.
+### Changed
+- `bidoctor setup` asks for the PC's US ZIP code instead of its latitude and longitude
+  (still accepted outside the US). The ZIP code is looked up in a list shipped with
+  bi-doctor (US Census Bureau ZCTA gazetteer 2024, public domain, about 1 km), not online.
+- Times are shown in the PC's local time everywhere: the scan report's header, crash and
+  Windows shutdown times in STB-002 and STB-003, and `bidoctor discover` used UTC. The
+  dashboard embeds the Blue Iris PC's time zone, so a copy opened on another PC still
+  shows that PC's local time.
+### Fixed
+- Start menu > Open dashboard and Open latest report no longer leave a terminal window
+  waiting for Enter: they run without a console window and show any error in a message box.
 
 ## [0.2.0] - 2026-12-01
 ### Added
