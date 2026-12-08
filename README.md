@@ -253,7 +253,7 @@ Treat them like your Blue Iris settings before sharing them.
 |---|---|---|
 | **0.1** | Scan and findings | ✅ released |
 | **0.2** | Background monitor, crash pages, daily reports, findings over time | ✅ released |
-| **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | 🧪 being released |
+| **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | ✅ released |
 | **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | 🗓️ next |
 | **0.5** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
 | **0.6** | Optional email alerts and a daily summary | 🗓️ planned |

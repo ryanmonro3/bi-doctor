@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.3.0] - 2026-12-08
 ### Added
 - Dashboard (`bidoctor dashboard`, Start menu > bi-doctor > Open dashboard): one page in
   the browser, made on request from the monitor's store (read only), with graphs over

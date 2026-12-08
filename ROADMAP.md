@@ -32,7 +32,7 @@
   spikes, daylight or not, cameras that share the hours
 - Frame rates compared with what each camera usually sends (API-002)
 - Tested for a week on a real Blue Iris PC
-## 🧪 v0.3 — Dashboard
+## ✅ v0.3 — Dashboard
 - A page in your browser, made on request from the monitor's data (`bidoctor
   dashboard` or a Start menu shortcut); no web server or open port
   ([design](docs/design/0.3-dashboard.md))
