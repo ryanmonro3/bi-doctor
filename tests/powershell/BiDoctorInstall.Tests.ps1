@@ -47,6 +47,11 @@ Describe 'Shortcuts' {
         $names = (Get-ShortcutDefinition).Name
         $names | Should -Be @('Run scan', 'Open latest report', 'Open dashboard', 'Run setup', 'Set Blue Iris user', 'Monitor status', 'Add note')
     }
+    It 'opens the dashboard and reports without a console window' {
+        $quiet = (Get-ShortcutDefinition | Where-Object { $_.Windowless }).Name
+        $quiet | Should -Be @('Open latest report', 'Open dashboard')
+        Get-ShortcutDefinition | Where-Object { $_.Windowless } | ForEach-Object { $_.Arguments | Should -Match '^--message-box ' }
+    }
 }
 
 Describe 'Set-PrivateAcl' {

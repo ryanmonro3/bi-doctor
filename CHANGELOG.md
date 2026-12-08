@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Start menu > Open dashboard and Open latest report no longer leave a terminal window
+  waiting for Enter: they run without a console window and show any error in a message box.
 ### Changed
 - `bidoctor setup` asks for the PC's US ZIP code instead of its latitude and longitude
   (still accepted outside the US). The ZIP code is looked up in a list shipped with

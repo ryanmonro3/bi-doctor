@@ -237,3 +237,19 @@ def test_wait_for_enter_survives_closed_input(monkeypatch):
 
     monkeypatch.setattr("builtins.input", closed)
     cli._wait_for_enter()  # must not raise when there is no console input
+
+
+def test_message_box_shows_output_only_after_failure(monkeypatch, pauses):
+    boxes = []
+    monkeypatch.setattr(cli, "_message_box", boxes.append)
+    assert main(["--message-box", "rules"]) == 0
+    assert boxes == [] and pauses == []
+    assert main(["--message-box", "open"]) == 1
+    assert len(boxes) == 1 and boxes[0].strip()  # what the command printed
+    assert pauses == []  # never waits: there is no console to press Enter in
+
+
+def test_home_option_sets_the_data_folder(monkeypatch, tmp_path):
+    monkeypatch.setenv("BIDOCTOR_HOME", str(tmp_path / "before"))  # put back after the test
+    main(["--home", str(tmp_path), "rules"])
+    assert cli.os.environ["BIDOCTOR_HOME"] == str(tmp_path)

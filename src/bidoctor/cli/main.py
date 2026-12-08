@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import json
+import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -619,6 +621,15 @@ def build_parser() -> argparse.ArgumentParser:
     pause.add_argument(
         "--pause-on-error", action="store_true", help="wait for Enter only if the command failed"
     )
+    pause.add_argument(
+        "--message-box",
+        action="store_true",
+        help="no console: show the output in a message box if the command failed (for "
+        "shortcuts that run without a window)",
+    )
+    parser.add_argument(
+        "--home", metavar="FOLDER", help="bi-doctor's data folder (set by the shortcuts)"
+    )
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
     p = sub.add_parser("selftest", help="check that bi-doctor is installed correctly")
@@ -726,9 +737,37 @@ def _configure_clock() -> None:
         timefmt.configure(None)
 
 
+def _message_box(text: str) -> None:
+    """A Windows message box (shortcuts that run without a console window)."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    MB_ICONERROR, MB_SETFOREGROUND = 0x10, 0x10000
+    ctypes.windll.user32.MessageBoxW(None, text, "bi-doctor", MB_ICONERROR | MB_SETFOREGROUND)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.home:
+        os.environ["BIDOCTOR_HOME"] = args.home
+    if args.message_box:
+        # pythonw has no console: keep what the command prints, to show it if it fails.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = _run(parser, args)
+        if code != 0:
+            text = out.getvalue().strip() or f"bidoctor {args.command} failed (exit code {code})."
+            _message_box(text[-3000:])
+        return code
+    code = _run(parser, args)
+    if args.pause or (args.pause_on_error and code != 0):
+        _wait_for_enter()
+    return code
+
+
+def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     _configure_clock()
     if args.command is None:
         parser.print_help()
@@ -741,6 +780,4 @@ def main(argv: Sequence[str] | None = None) -> int:
         except Exception as exc:  # last-resort message for shortcut users
             print(f"bidoctor {args.command} failed: {exc}", file=sys.stderr)
             code = 1
-    if args.pause or (args.pause_on_error and code != 0):
-        _wait_for_enter()
     return code

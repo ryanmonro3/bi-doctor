@@ -177,9 +177,15 @@ if (-not $NoShortcuts) {
     Step 'Start menu shortcuts'
     if (Test-Path -LiteralPath $startMenu) { Remove-Item -LiteralPath $startMenu -Recurse -Force }
     New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
+    $venvPyw = Join-Path $venv 'Scripts\pythonw.exe'
     foreach ($s in Get-ShortcutDefinition) {
-        New-BiDoctorShortcut -Path (Join-Path $startMenu "$($s.Name).lnk") -Target $shim `
-            -Arguments $s.Arguments -Description $s.Description -WorkingDirectory $InstallDir -RunAsAdmin
+        $target, $arguments = $shim, $s.Arguments
+        if ($s.Windowless) {  # no console window: the same command as the shim, run by pythonw
+            $target = $venvPyw
+            $arguments = "-I -m bidoctor --home `"$($DataDir.TrimEnd('\'))`" $($s.Arguments)"
+        }
+        New-BiDoctorShortcut -Path (Join-Path $startMenu "$($s.Name).lnk") -Target $target `
+            -Arguments $arguments -Description $s.Description -WorkingDirectory $InstallDir -RunAsAdmin
     }
     $uninstallCmd = Join-Path $installerCopy 'uninstall.cmd'
     if (Test-Path -LiteralPath $uninstallCmd) {
