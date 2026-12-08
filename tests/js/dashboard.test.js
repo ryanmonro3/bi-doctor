@@ -163,3 +163,34 @@ test("times and hours on a 24-hour or a 12-hour clock", () => {
   assert.deepEqual([0, 6, 12, 21].map((x) => h.hourText(x, "24h")), ["00", "06", "12", "21"]);
   assert.deepEqual([0, 6, 12, 21].map((x) => h.hourText(x, "12h")), ["12a", "6a", "12p", "9p"]);
 });
+
+test("gauge geometry: a half circle from the left, over the top, to the right", () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " vs " + b);
+  const [x0, y0] = h.gaugePoint(100, 100, 50, 0);
+  near(x0, 50); near(y0, 100);
+  const [xm, ym] = h.gaugePoint(100, 100, 50, 0.5);
+  near(xm, 100); near(ym, 50);
+  const [x1, y1] = h.gaugePoint(100, 100, 50, 1.7); // clamped to the end
+  near(x1, 150); near(y1, 100);
+  assert.equal(h.gaugeArc(100, 100, 50, 0, 1), "M50.00 100.00 A50 50 0 0 1 150.00 100.00");
+});
+
+test("gauge levels, highest of several series, last value in a range", () => {
+  assert.equal(h.level(null, 80, 90), "none");
+  assert.equal(h.level(79.9, 80, 90), "ok");
+  assert.equal(h.level(80, 80, 90), "warn");
+  assert.equal(h.level(95, 80, 90), "bad");
+  assert.deepEqual(h.pointwiseMax([[1, null, 3, null], [2, 5, null, null]]), [2, 5, 3, null]);
+  assert.deepEqual(h.pointwiseMax([[1, 2], null]), [1, 2]);
+  assert.equal(h.lastValue([1, 2, null, 4, null], 0, 5), 4);
+  assert.equal(h.lastValue([1, 2, null, 4, null], 0, 3), 2);
+  assert.equal(h.lastValue([null, null], 0, 2), null);
+});
+
+test("theme: auto follows Windows, a choice wins", () => {
+  assert.equal(h.themeOf("auto", true), "dark");
+  assert.equal(h.themeOf("auto", false), "light");
+  assert.equal(h.themeOf("light", true), "light");
+  assert.equal(h.themeOf("dark", false), "dark");
+  assert.equal(h.themeOf("purple", false), "light");
+});

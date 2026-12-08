@@ -256,4 +256,6 @@ by or supported by Perspective Software LLC. "Blue Iris" is a trademark of its o
 
 ## 📄 License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The ZIP code list (`src/bidoctor/core/zipcodes.txt.gz`) is built from the US
+Census Bureau's ZCTA gazetteer, a public-domain US government work, with
+`tools/build_zip_data.py`.

@@ -16,6 +16,7 @@ CSS = (
     + """
 .head{border-left:6px solid #2e86c1;padding:.4rem 1rem;background:#f2f7fb;margin:1rem 0}
 td.n{text-align:right}.bad{color:#c0392b;font-weight:600}
+@media (prefers-color-scheme:dark){.head{background:#0f2236}.bad{color:#f87171}}
 """
 )
 

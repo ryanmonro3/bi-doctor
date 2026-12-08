@@ -125,6 +125,17 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
             rows.append(
                 Sample(series("perf", m, metric, unit), ts, 4, round(v, 2), None, None, None)
             )
+        if ts % 300 == 0:  # Blue Iris's storage figures, every 5 minutes
+            total, alloc = 1907729.0, 1800000.0  # a 2 TB drive, folders limited to 1.8 TB
+            used = min(alloc, 1650000 + (ts - start) / DAY * 9000)
+            for metric, v in (
+                ("total_mb", total),
+                ("free_mb", total - used - 40000),
+                ("over_mb", (total - used - 40000) - (alloc - used)),
+            ):
+                rows.append(
+                    Sample(series("api", "drive:e:", metric, "MB"), ts, 1, v, None, None, None)
+                )
         if day and rnd.random() < 0.02:
             ms = 700 if not gpu_lost <= ts < restart else 1400
             for cam in ("camera:porch", "camera:drive"):

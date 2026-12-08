@@ -227,6 +227,56 @@
     return ("0" + h).slice(-2);
   }
 
+  /** A point on a gauge: fraction f (0 to 1) of a half circle from the left, over the top,
+   * to the right, centred on (cx, cy) with radius r. */
+  function gaugePoint(cx, cy, r, f) {
+    var a = Math.PI * (1 - Math.max(0, Math.min(1, f)));
+    return [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  }
+
+  /** SVG path of a gauge arc from fraction f0 to f1. */
+  function gaugeArc(cx, cy, r, f0, f1) {
+    var p0 = gaugePoint(cx, cy, r, f0), p1 = gaugePoint(cx, cy, r, f1);
+    return "M" + p0[0].toFixed(2) + " " + p0[1].toFixed(2) + " A" + r + " " + r + " 0 0 1 " +
+      p1[0].toFixed(2) + " " + p1[1].toFixed(2);
+  }
+
+  /** "ok", "warn" or "bad" for a value against two limits; "none" without a value. */
+  function level(value, warn, bad) {
+    if (value === null || value === undefined) return "none";
+    return value >= bad ? "bad" : value >= warn ? "warn" : "ok";
+  }
+
+  /** The highest of several arrays at each index (nulls ignored; null where all are). */
+  function pointwiseMax(arrays) {
+    var n = Math.max.apply(null, arrays.map(function (a) { return a ? a.length : 0; }).concat([0]));
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var best = null;
+      arrays.forEach(function (a) {
+        var v = a ? a[i] : null;
+        if (typeof v === "number" && (best === null || v > best)) best = v;
+      });
+      out.push(best);
+    }
+    return out;
+  }
+
+  /** The last number in values[i0..i1), or null. */
+  function lastValue(values, i0, i1) {
+    for (var i = Math.min(i1, values.length) - 1; i >= Math.max(0, i0); i--) {
+      if (typeof values[i] === "number") return values[i];
+    }
+    return null;
+  }
+
+  /** The theme to draw: "dark" or "light", from the choice ("auto", "light", "dark") and,
+   * for "auto", whether Windows (the browser) prefers dark. */
+  function themeOf(choice, prefersDark) {
+    if (choice === "dark" || choice === "light") return choice;
+    return prefersDark ? "dark" : "light";
+  }
+
   /** The UTC offset (seconds) in force at ts, from [[from_ts, offset], ...] sorted by time;
    * null when the list is empty. */
   function offsetAt(offsets, ts) {
@@ -260,6 +310,8 @@
     hourProfile: hourProfile, countByHour: countByHour, valueAt: valueAt, safeHref: safeHref,
     stats: stats, overlap: overlap, worstHour: worstHour, offsetAt: offsetAt,
     findingsSeen: findingsSeen, clockText: clockText, hourText: hourText,
+    gaugePoint: gaugePoint, gaugeArc: gaugeArc, level: level, pointwiseMax: pointwiseMax,
+    lastValue: lastValue, themeOf: themeOf,
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -271,28 +323,60 @@
 
   var doc = JSON.parse(document.getElementById("bd-data").textContent);
   var SVGNS = "http://www.w3.org/2000/svg";
-  var C = {
-    blue: "#2563eb", purple: "#7c3aed", teal: "#0d9488", amber: "#d97706", red: "#dc2626",
-    gray: "#6b7280", band: "rgba(37,99,235,0.14)", p95: "#93c5fd",
-    lossFill: "rgba(220,38,38,0.30)", lossLine: "#dc2626", outage: "rgba(220,38,38,0.12)",
-    gap: "rgba(107,114,128,0.16)", grid: "#eef0f3", axis: "#9ca3af", cursor: "#111827",
+  // Chart colours for each theme; the page's own colours are CSS variables (page.py).
+  var PALETTES = {
+    light: {
+      blue: "#2563eb", purple: "#7c3aed", teal: "#0d9488", amber: "#d97706", red: "#dc2626",
+      green: "#16a34a", gray: "#6b7280", slate: "#64748b", band: "rgba(37,99,235,0.14)",
+      p95: "#93c5fd", lossFill: "rgba(220,38,38,0.30)", lossLine: "#dc2626",
+      lossBar: "rgba(220,38,38,0.55)", outage: "rgba(220,38,38,0.12)",
+      gap: "rgba(107,114,128,0.16)", grid: "#eef0f3", axis: "#9ca3af", cursor: "#111827",
+      plot: "#ffffff", sel: "rgba(37,99,235,0.18)", areaBlue: "rgba(37,99,235,0.25)",
+      laneA: "#f9fafb", laneB: "#f3f4f6", track: "#e5e7eb", needle: "#111827",
+    },
+    dark: {
+      blue: "#60a5fa", purple: "#a78bfa", teal: "#2dd4bf", amber: "#fbbf24", red: "#f87171",
+      green: "#4ade80", gray: "#94a3b8", slate: "#94a3b8", band: "rgba(96,165,250,0.18)",
+      p95: "#3d5f91", lossFill: "rgba(248,113,113,0.30)", lossLine: "#f87171",
+      lossBar: "rgba(248,113,113,0.6)", outage: "rgba(248,113,113,0.14)",
+      gap: "rgba(148,163,184,0.14)", grid: "#1e293b", axis: "#475569", cursor: "#e2e8f0",
+      plot: "#0f1729", sel: "rgba(96,165,250,0.22)", areaBlue: "rgba(96,165,250,0.3)",
+      laneA: "#131c2e", laneB: "#172033", track: "#1e293b", needle: "#f1f5f9",
+    },
   };
+  var C = PALETTES.light;
   var SEVERITY = { high: "#dc2626", medium: "#ea580c", low: "#2563eb", info: "#6b7280" };
   var SEV_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
-  var LANES = [
+  function lanes() { return [
     { name: "Blue Iris", kinds: { crash: [C.red, "Crash"], bi_started: [C.blue, "Started"],
       bi_stopped: [C.gray, "Stopped"] } },
-    { name: "Changes and notes", kinds: { settings: ["#64748b", "Settings changed"],
+    { name: "Changes and notes", kinds: { settings: [C.slate, "Settings changed"],
       note: [C.purple, "Note"] } },
     { name: "Findings", kinds: { finding_opened: [C.amber, "Finding opened"],
       finding_resolved: [C.teal, "Finding resolved"] } },
     { name: "Windows and log", kinds: { boot: [C.gray, "Windows started"],
       unexpected_shutdown: [C.red, "Unexpected shutdown"], hardware_error: [C.red, "Hardware error"],
       display_reset: [C.amber, "Graphics driver reset"], log_gap: [C.gray, "Possible gap in the Blue Iris log"] } },
-  ];
+  ]; }
 
   var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null,
-    findWindow: 86400, clock: doc.clock === "12h" ? "12h" : "24h" };
+    findWindow: 86400, clock: doc.clock === "12h" ? "12h" : "24h", theme: savedTheme() };
+  /** The light/dark choice saved in this browser ("auto" if none, or storage is off). */
+  function savedTheme() {
+    try {
+      var t = window.localStorage.getItem("bi-doctor-theme");
+      return t === "light" || t === "dark" ? t : "auto";
+    } catch (e) { return "auto"; }
+  }
+
+  var darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function applyTheme() {
+    var t = themeOf(state.theme, darkQuery && darkQuery.matches);
+    C = PALETTES[t];
+    document.documentElement.className = t;
+  }
+
   var specs = {}; // chart key -> its spec in the current render, for the large view
   var hooks = [];
   var main = document.getElementById("bd-main");
@@ -471,7 +555,7 @@
       var x0 = Math.max(M.l, x(a)), x1 = Math.min(M.l + w, x(b));
       if (x1 > x0) s.appendChild(svg("rect", { x: x0, y: M.t, width: Math.max(1, x1 - x0), height: h, fill: color }));
     }
-    s.appendChild(svg("rect", { x: M.l, y: M.t, width: w, height: h, fill: "#fff" }));
+    s.appendChild(svg("rect", { x: M.l, y: M.t, width: w, height: h, fill: C.plot }));
     var hasGap = overlap(gaps(), v[0], v[1]) > 0;
     gaps().forEach(function (g) { shade(g[0], g[1], C.gap); });
     (spec.bands || []).forEach(function (b) { shade(b[0], b[1], C.outage); });
@@ -532,7 +616,7 @@
     }
     var cur = svg("line", { y1: M.t, y2: M.t + h, stroke: C.cursor, "stroke-width": 1, visibility: "hidden" });
     s.appendChild(cur);
-    var sel = svg("rect", { y: M.t, height: h, fill: "rgba(37,99,235,0.18)", visibility: "hidden" });
+    var sel = svg("rect", { y: M.t, height: h, fill: C.sel, visibility: "hidden" });
     s.appendChild(sel);
     var hit = svg("rect", { x: M.l, y: M.t, width: w, height: h, fill: "transparent", "class": "hit" });
     s.appendChild(hit);
@@ -767,12 +851,98 @@
       { value: String(openNow.length), label: "Findings open now", bad: high > 0,
         sub: high ? high + " high" : "" },
     ]);
+    gauges(sec);
+  }
+
+  // Gauge colours (not findings): amber from the first limit, red from the second.
+  var LIMITS = { commit: [80, 90], ram: [85, 95], cpu: [70, 90], gpu: [85, 95] };
+
+  /** One gauge. g: {title, value, peak, warn, bad, unit, text, sub, state, tip}. */
+  function gauge(parent, g) {
+    var box = el("div", { "class": "gauge " + g.state });
+    var W = 190, H = 112, cx = W / 2, cy = 96, r = 74;
+    var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img" });
+    s.appendChild(svg("title", {}, g.tip));
+    var color = { ok: C.green, warn: C.amber, bad: C.red, none: C.gray }[g.state];
+    s.appendChild(svg("path", { d: gaugeArc(cx, cy, r, 0, 1), fill: "none", stroke: C.track,
+      "stroke-width": 14, "stroke-linecap": "round" }));
+    if (g.warn !== undefined) {  // where amber and red start, just outside the track
+      s.appendChild(svg("path", { d: gaugeArc(cx, cy, r + 12, g.warn / 100, g.bad / 100), fill: "none",
+        stroke: C.amber, "stroke-width": 3, opacity: 0.8 }));
+      s.appendChild(svg("path", { d: gaugeArc(cx, cy, r + 12, g.bad / 100, 1), fill: "none",
+        stroke: C.red, "stroke-width": 3, opacity: 0.8 }));
+    }
+    if (g.value !== null) {
+      var f = Math.max(0.005, Math.min(1, g.value / 100));
+      s.appendChild(svg("path", { d: gaugeArc(cx, cy, r, 0, f), fill: "none", stroke: color,
+        "stroke-width": 14, "stroke-linecap": "round", "class": "garc" }));
+    }
+    if (g.peak !== null && g.peak !== undefined) {
+      var a = gaugePoint(cx, cy, r - 11, g.peak / 100), b = gaugePoint(cx, cy, r + 11, g.peak / 100);
+      s.appendChild(svg("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: C.needle,
+        "stroke-width": 2.5, "stroke-linecap": "round" }));
+    }
+    s.appendChild(svg("text", { x: cx, y: cy - 14, "text-anchor": "middle", "class": "gval" },
+      g.value === null ? "–" : fmtNum(g.value) + "%"));
+    s.appendChild(svg("text", { x: cx, y: cy + 4, "text-anchor": "middle", "class": "gtext" }, g.text));
+    box.appendChild(s);
+    box.appendChild(el("div", { "class": "gtitle" }, g.title));
+    if (g.sub) box.appendChild(el("div", { "class": "tsub" }, g.sub));
+    parent.appendChild(box);
+  }
+
+  /** Average and peak of a percentage over the view (peak from the per-step highs). */
+  function pctGauge(title, s, limits, what) {
+    var st = viewStats(s), hi = s && s.max ? viewStats(s, "max") : st;
+    var mean = st ? st.mean : null, peak = hi ? hi.max : null;
+    return { title: title, value: mean, peak: peak, warn: limits[0], bad: limits[1], text: "average",
+      state: level(peak, limits[0], limits[1]),
+      sub: peak !== null ? "peak " + fmtNum(peak) + "%" + (what ? " " + what : "") : "no data",
+      tip: title + ": " + (mean === null ? "no data" : "average " + fmtNum(mean) + "%, peak " +
+        fmtNum(peak) + "% in the period shown. The tick marks the peak.") };
+  }
+
+  function gauges(sec) {
+    var m = "system:memory", p = "process:blueiris", list = [];
+    if (find(m, "commit_pct")) list.push(pctGauge("Committed memory", find(m, "commit_pct"), LIMITS.commit, "of the limit"));
+    if (find(m, "ram_pct")) list.push(pctGauge("RAM in use", find(m, "ram_pct"), LIMITS.ram));
+    if (find(p, "cpu_pct", "perf")) list.push(pctGauge("Blue Iris CPU", find(p, "cpu_pct", "perf"), LIMITS.cpu, "of the PC"));
+    var g3 = find(p, "gpu_3d_pct", "perf"), gd = find(p, "gpu_decode_pct", "perf");
+    if (g3 || gd) {
+      var both = [g3, gd].filter(Boolean);
+      var gpu = { unit: "%", values: pointwiseMax(both.map(function (x) { return x.values; })) };
+      if (both[0].max) gpu.max = pointwiseMax(both.map(function (x) { return x.max; }));
+      list.push(pctGauge("Graphics processor", gpu, LIMITS.gpu, "(busiest engine)"));
+    }
+    var r = range(), v = view(), idx = indexRange(r, v[0], v[1]);
+    subjects("drive:").forEach(function (d) {
+      var total = find(d, "total_mb", "api"), free = find(d, "free_mb", "api");
+      if (!total || !free) return;
+      var t = lastValue(total.values, idx[0], idx[1]), f = lastValue(free.values, idx[0], idx[1]);
+      if (t === null || f === null || t <= 0) return;
+      var over = find(d, "over_mb", "api"), o = over ? lastValue(over.values, idx[0], idx[1]) : null;
+      var used = 100 * (1 - f / t);
+      var state = f < Math.max(5 * 1024, t / 100) ? "bad" : o !== null && o < 0 ? "warn" : "ok";
+      list.push({ title: "Drive " + name(d).toUpperCase(), value: used, peak: null, text: "full",
+        state: state, sub: fmtNum(f / 1024) + " GB free of " + fmtNum(t / 1024) + " GB",
+        tip: "Space used on the drive at the end of the period shown. A recording drive close to " +
+          "full is normal: Blue Iris deletes the oldest recordings when a folder reaches its limit." +
+          (state === "warn" ? " Blue Iris's folder limits here add up to more than the space left." : "") });
+    });
+    if (!list.length) return;
+    var row = el("div", { "class": "gauges" });
+    list.forEach(function (g) { gauge(row, g); });
+    sec.appendChild(row);
+    sec.appendChild(el("p", { "class": "gnote" }, "Gauges: the average over the period shown, with a tick " +
+      "at the peak; drives show the space used at the end. Green, amber and red follow the marks around " +
+      "each gauge. A recording drive close to full is normal."));
   }
 
   function timeline() {
     var sec = section("🕒 Timeline", "What happened when: hover over a mark for details. Grey: the monitor " +
       "was not recording.");
     var v = view(), W = Math.max(480, main.clientWidth - 32), labW = 140, lane = 26;
+    var LANES = lanes();
     var w = W - labW - M.r, H = LANES.length * lane + 26;
     var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img" });
     function x(ts) { return labW + (ts - v[0]) / (v[1] - v[0]) * w; }
@@ -789,7 +959,7 @@
     var legend = el("div", { "class": "legend" });
     LANES.forEach(function (ln, i) {
       var y0 = i * lane + 4;
-      s.appendChild(svg("rect", { x: labW, y: y0, width: w, height: lane - 6, fill: i % 2 ? "#f9fafb" : "#f3f4f6" }));
+      s.appendChild(svg("rect", { x: labW, y: y0, width: w, height: lane - 6, fill: i % 2 ? C.laneA : C.laneB }));
       s.appendChild(svg("text", { x: labW - 8, y: y0 + lane / 2 + 1, "text-anchor": "end", "class": "lane" }, ln.name));
       gaps().forEach(function (g) {
         var a = Math.max(labW, x(g[0])), b = Math.min(labW + w, x(g[1]));
@@ -951,7 +1121,7 @@
         ticks: errors, tickLabel: "AI error", tickColor: C.amber });
       chart(g, { title: "AI checks", unit: "", desc: "How many checks in each step.",
         lines: [{ s: find(c, "ai_ms", "bilog"), field: "n", label: "checks", area: true, color: C.blue,
-          fill: "rgba(37,99,235,0.25)" }] });
+          fill: C.areaBlue }] });
     });
   }
 
@@ -1048,7 +1218,7 @@
       var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img" });
       var top = niceMax(Math.max.apply(null, losses.concat([1])));
       var ptop = niceMax(Math.max.apply(null, prof.map(function (p) { return p || 0; }).concat([0.1])));
-      s.appendChild(svg("rect", { x: l, y: t, width: w, height: h, fill: "#fff", stroke: C.grid }));
+      s.appendChild(svg("rect", { x: l, y: t, width: w, height: h, fill: C.plot, stroke: C.grid }));
       niceTicks(0, top, 2).forEach(function (tv) {
         var yy = t + h - tv / top * h;
         s.appendChild(svg("line", { x1: l, x2: l + w, y1: yy, y2: yy, stroke: C.grid }));
@@ -1059,7 +1229,7 @@
       });
       losses.forEach(function (n, hr) {
         var bh = n / top * h;
-        var bar = svg("rect", { x: l + hr * bw + 1, y: t + h - bh, width: bw - 2, height: bh, fill: "rgba(220,38,38,0.55)" });
+        var bar = svg("rect", { x: l + hr * bw + 1, y: t + h - bh, width: bw - 2, height: bh, fill: C.lossBar });
         bar.appendChild(svg("title", {}, clockText(hr, 0, state.clock) + " to " +
           clockText((hr + 1) % 24, 0, state.clock) + ": " + n + " stream losses, " +
           "ping loss " + fmtNum(prof[hr]) + "%"));
@@ -1077,7 +1247,7 @@
       });
       box.appendChild(s);
       var leg = el("div", { "class": "legend" });
-      [["area", "rgba(220,38,38,0.55)", "stream losses (left)"], ["line", C.blue, "ping loss % (right)"]].forEach(function (x) {
+      [["area", C.lossBar, "stream losses (left)"], ["line", C.blue, "ping loss % (right)"]].forEach(function (x) {
         var it = el("span", { "class": "li" });
         var sw = el("span", { "class": "sw " + x[0] });
         if (x[0] === "line") sw.style.borderColor = x[1]; else sw.style.background = x[1];
@@ -1143,6 +1313,18 @@
       clk.appendChild(b);
     });
     bar.appendChild(clk);
+    var th = el("span", { "class": "group", title: "Light or dark" });
+    [["auto", "Auto", "Follow Windows"], ["light", "☀️", "Light"], ["dark", "🌙", "Dark"]].forEach(function (c) {
+      var b = el("button", { type: "button", title: c[2], "aria-label": c[2] }, c[1]);
+      if (state.theme === c[0]) b.setAttribute("class", "on");
+      b.addEventListener("click", function () {
+        state.theme = c[0];
+        try { window.localStorage.setItem("bi-doctor-theme", c[0]); } catch (e) { /* not kept */ }
+        render();
+      });
+      th.appendChild(b);
+    });
+    bar.appendChild(th);
     bar.appendChild(el("span", { "class": "hint" }, "Drag across a chart to zoom in."));
     var save = el("button", { type: "button", "class": "save" }, "Save data (JSON)");
     save.addEventListener("click", function () {
@@ -1155,6 +1337,7 @@
 
   function render() {
     closeLarge(true);
+    applyTheme();
     hooks = [];
     specs = {};
     hideTip();
@@ -1188,5 +1371,10 @@
       if (Math.abs(main.clientWidth - lastWidth) > 20) { lastWidth = main.clientWidth; render(); }
     }, 200);
   });
+  if (darkQuery) {
+    var redraw = function () { if (state.theme === "auto") render(); };
+    if (darkQuery.addEventListener) darkQuery.addEventListener("change", redraw);
+    else if (darkQuery.addListener) darkQuery.addListener(redraw);
+  }
   render();
 })(this);

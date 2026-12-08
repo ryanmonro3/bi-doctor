@@ -18,6 +18,8 @@ CSS = (
 .row .n{width:11rem;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .r{width:9rem;font-size:.8rem;color:#666;text-align:right}h3{margin:1.2rem 0 .3rem;
 font-size:1rem}svg{background:#fafafa;border:1px solid #eee}.ev td:first-child{white-space:nowrap}
+@media (prefers-color-scheme:dark){.head{background:#2a1416}.row .r{color:#94a3b8}
+svg{background:#111a2b;border-color:#334155}}
 """
 )
 W, H = 560, 34

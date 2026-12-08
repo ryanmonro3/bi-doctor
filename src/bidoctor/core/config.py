@@ -153,7 +153,22 @@ def _rules_from(data: Any) -> dict[str, RuleSetting]:
 class Location:
     latitude: float
     longitude: float
-    source: str = "user"  # "user" or "blue-iris"
+    source: str = "user"  # "user", "zip" or "blue-iris"
+    zip: str | None = None  # the US ZIP code it was looked up from (source "zip")
+
+    @classmethod
+    def from_dict(cls, data: Any) -> Location | None:
+        """A location from config.json, or None if it is missing or damaged."""
+        if not isinstance(data, dict):
+            return None
+        try:
+            lat, lon = float(data["latitude"]), float(data["longitude"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return None
+        z = data.get("zip")
+        return cls(lat, lon, str(data.get("source") or "user"), str(z) if z else None)
 
 
 @dataclass
@@ -192,7 +207,7 @@ class Config:
         }
         return cls(
             connections=conns,
-            location=Location(**loc) if isinstance(loc, dict) else None,
+            location=Location.from_dict(loc),
             scan_ping_seconds=int(data.get("scan_ping_seconds", 60)),
             internet_target=str(data.get("internet_target", "1.1.1.1")),
             monitor_enabled=bool(data.get("monitor_enabled", False)),
@@ -210,6 +225,8 @@ class Config:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        if d["location"] and d["location"]["zip"] is None:
+            del d["location"]["zip"]  # files without a ZIP code look as they did before
         d["rules"] = {k: v.to_dict() for k, v in sorted(self.rules.items()) if not v.is_default()}
         return d
 

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 ### Changed
+- `bidoctor setup` asks for the PC's US ZIP code instead of its latitude and longitude
+  (still accepted outside the US). The ZIP code is looked up in a list shipped with
+  bi-doctor (US Census Bureau ZCTA gazetteer 2024, public domain, about 1 km), not online.
 - Times can be shown on a 12-hour clock (2:05 PM) instead of the default 24-hour clock:
   the `clock` setting in `config.json`, asked by `bidoctor setup`. It applies to the
   reports, findings and the dashboard, which also has a 24 h / 12 h switch. Files meant for
@@ -16,6 +19,12 @@ All notable changes to this project are documented here. The format follows
   shows that PC's local time.
 
 ### Added
+- Dark mode: the dashboard and the reports follow Windows's light or dark setting, and the
+  dashboard has an Auto / ☀️ / 🌙 switch (kept in the browser).
+- Gauges on the dashboard's "At a glance": committed memory, RAM, Blue Iris CPU, the
+  graphics processor (average over the period shown, with a tick at the peak) and each
+  recording drive (space used). The monitor now also records each drive's size from Blue
+  Iris for the drive gauge.
 - Dashboard (`bidoctor dashboard`, Start menu > bi-doctor > Open dashboard): one page in
   the browser, made on request from the monitor's store (read only), with graphs over
   24 hours, 7 days and 30 days (`--days` up to 365): each camera's frame rate, bitrate,

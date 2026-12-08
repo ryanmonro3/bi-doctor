@@ -21,6 +21,10 @@ table{border-collapse:collapse;margin:.5rem 0}td,th{border:1px solid #ddd;paddin
 font-size:.9rem;text-align:left}code{font-size:.85rem;word-break:break-all}
 .note{color:#666}.key{color:#888;font-size:.8rem;margin-top:.4rem}
 details{margin:1.5rem 0}summary{cursor:pointer}
+:root{color-scheme:light dark}
+@media (prefers-color-scheme:dark){body{background:#0b1220;color:#d6dde8}
+a{color:#93c5fd}.meta,.cat,.note,.key{color:#94a3b8}.f,td,th{border-color:#334155}
+.f{background:#111a2b}h1,h2,h3{color:#f1f5f9}}
 """
 
 

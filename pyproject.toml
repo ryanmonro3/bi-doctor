@@ -36,6 +36,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "bidoctor" = ["build.json"]
 "bidoctor.discovery" = ["*.ps1"]
+"bidoctor.core" = ["*.gz"]
 "bidoctor.dashboard" = ["*.js"]
 
 [tool.pytest.ini_options]

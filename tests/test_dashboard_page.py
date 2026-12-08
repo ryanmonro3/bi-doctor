@@ -73,3 +73,11 @@ def test_the_page_has_a_message_without_scripts_and_a_title(doc):
     html = page.render(doc)
     assert "<noscript>" in html and "<title>bi-doctor dashboard</title>" in html
     assert html.startswith("<!doctype html>")
+
+
+def test_light_and_dark_colours_and_reports_follow_windows():
+    from bidoctor.report import crash_html, daily_html, findings_html
+
+    assert ":root.dark{" in page.CSS and "color-scheme:dark" in page.CSS
+    for css in (findings_html.CSS, crash_html.CSS, daily_html.CSS):
+        assert "@media (prefers-color-scheme:dark)" in css

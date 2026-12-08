@@ -129,3 +129,47 @@ def test_latest_report_and_view_copy(tmp_path, monkeypatch):
     copy = view_copy(new / "findings.html")
     assert copy.read_text("utf-8") == "<p>1</p>"
     assert latest_report(Paths(tmp_path / "none")) is None
+
+
+def test_zip_codes_are_looked_up_on_this_pc():
+    from bidoctor.core import zipcodes
+
+    assert zipcodes.normalise(" 10001 ") == "10001"
+    assert zipcodes.normalise("10001-1234") == "10001"
+    assert zipcodes.normalise("1000") is None and zipcodes.normalise("40.71, -74") is None
+    lat, lon = zipcodes.lookup("10001")  # Manhattan
+    assert abs(lat - 40.75) < 0.1 and abs(lon + 74.0) < 0.1
+    assert zipcodes.lookup("00000") is None
+
+
+def test_setup_takes_a_zip_code(tmp_path):
+    paths = Paths(tmp_path)
+    zips = iter(["00000", "90210"])
+    out = []
+    cfg = run_setup(
+        ask=lambda prompt: next(zips) if "ZIP code" in prompt else "",
+        say=out.append,
+        paths=paths,
+        tree=load_tree(FIX / "registry.json"),
+    )
+    assert cfg.location.source == "zip" and cfg.location.zip == "90210"
+    assert abs(cfg.location.latitude - 34.1) < 0.1  # Beverly Hills
+    assert any("00000 is not in" in line for line in out)
+    saved = config.load(paths)
+    assert saved.location == cfg.location
+    # Next time the ZIP code is offered as the answer to keep.
+    prompts = []
+    run_setup(
+        ask=lambda p: prompts.append(p) or "",
+        say=lambda s: None,
+        paths=paths,
+        tree=load_tree(FIX / "registry.json"),
+    )
+    assert any("[ZIP 90210]" in p for p in prompts)
+
+
+def test_damaged_location_is_ignored_and_files_without_zip_are_unchanged(tmp_path):
+    assert config.Config.from_dict({"location": {"latitude": "x"}}).location is None
+    assert config.Config.from_dict({"location": {"latitude": 95, "longitude": 0}}).location is None
+    cfg = config.Config(location=config.Location(40.71, -74.01, "user"))
+    assert cfg.to_dict()["location"] == {"latitude": 40.71, "longitude": -74.01, "source": "user"}

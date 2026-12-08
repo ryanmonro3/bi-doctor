@@ -82,6 +82,7 @@ def test_readings_and_storage_samples():
     samples = {(s.series.subject_key, s.series.metric): s.value for s in kinds(out, Sample)}
     assert samples[("drive:e:", "over_mb")] == 33484 - (943104 - 920222)  # Blue Iris's +10.3 GB
     assert samples[("folder:new", "age_h")] == 130
+    assert samples[("drive:e:", "total_mb")] == 953867  # the drive gauge on the dashboard
     assert ("folder:", "used_mb") not in samples  # unused folder slots are skipped
     assert kinds(c.collect(1015), Sample) == []  # storage only every 5 minutes
     assert kinds(c.collect(1300), Sample)

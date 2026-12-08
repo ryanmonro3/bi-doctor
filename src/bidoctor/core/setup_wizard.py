@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from bidoctor.core import config as config_mod
+from bidoctor.core import zipcodes
 from bidoctor.core.config import Config, Location
 from bidoctor.core.paths import Paths
 from bidoctor.discovery import model, registry
@@ -62,27 +63,41 @@ def run_setup(
             say("   Please answer w, f or press Enter.")
 
     say("\n2. Where is this PC? bi-doctor uses it to tell day from night.")
+    say("   Enter its US ZIP code, or outside the US its latitude, longitude (from a map app;")
+    say("   two decimals are enough). The ZIP code is looked up on this PC, not online.")
     lat, lon = bi.location.latitude, bi.location.longitude
     if cfg.location:
-        default = f"{cfg.location.latitude}, {cfg.location.longitude}"
+        default = (
+            f"ZIP {cfg.location.zip}"
+            if cfg.location.zip
+            else f"{cfg.location.latitude}, {cfg.location.longitude}"
+        )
     elif lat is not None and lon is not None:
         default = f"{lat}, {lon}"
-        say(f"   Blue Iris has {default}. If that is not where the PC is, enter the right")
-        say("   values (you can copy them from a map app; two decimals are enough).")
+        say(f"   Blue Iris has {default}. Press Enter to use it if that is where the PC is.")
     else:
         default = ""
     while True:
-        answer = ask(f"   Latitude, longitude [{default or 'not set'}]: ").strip()
+        answer = ask(f"   ZIP code or latitude, longitude [{default or 'not set'}]: ").strip()
         if not answer:
             if cfg.location is None and lat is not None and lon is not None:
                 cfg.location = Location(lat, lon, "blue-iris")
             break
+        zip_code = zipcodes.normalise(answer)
+        if zip_code:
+            point = zipcodes.lookup(zip_code)
+            if point:
+                cfg.location = Location(point[0], point[1], "zip", zip_code)
+                say(f"   ZIP {zip_code}: about {point[0]}, {point[1]}.")
+                break
+            say(f"   ZIP code {zip_code} is not in bi-doctor's list. Try a nearby one, or")
+            say("   enter latitude, longitude instead.")
+            continue
         loc = parse_location(answer)
         if loc:
             cfg.location = loc
             break
-        say("   Enter two numbers separated by a comma, for example 40.71, -74.01")
-
+        say("   Enter a five-digit ZIP code, or two numbers such as 40.71, -74.01")
     say("\n3. Show times on a 24-hour clock (14:05) or a 12-hour clock (2:05 PM)?")
     while True:
         answer = ask(f"   Answer 24 or 12 [{cfg.clock}]: ").strip().lower().rstrip("h")

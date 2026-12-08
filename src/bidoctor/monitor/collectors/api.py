@@ -288,6 +288,7 @@ class ApiCollector(Collector):
             key = f"drive:{str(d['disk']).lower()}"
             free, alloc, used = (_num(d.get(k)) for k in ("free", "allocated", "used"))
             sample(key, "free_mb", "MB", free)
+            sample(key, "total_mb", "MB", _num(d.get("total")))  # drive size, for the gauge
             if None not in (free, alloc, used):
                 sample(key, "over_mb", "MB", free - (alloc - used))  # Blue Iris's own figure
         for f in s.get("folders") or []:

@@ -85,6 +85,12 @@ change applies from the next report; the monitor picks it up when it restarts. T
 dashboard also has a 24 h / 12 h switch in its header. Files meant for programs (JSON,
 folder names, logs) always use 24 hours.
 
+## Light or dark
+
+The dashboard and the reports follow Windows's light or dark setting (Settings >
+Personalization > Colors). The dashboard's header also has an Auto / ☀️ / 🌙 switch;
+the browser remembers the choice.
+
 ## Editing config.json by hand
 
 The commands only write the `rules` section, for example:
