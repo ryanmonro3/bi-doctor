@@ -194,3 +194,10 @@ test("theme: auto follows Windows, a choice wins", () => {
   assert.equal(h.themeOf("dark", false), "dark");
   assert.equal(h.themeOf("purple", false), "light");
 });
+test("bursts: marks close together become one, with counts by label", () => {
+  const b = h.bursts([[100, "a"], [130, "a"], [160, "b"], [2000, "a"]], 600);
+  assert.equal(b.length, 2);
+  assert.deepEqual(b[0], { from: 100, to: 160, count: 3, labels: { a: 2, b: 1 } });
+  assert.deepEqual(b[1], { from: 2000, to: 2000, count: 1, labels: { a: 1 } });
+  assert.deepEqual(h.bursts([], 600), []);
+});

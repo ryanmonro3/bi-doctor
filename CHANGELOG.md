@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
   shows that PC's local time.
 
 ### Added
+- Dashboard timeline: Blue Iris database errors (DB-001) in the "Windows and log" row,
+  one mark per burst with how many of each kind on hover.
 - Dark mode: the dashboard and the reports follow Windows's light or dark setting, and the
   dashboard has an Auto / ☀️ / 🌙 switch (kept in the browser).
 - Gauges on the dashboard's "At a glance": committed memory, RAM, Blue Iris CPU, the

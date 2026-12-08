@@ -270,6 +270,24 @@
     return null;
   }
 
+  /** Marks [[ts, label], ...] (sorted by time) grouped into bursts: a mark less than
+   * ``within`` seconds after the one before joins its burst. Each burst is
+   * {from, to, count, labels: {label: count}}. */
+  function bursts(marks, within) {
+    var out = [];
+    marks.forEach(function (m) {
+      var b = out[out.length - 1];
+      if (!b || m[0] - b.to > within) {
+        b = { from: m[0], to: m[0], count: 0, labels: {} };
+        out.push(b);
+      }
+      b.to = m[0];
+      b.count += 1;
+      b.labels[m[1]] = (b.labels[m[1]] || 0) + 1;
+    });
+    return out;
+  }
+
   /** The theme to draw: "dark" or "light", from the choice ("auto", "light", "dark") and,
    * for "auto", whether Windows (the browser) prefers dark. */
   function themeOf(choice, prefersDark) {
@@ -311,7 +329,7 @@
     stats: stats, overlap: overlap, worstHour: worstHour, offsetAt: offsetAt,
     findingsSeen: findingsSeen, clockText: clockText, hourText: hourText,
     gaugePoint: gaugePoint, gaugeArc: gaugeArc, level: level, pointwiseMax: pointwiseMax,
-    lastValue: lastValue, themeOf: themeOf,
+    lastValue: lastValue, themeOf: themeOf, bursts: bursts,
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -356,7 +374,8 @@
       finding_resolved: [C.teal, "Finding resolved"] } },
     { name: "Windows and log", kinds: { boot: [C.gray, "Windows started"],
       unexpected_shutdown: [C.red, "Unexpected shutdown"], hardware_error: [C.red, "Hardware error"],
-      display_reset: [C.amber, "Graphics driver reset"], log_gap: [C.gray, "Possible gap in the Blue Iris log"] } },
+      display_reset: [C.amber, "Graphics driver reset"], db_issue: [C.red, "Database errors"],
+      log_gap: [C.gray, "Possible gap in the Blue Iris log"] } },
   ]; }
 
   var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null,
@@ -938,6 +957,12 @@
       "each gauge. A recording drive close to full is normal."));
   }
 
+  // Blue Iris database errors (DB-001), by what the log line says.
+  var DB_KINDS = { add_failed: "clips not added to the database", live_sem_stuck: "database lock stuck",
+    no_exclusive_access: "repair could not get exclusive access" };
+  // Event kinds drawn as bursts: seconds between two events of the same burst.
+  var BURSTS = { db_issue: 600 };
+
   function timeline() {
     var sec = section("🕒 Timeline", "What happened when: hover over a mark for details. Grey: the monitor " +
       "was not recording.");
@@ -952,6 +977,7 @@
       if (e.kind === "crash") text = data.signature ? data.signature : "";
       if (e.kind === "bi_started" && data.version) text = "version " + data.version;
       if (e.kind === "finding_opened" || e.kind === "finding_resolved") text = (data.rule_id || "") + " " + (e.subject || "");
+      if (e.kind === "db_issue") text = DB_KINDS[data.kind] || "other";
       (marks[e.kind] = marks[e.kind] || []).push([e.ts, text]);
     });
     marks.settings = doc.settings_changes.map(function (c) { return [c.ts, c.paths.slice(0, 6).join(", ")]; });
@@ -967,7 +993,20 @@
       });
       Object.keys(ln.kinds).forEach(function (kind) {
         var spec = ln.kinds[kind], shown = 0;
-        (marks[kind] || []).forEach(function (m) {
+        if (BURSTS[kind]) {  // can come by the thousand: one mark per burst
+          var inView = (marks[kind] || []).filter(function (m) { return m[0] >= v[0] && m[0] <= v[1]; });
+          bursts(inView.sort(function (a, b) { return a[0] - b[0]; }), BURSTS[kind]).forEach(function (b) {
+            shown += b.count;
+            var x0 = x(b.from), x1 = Math.max(x(b.to), x0 + 3);
+            var mk = svg("rect", { x: x0 - 1.5, y: y0 + 2, width: x1 - x0, height: lane - 10, fill: spec[0] });
+            var parts = Object.keys(b.labels).sort(function (p, q) { return b.labels[q] - b.labels[p]; })
+              .map(function (k) { return b.labels[k] + " " + k; });
+            var when = fmtTime(b.from, true) + (b.to - b.from >= 60 ? " to " + fmtTime(b.to, false) : "");
+            mk.appendChild(svg("title", {}, when + "  " + spec[1] + ": " + parts.join(", ")));
+            s.appendChild(mk);
+          });
+        }
+        (BURSTS[kind] ? [] : marks[kind] || []).forEach(function (m) {
           if (m[0] < v[0] || m[0] > v[1]) return;
           shown += 1;
           var mk = kind === "note"

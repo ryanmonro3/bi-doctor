@@ -146,6 +146,12 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
             down = start + rnd.randint(1, days - 1) * DAY + rnd.randint(7, 15) * HOUR
             events.append(Event(down, "api", "camera_down", key, {"error": "Failed to connect"}))
             events.append(Event(down + rnd.randint(90, 1500), "api", "camera_up", key, {}))
+    # A burst of Blue Iris database errors on every camera, ending with a stuck lock.
+    burst = now - 9 * HOUR + 17 * MIN
+    for i in range(240):
+        cam = list(CAMERAS)[i % len(CAMERAS)]
+        events.append(Event(burst + i, "bilog", "db_issue", cam, {"kind": "add_failed"}))
+    events.append(Event(burst + 241, "bilog", "db_issue", "", {"kind": "live_sem_stuck"}))
     events += [
         Event(crash, "winevents", "crash", "", {"signature": "BlueIris.exe+0x1a2b3c (c0000005)",
                                                 "version": "6.1.4", "uptime_s": 86000}),
