@@ -202,7 +202,9 @@ days (`bidoctor dashboard --days 90` for longer).
 The page is a file made on request, with its data inside: no web server, nothing
 loaded from the internet. Gaps in the record are shown as gaps, never drawn over.
 The same data is saved as `dashboard.json` next to the page
-([format](docs/formats.md)). The pictures above use made-up cameras.
+([format](docs/formats.md)). It holds camera names, your notes and finding titles as
+written, but no addresses, passwords, settings values or log lines. The pictures
+above use made-up cameras.
 
 ## ⌨️ Command line
 

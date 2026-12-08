@@ -9,7 +9,8 @@ import gzip
 import re
 from importlib import resources
 
-ZIP = re.compile(r"^(\d{5})(?:-\d{4})?$")  # 10001 or ZIP+4 such as 10001-1234
+# 10001, ZIP+4 such as 10001-1234, or "ZIP 10001" as setup shows it; ASCII digits only.
+ZIP = re.compile(r"^(?:zip\s*)?([0-9]{5})(?:-[0-9]{4})?$", re.IGNORECASE)
 
 
 def normalise(text: str) -> str | None:

@@ -103,7 +103,7 @@ def test_events_keep_only_listed_fields(store):
             ev("bilog", "login", ok=False, where="outside"),
             ev("bilog", "folder_over_quota", "folder:new"),
             ev("bilog", "ai_check", "camera:gate", ms=700, found=True),
-            ev("bilog", "log_gap", reason="replaced", file=r"C:\BlueIris\log\x.txt"),
+            ev("bilog", "log_gap", reason="r" * 500, file=r"C:\BlueIris\log\x.txt"),
             ev("winevents", "crash", signature="BlueIris.exe+0x1", version="6.1", x=1),
         ]
     )
@@ -112,8 +112,8 @@ def test_events_keep_only_listed_fields(store):
     assert kinds == ["stream_loss", "camera_down", "log_gap", "crash"]
     loss, down, gap, crash = events
     assert "data" not in loss  # the log line (which can hold an address) is not kept
-    assert down["data"] == {"error": "x" * 120}
-    assert gap["data"] == {"reason": "replaced"}
+    assert "data" not in down  # Blue Iris's error text is not kept either
+    assert gap["data"] == {"reason": "r" * 120}  # long text is cut
     assert crash["data"] == {"signature": "BlueIris.exe+0x1", "version": "6.1"}
     assert "192.0.2.7" not in json.dumps(events)
 
@@ -199,3 +199,11 @@ def test_findings_carry_when_they_were_seen(store):
     # first_seen is when this occurrence started: the store resets it when a finding comes back.
     assert t["first_seen"] == NOW - 3 * HOUR and t["last_seen"] == NOW - 3 * HOUR
     assert t["times_opened"] == 2 and t["state"] == "open"
+
+
+def test_a_store_without_samples_ends_the_period_now(store):
+    import time
+
+    doc = build(store)  # as bidoctor dashboard calls it, just after the monitor started
+    assert abs(doc["now"] - time.time()) < 120
+    assert doc["timezone"]["offsets"] and doc["coverage"]["monitor_gaps"] == []

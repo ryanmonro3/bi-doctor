@@ -10,6 +10,7 @@ EVENT_FIELDS, so no address, log line or raw setting value can reach the page.
 from __future__ import annotations
 
 import math
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -47,7 +48,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "low_memory": (),
     "bi_started": ("version",),
     "bi_stopped": (),
-    "camera_down": ("error",),
+    "camera_down": (),  # Blue Iris's error text can name hosts or addresses
     "camera_up": ("down_s", "unobserved_s"),
     "camera_down_ended": ("down_s", "reason"),
     "stream_loss": (),
@@ -83,7 +84,9 @@ def build(
     del ranges["30d"]
     ranges[f"{days}d"] = (days * DAY, HOUR, True)
     latest = store.latest_sample_ts()
-    now = int(now if now is not None else (latest + MINUTE if latest else 0))
+    if now is None:  # the newest sample, or now if the monitor has not saved any yet
+        now = latest + MINUTE if latest else int(time.time()) // MINUTE * MINUTE
+    now = int(now)
     longest = max(span for span, _, _ in ranges.values())
     series = [s for s in store.series_list() if s.metric not in SKIP_METRICS]
     events = [_event(e) for e in store.events(since=now - longest, until=now)]
@@ -255,7 +258,8 @@ def timezone_info(since: int, until: int) -> dict[str, Any]:
     it starts, so the page shows this PC's local time even when opened on another PC, and
     a daylight-saving change in the period lands at the right moment."""
     changes: list[list[int]] = []
-    for ts in range(since // HOUR * HOUR, until + HOUR, HOUR):
+    step = 15 * MINUTE  # zones such as +5:45 or Lord Howe change on the quarter hour
+    for ts in range(since // step * step, until + step, step):
         off = int(datetime.fromtimestamp(ts).astimezone().utcoffset().total_seconds())
         if not changes or changes[-1][1] != off:
             changes.append([ts, off])

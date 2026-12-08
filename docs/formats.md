@@ -163,7 +163,8 @@ possible.
 |---|---|
 | `config_version` | `1`. Missing means version 0 (before 0.1.0) |
 | `connections` | Camera short name → `"wifi"` or `"wired"`. Version 0 used display names; both are still read |
-| `location` | `latitude`, `longitude`, `source` (`"user"`, `"zip"` or `"blue-iris"`) and, for `"zip"`, `zip`: the US ZIP code it was looked up from; or `null` |
+| `location` | `latitude`, `longitude`, `source` (`"user"`, `"zip"` or `"blue-iris"`), or `null` |
+| `location_zip` | The US ZIP code the location was looked up from (only when `source` is `"zip"`). Kept outside `location` so that bi-doctor 0.2 can still read the file |
 | `scan_ping_seconds` | Length of the scan's network test (default 60) |
 | `internet_target` | Address pinged as "Internet" (default `1.1.1.1`) |
 | `monitor_enabled` | Reserved. Whether the monitor runs is decided by its scheduled task (`\bi-doctor\Monitor`) |

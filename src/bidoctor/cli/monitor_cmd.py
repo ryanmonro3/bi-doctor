@@ -55,8 +55,8 @@ def _below_normal_priority() -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    if args.home:
-        os.environ["BIDOCTOR_HOME"] = args.home
+    if args.run_home:  # the scheduled task's own --home (the global one is set in main)
+        os.environ["BIDOCTOR_HOME"] = args.run_home
     from bidoctor.core.paths import Paths
 
     paths = Paths.default()
@@ -314,7 +314,7 @@ def add_parser(sub) -> None:
     a = msub.add_parser("run", help="run the monitor in this window (for testing)")
     a.add_argument("--minutes", type=int, help="stop after this many minutes")
     a.add_argument("--task", action="store_true", help=argparse.SUPPRESS)
-    a.add_argument("--home", help=argparse.SUPPRESS)
+    a.add_argument("--home", dest="run_home", help=argparse.SUPPRESS)
     a.set_defaults(handler=cmd_run)
     a = msub.add_parser("status", help="is the monitor running, and what has it collected")
     a.add_argument("--json", action="store_true", help="print as JSON")

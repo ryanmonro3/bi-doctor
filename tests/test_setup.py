@@ -173,3 +173,28 @@ def test_damaged_location_is_ignored_and_files_without_zip_are_unchanged(tmp_pat
     assert config.Config.from_dict({"location": {"latitude": 95, "longitude": 0}}).location is None
     cfg = config.Config(location=config.Location(40.71, -74.01, "user"))
     assert cfg.to_dict()["location"] == {"latitude": 40.71, "longitude": -74.01, "source": "user"}
+
+
+def test_the_zip_code_is_saved_where_bi_doctor_0_2_can_read_the_file(tmp_path):
+    import json
+
+    paths = Paths(tmp_path)
+    cfg = config.Config(location=config.Location(34.1, -118.41, "zip", "90210"))
+    config.save(cfg, paths)
+    data = json.loads(config.config_path(paths).read_text("utf-8"))
+    assert data["location"] == {"latitude": 34.1, "longitude": -118.41, "source": "zip"}
+    assert data["location_zip"] == "90210"
+    # bi-doctor 0.2 did Location(**loc): only these three keys are allowed in it.
+    assert set(data["location"]) == {"latitude", "longitude", "source"}
+    assert config.load(paths) == cfg
+    # Files from the 0.3 pre-release had the ZIP code inside the location.
+    old = {"location": {"latitude": 34.1, "longitude": -118.41, "source": "zip", "zip": "90210"}}
+    assert config.Config.from_dict(old).location == cfg.location
+
+
+def test_zip_codes_ascii_digits_and_the_zip_prefix():
+    from bidoctor.core import zipcodes
+
+    assert zipcodes.normalise("ZIP 90210") == "90210"  # as setup offers it
+    assert zipcodes.normalise("zip90210") == "90210"
+    assert zipcodes.normalise("\u0661\u0662\u0663\u0664\u0665") is None  # Arabic-Indic digits

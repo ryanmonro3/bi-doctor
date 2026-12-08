@@ -940,7 +940,7 @@
       var t = lastValue(total.values, idx[0], idx[1]), f = lastValue(free.values, idx[0], idx[1]);
       if (t === null || f === null || t <= 0) return;
       var over = find(d, "over_mb", "api"), o = over ? lastValue(over.values, idx[0], idx[1]) : null;
-      var used = 100 * (1 - f / t);
+      var used = Math.max(0, Math.min(100, 100 * (1 - f / t)));
       var state = f < Math.max(5 * 1024, t / 100) ? "bad" : o !== null && o < 0 ? "warn" : "ok";
       list.push({ title: "Drive " + name(d).toUpperCase(), value: used, peak: null, text: "full",
         state: state, sub: fmtNum(f / 1024) + " GB free of " + fmtNum(t / 1024) + " GB",
@@ -953,8 +953,8 @@
     list.forEach(function (g) { gauge(row, g); });
     sec.appendChild(row);
     sec.appendChild(el("p", { "class": "gnote" }, "Gauges: the average over the period shown, with a tick " +
-      "at the peak; drives show the space used at the end. Green, amber and red follow the marks around " +
-      "each gauge. A recording drive close to full is normal."));
+      "at the peak; drives show the space used at the end. The colour follows the peak: amber and red " +
+      "start at the marks around each gauge. A recording drive close to full is normal."));
   }
 
   // Blue Iris database errors (DB-001), by what the log line says.

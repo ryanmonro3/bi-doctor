@@ -253,3 +253,17 @@ def test_home_option_sets_the_data_folder(monkeypatch, tmp_path):
     monkeypatch.setenv("BIDOCTOR_HOME", str(tmp_path / "before"))  # put back after the test
     main(["--home", str(tmp_path), "rules"])
     assert cli.os.environ["BIDOCTOR_HOME"] == str(tmp_path)
+
+
+def test_the_global_home_option_also_works_for_monitor_run():
+    args = build_parser().parse_args(["--home", "X", "monitor", "run"])
+    assert args.home == "X" and args.run_home is None
+    args = build_parser().parse_args(["monitor", "run", "--home", "Y"])  # the scheduled task
+    assert args.run_home == "Y"
+
+
+def test_message_box_also_shows_bad_arguments(monkeypatch, pauses):
+    boxes = []
+    monkeypatch.setattr(cli, "_message_box", boxes.append)
+    assert main(["--message-box", "no-such-command"]) == 2
+    assert len(boxes) == 1 and "invalid choice" in boxes[0]

@@ -157,8 +157,10 @@ class Location:
     zip: str | None = None  # the US ZIP code it was looked up from (source "zip")
 
     @classmethod
-    def from_dict(cls, data: Any) -> Location | None:
-        """A location from config.json, or None if it is missing or damaged."""
+    def from_dict(cls, data: Any, zip_code: Any = None) -> Location | None:
+        """A location from config.json, or None if it is missing or damaged. The ZIP
+        code is a separate top-level key (``location_zip``): bi-doctor 0.2 reads the
+        location as exactly latitude, longitude and source."""
         if not isinstance(data, dict):
             return None
         try:
@@ -167,7 +169,7 @@ class Location:
             return None
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             return None
-        z = data.get("zip")
+        z = zip_code or data.get("zip")  # "zip" inside: 0.3 pre-release files
         return cls(lat, lon, str(data.get("source") or "user"), str(z) if z else None)
 
 
@@ -207,7 +209,7 @@ class Config:
         }
         return cls(
             connections=conns,
-            location=Location.from_dict(loc),
+            location=Location.from_dict(loc, data.get("location_zip")),
             scan_ping_seconds=int(data.get("scan_ping_seconds", 60)),
             internet_target=str(data.get("internet_target", "1.1.1.1")),
             monitor_enabled=bool(data.get("monitor_enabled", False)),
@@ -225,8 +227,10 @@ class Config:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        if d["location"] and d["location"]["zip"] is None:
-            del d["location"]["zip"]  # files without a ZIP code look as they did before
+        if d["location"]:
+            z = d["location"].pop("zip")
+            if z:
+                d["location_zip"] = z  # outside "location": 0.2 can still read it
         d["rules"] = {k: v.to_dict() for k, v in sorted(self.rules.items()) if not v.is_default()}
         return d
 

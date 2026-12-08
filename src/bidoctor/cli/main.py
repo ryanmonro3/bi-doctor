@@ -748,23 +748,34 @@ def _message_box(text: str) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.home:
-        os.environ["BIDOCTOR_HOME"] = args.home
-    if args.message_box:
-        # pythonw has no console: keep what the command prints, to show it if it fails.
+    if "--message-box" in argv:
+        # pythonw has no console: keep what is printed (argument errors too), and show it
+        # in a message box if the command fails.
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = _run(parser, args)
+            try:
+                args = parser.parse_args(argv)
+                _set_home(args)
+                code = _run(parser, args)
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else 1
         if code != 0:
-            text = out.getvalue().strip() or f"bidoctor {args.command} failed (exit code {code})."
+            text = out.getvalue().strip() or f"bidoctor failed (exit code {code})."
             _message_box(text[-3000:])
         return code
+    args = parser.parse_args(argv)
+    _set_home(args)
     code = _run(parser, args)
     if args.pause or (args.pause_on_error and code != 0):
         _wait_for_enter()
     return code
+
+
+def _set_home(args: argparse.Namespace) -> None:
+    if args.home:
+        os.environ["BIDOCTOR_HOME"] = args.home
 
 
 def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
