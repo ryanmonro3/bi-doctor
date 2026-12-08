@@ -6,6 +6,7 @@ from datetime import datetime
 from html import escape
 from typing import Any
 
+from bidoctor.core import timefmt
 from bidoctor.monitor.daily import headline
 from bidoctor.report.findings_html import CSS as BASE_CSS
 from bidoctor.report.findings_html import _build_text
@@ -31,6 +32,12 @@ def _table(head: list[str], rows: list[str]) -> str:
         "<table><tr>" + "".join(f"<th>{escape(h)}</th>" for h in head) + "</tr>"
         + "".join(rows) + "</table>"
     )  # fmt: skip
+
+
+def _when(c: dict[str, Any]) -> str:
+    if isinstance(c.get("ts"), int):
+        return timefmt.clock(datetime.fromtimestamp(c["ts"]), seconds=True)
+    return str(c.get("time") or "")
 
 
 def render(d: dict[str, Any]) -> str:
@@ -103,7 +110,7 @@ def render(d: dict[str, Any]) -> str:
             note = " (during a Windows shutdown)" if c["during_shutdown"] else ""
             page = f"../../crashes/{escape(c['page'])}/crash.html"
             rows.append(
-                f"<tr><td>{escape(c['time'])}</td><td><code>{escape(str(c['signature']))}"
+                f"<tr><td>{escape(_when(c))}</td><td><code>{escape(str(c['signature']))}"
                 f"</code>{escape(note)}</td><td><a href='{page}'>crash page</a></td></tr>"
             )
         parts.append(_table(["Crash", "Signature", ""], rows))
@@ -204,7 +211,7 @@ def render(d: dict[str, Any]) -> str:
                  for s in d["settings_changes"]]  # fmt: skip
         items += [(n["ts"], f"Note: {n['text']}") for n in d["notes"]]
         for ts, text in sorted(items):
-            parts.append(f"<li>{datetime.fromtimestamp(ts):%H:%M} {escape(text)}</li>")
+            parts.append(f"<li>{timefmt.clock(datetime.fromtimestamp(ts))} {escape(text)}</li>")
         parts.append("</ul>")
     parts.append(
         "<p class='note'>Graphs of this day and the days around it: Start menu &gt; bi-doctor &gt; "

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import median
 
+from bidoctor.core import timefmt
 from bidoctor.rules.engine import Context, Severity, make, rule
 from bidoctor.rules.helpers import (
     count_by,
@@ -133,7 +134,7 @@ def _crashes_since_update(ctx: Context, split: VersionSplit):
     old_version = old[-1].app_version or "the previous version"
     old_days = max(1, round((split.since - old[0].time).total_seconds() / 86400))
     ev = [
-        f"Blue Iris {split.version} first started {split.since.astimezone():%Y-%m-%d %H:%M} "
+        f"Blue Iris {split.version} first started {timefmt.stamp(split.since.astimezone())} "
         f"({_span(running)} ago)",
         f"Before that: {_crashes(len(old))} on {old_version} in {plural(old_days, 'day')} "
         "(Windows Application log)",

@@ -54,7 +54,9 @@ def _local(iso: Any) -> str:
     from datetime import datetime
 
     try:
-        return f"{datetime.fromisoformat(str(iso)).astimezone():%Y-%m-%d %H:%M}"
+        from bidoctor.core import timefmt
+
+        return timefmt.stamp(datetime.fromisoformat(str(iso)).astimezone())
     except ValueError:
         return str(iso or "")[:19]
 

@@ -214,6 +214,19 @@
     return best;
   }
 
+  /** A clock time: "14:05" (24h) or "2:05 PM" (12h). */
+  function clockText(h, m, clock) {
+    var mm = ("0" + m).slice(-2);
+    if (clock === "12h") return (h % 12 || 12) + ":" + mm + " " + (h < 12 ? "AM" : "PM");
+    return ("0" + h).slice(-2) + ":" + mm;
+  }
+
+  /** An hour of the day as an axis label: "06" (24h) or "6a" (12h). */
+  function hourText(h, clock) {
+    if (clock === "12h") return (h % 12 || 12) + (h < 12 ? "a" : "p");
+    return ("0" + h).slice(-2);
+  }
+
   /** The UTC offset (seconds) in force at ts, from [[from_ts, offset], ...] sorted by time;
    * null when the list is empty. */
   function offsetAt(offsets, ts) {
@@ -246,7 +259,7 @@
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
     hourProfile: hourProfile, countByHour: countByHour, valueAt: valueAt, safeHref: safeHref,
     stats: stats, overlap: overlap, worstHour: worstHour, offsetAt: offsetAt,
-    findingsSeen: findingsSeen,
+    findingsSeen: findingsSeen, clockText: clockText, hourText: hourText,
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -279,7 +292,7 @@
   ];
 
   var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null,
-    findWindow: 86400 };
+    findWindow: 86400, clock: doc.clock === "12h" ? "12h" : "24h" };
   var specs = {}; // chart key -> its spec in the current render, for the large view
   var hooks = [];
   var main = document.getElementById("bd-main");
@@ -322,7 +335,7 @@
 
   function fmtTime(ts, withDate) {
     var d = local(ts);
-    var hm = two(d.getUTCHours()) + ":" + two(d.getUTCMinutes());
+    var hm = clockText(d.getUTCHours(), d.getUTCMinutes(), state.clock);
     if (!withDate) return hm;
     return d.toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" }) + " " + hm;
   }
@@ -842,7 +855,7 @@
       var wh = lossS ? worstHour(hourProfile(r, lossS.values, v[0], v[1], hourOf)) : null;
       var facts = [];
       if (fps && fps.mean !== null) facts.push([fmtNum(fps.mean) + " fps", "average frame rate"]);
-      if (loss && loss.mean !== null) facts.push([fmtNum(loss.mean) + "%", "ping loss" + (wh !== null && loss.mean > 0.5 ? ", worst at " + two(wh) + ":00" : "")]);
+      if (loss && loss.mean !== null) facts.push([fmtNum(loss.mean) + "%", "ping loss" + (wh !== null && loss.mean > 0.5 ? ", worst at " + clockText(wh, 0, state.clock) : "")]);
       if (rtt && rtt.mean !== null) facts.push([fmtNum(rtt.mean) + " ms", "average ping time"]);
       facts.push([String(losses.length), "stream losses"]);
       facts.push([down ? fmtDuration(down) : "0", "down"]);
@@ -1047,7 +1060,8 @@
       losses.forEach(function (n, hr) {
         var bh = n / top * h;
         var bar = svg("rect", { x: l + hr * bw + 1, y: t + h - bh, width: bw - 2, height: bh, fill: "rgba(220,38,38,0.55)" });
-        bar.appendChild(svg("title", {}, two(hr) + ":00 to " + two((hr + 1) % 24) + ":00: " + n + " stream losses, " +
+        bar.appendChild(svg("title", {}, clockText(hr, 0, state.clock) + " to " +
+          clockText((hr + 1) % 24, 0, state.clock) + ": " + n + " stream losses, " +
           "ping loss " + fmtNum(prof[hr]) + "%"));
         s.appendChild(bar);
       });
@@ -1058,7 +1072,8 @@
       });
       if (d) s.appendChild(svg("path", { d: d, fill: "none", stroke: C.blue, "stroke-width": 2 }));
       [0, 3, 6, 9, 12, 15, 18, 21].forEach(function (hr) {
-        s.appendChild(svg("text", { x: l + hr * bw + bw / 2, y: H - 6, "text-anchor": "middle", "class": "tick" }, two(hr)));
+        s.appendChild(svg("text", { x: l + hr * bw + bw / 2, y: H - 6, "text-anchor": "middle", "class": "tick" },
+          hourText(hr, state.clock)));
       });
       box.appendChild(s);
       var leg = el("div", { "class": "legend" });
@@ -1120,6 +1135,14 @@
     pick.value = state.camera;
     pick.addEventListener("change", function () { state.camera = pick.value; render(); });
     bar.appendChild(pick);
+    var clk = el("span", { "class": "group", title: "Clock" });
+    [["24h", "24 h"], ["12h", "12 h"]].forEach(function (c) {
+      var b = el("button", { type: "button" }, c[1]);
+      if (state.clock === c[0]) b.setAttribute("class", "on");
+      b.addEventListener("click", function () { state.clock = c[0]; render(); });
+      clk.appendChild(b);
+    });
+    bar.appendChild(clk);
     bar.appendChild(el("span", { "class": "hint" }, "Drag across a chart to zoom in."));
     var save = el("button", { type: "button", "class": "save" }, "Save data (JSON)");
     save.addEventListener("click", function () {

@@ -14,6 +14,8 @@ from html import escape
 from importlib import resources
 from typing import Any
 
+from bidoctor.core import timefmt
+
 CSP = (
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
     "img-src data: blob:; base-uri 'none'; form-action 'none'"
@@ -34,6 +36,7 @@ h1{font-size:20px;margin:0;color:var(--ink);font-weight:650}
 #bd-controls button,#bd-controls select{font:inherit;font-size:14px;padding:5px 14px;border:0;
 background:#fff;color:var(--text);cursor:pointer}
 #bd-controls .group button+button{border-left:1px solid #cbd5e1}
+#bd-controls .group{margin-right:2px}
 #bd-controls button.on{background:var(--accent);color:#fff}
 #bd-controls .zoom,#bd-controls .save,#bd-controls select{border:1px solid #cbd5e1;
 border-radius:8px}
@@ -149,7 +152,7 @@ def embed(doc: dict[str, Any]) -> str:
 def render(doc: dict[str, Any]) -> str:
     try:
         made = escape(
-            f"{datetime.fromisoformat(str(doc.get('generated_at'))).astimezone():%Y-%m-%d %H:%M}"
+            timefmt.stamp(datetime.fromisoformat(str(doc.get("generated_at"))).astimezone())
         )
     except ValueError:
         made = ""

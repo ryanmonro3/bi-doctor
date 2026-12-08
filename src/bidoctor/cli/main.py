@@ -715,9 +715,21 @@ def _wait_for_enter() -> None:
         input("\nPress Enter to close...")
 
 
+def _configure_clock() -> None:
+    """Times are shown on the clock chosen in config.json (24 hours if unreadable)."""
+    from bidoctor.core import config, timefmt
+    from bidoctor.core.paths import Paths
+
+    try:
+        timefmt.configure(config.load(Paths.default()).clock)
+    except Exception:  # noqa: BLE001 - a broken config is reported by the commands
+        timefmt.configure(None)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    _configure_clock()
     if args.command is None:
         parser.print_help()
         code = 0

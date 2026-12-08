@@ -18,7 +18,9 @@ def test_parse_location():
 
 def test_setup_wizard_saves_answers(tmp_path):
     paths = Paths(tmp_path)
-    answers = iter(["w", "x", "f", "", "w", "", "", "", "", "nonsense", "40.71, -74.01"])
+    answers = iter(
+        ["w", "x", "f", "", "w", "", "", "", "", "nonsense", "40.71, -74.01", "13", "12"]
+    )
     out = []
     cfg = run_setup(
         ask=lambda prompt: next(answers),
@@ -34,6 +36,7 @@ def test_setup_wizard_saves_answers(tmp_path):
     assert cfg.location.latitude == 40.71 and cfg.location.source == "user"
     saved = config.load(paths)
     assert saved.connections == cfg.connections and saved.setup_done
+    assert cfg.clock == "12h" and saved.clock == "12h"  # "13" was rejected
     assert any("Please answer" in line for line in out)
 
 

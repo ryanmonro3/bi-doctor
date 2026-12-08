@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bidoctor import __version__
+from bidoctor.core import timefmt
 from bidoctor.monitor.summary import Sample, Series
 
 SCHEMA = "bi-doctor/dashboard"
@@ -91,6 +92,7 @@ def build(
         "schema_version": SCHEMA_VERSION,
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "bi_doctor": __version__,
+        "clock": timefmt.current(),
         "now": now,
         "newest_sample": latest,
         "names": dict(sorted((names or {}).items())),

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from bidoctor.analysis.logsummary import CameraSignal
+from bidoctor.core import timefmt
 from bidoctor.rules.engine import Context
 
 WINDOW_DAYS = 30
@@ -45,13 +46,13 @@ def plural(n: int, noun: str) -> str:
 def span_line(items) -> str:
     first, last = items[0].time, items[-1].time
     if first == last:
-        return f"Seen once, {first:%Y-%m-%d %H:%M} (Blue Iris log time)"
-    return f"First {first:%Y-%m-%d %H:%M}, last {last:%Y-%m-%d %H:%M} (Blue Iris log time)"
+        return f"Seen once, {timefmt.stamp(first)} (Blue Iris log time)"
+    return f"First {timefmt.stamp(first)}, last {timefmt.stamp(last)} (Blue Iris log time)"
 
 
 def pc_time(ctx: Context, t: datetime) -> str:
     """A UTC time (crashes, Windows events) as this PC's local time, for evidence lines."""
-    return f"{t.astimezone(ctx.tz) if ctx.tz else t.astimezone():%Y-%m-%d %H:%M}"
+    return timefmt.stamp(t.astimezone(ctx.tz) if ctx.tz else t.astimezone())
 
 
 def window_days(ctx: Context, days: int = WINDOW_DAYS) -> float:

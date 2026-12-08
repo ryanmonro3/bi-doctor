@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from bidoctor.analysis.logsummary import version_tuple
+from bidoctor.core import timefmt
 from bidoctor.rules.engine import Context, Severity, make, rule
 from bidoctor.rules.helpers import recent_items, sysinfo_section
 
@@ -213,7 +214,7 @@ def failed_logins(ctx: Context):
     ev = [
         "Failed logins: " + ", ".join(f"{w} {where[w]}" for w in order if where.get(w)),
         f"Most in one day: {most} on {day:%Y-%m-%d}",
-        f"Last: {failed[-1].time:%Y-%m-%d %H:%M} (Blue Iris log time)",
+        f"Last: {timefmt.stamp(failed[-1].time)} (Blue Iris log time)",
     ]
     web = ctx.bi.web if ctx.bi else None
     if web and web.autoban is False:

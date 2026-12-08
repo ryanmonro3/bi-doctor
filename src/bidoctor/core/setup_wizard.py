@@ -83,6 +83,15 @@ def run_setup(
             break
         say("   Enter two numbers separated by a comma, for example 40.71, -74.01")
 
+    say("\n3. Show times on a 24-hour clock (14:05) or a 12-hour clock (2:05 PM)?")
+    while True:
+        answer = ask(f"   Answer 24 or 12 [{cfg.clock}]: ").strip().lower().rstrip("h")
+        if not answer:
+            break
+        if answer in ("24", "12"):
+            cfg.clock = answer + "h"
+            break
+        say("   Please answer 24, 12 or press Enter.")
     cfg.setup_done = True
     path = config_mod.save(cfg, paths)
     wifi = sum(1 for v in cfg.connections.values() if v == "wifi")

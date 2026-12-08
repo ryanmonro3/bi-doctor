@@ -153,3 +153,13 @@ test("findings seen in a period: by severity, then most recently seen", () => {
   assert.deepEqual(h.findingsSeen(f, 400, order).map((x) => x.key), ["c", "b", "e", "a"]);
   assert.deepEqual(h.findingsSeen(f, 2000, order).map((x) => x.key), ["e"]);
 });
+
+test("times and hours on a 24-hour or a 12-hour clock", () => {
+  assert.equal(h.clockText(14, 5, "24h"), "14:05");
+  assert.equal(h.clockText(7, 0, "24h"), "07:00");
+  assert.equal(h.clockText(14, 5, "12h"), "2:05 PM");
+  assert.equal(h.clockText(0, 30, "12h"), "12:30 AM");
+  assert.equal(h.clockText(12, 0, "12h"), "12:00 PM");
+  assert.deepEqual([0, 6, 12, 21].map((x) => h.hourText(x, "24h")), ["00", "06", "12", "21"]);
+  assert.deepEqual([0, 6, 12, 21].map((x) => h.hourText(x, "12h")), ["12a", "6a", "12p", "9p"]);
+});

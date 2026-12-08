@@ -13,6 +13,8 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
+from bidoctor.core import timefmt
+
 LOG_NAME = "monitor.log"
 LOG_MAX = 1 << 20  # bytes before monitor.log is rotated to monitor.log.1
 
@@ -159,7 +161,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     started = hb.get("started")
     if started:
         when = datetime.fromtimestamp(float(started))
-        print(f"  Started {when:%Y-%m-%d %H:%M}, process {hb.get('pid')}")
+        print(f"  Started {timefmt.stamp(when)}, process {hb.get('pid')}")
     if hb.get("account"):
         print(f"  Account {hb['account']}")
     print("\nCollectors:")
@@ -211,7 +213,7 @@ def _print_findings(tracked, now: float) -> None:
             flag += f" [not checked: {f.held}]"
         print(
             f"  [{f.severity.upper():<6}] {f.title}{subject}{flag}\n"
-            f"           first seen {first:%Y-%m-%d %H:%M}, last seen {_ago(f.last_seen, now)}"
+            f"           first seen {timefmt.stamp(first)}, last seen {_ago(f.last_seen, now)}"
         )
     week = now - 7 * 86400
     resolved = [f for f in tracked if f.state == "resolved" and (f.resolved_at or 0) >= week]

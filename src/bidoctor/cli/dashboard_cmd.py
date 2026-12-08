@@ -17,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from bidoctor.core import timefmt
+
 KEEP = 10  # dashboards kept; older ones are removed when a new one is made
 NO_DATA = (
     "The monitor has no data yet. Install it with 'bidoctor monitor install' (or Run setup), "
@@ -107,7 +109,7 @@ def _copy_reports(doc: dict[str, Any], reports: Path, folder: Path) -> list[dict
     dest = folder / "reports"
     for kind, sub, name, fmt, label in (
         ("daily", "daily", "daily.html", "%Y-%m-%d", "Daily report {0:%a %d %b %Y}"),
-        ("crash", "crashes", "crash.html", "%Y%m%d-%H%M%S", "Crash {0:%d %b %Y %H:%M}"),
+        ("crash", "crashes", "crash.html", "%Y%m%d-%H%M%S", "Crash {0:%d %b %Y} {1}"),
     ):
         base = reports / sub
         if not base.is_dir():
@@ -123,7 +125,8 @@ def _copy_reports(doc: dict[str, Any], reports: Path, folder: Path) -> list[dict
             copy = dest / f"{kind}-{d.name}.html"
             copy.parent.mkdir(exist_ok=True)
             shutil.copyfile(src, copy)
-            out.append({"ts": int(when.timestamp()), "kind": kind, "label": label.format(when),
+            text = label.format(when, timefmt.clock(when))
+            out.append({"ts": int(when.timestamp()), "kind": kind, "label": text,
                         "href": f"reports/{copy.name}"})  # fmt: skip
     return sorted(out, key=lambda x: x["ts"])
 
@@ -152,4 +155,4 @@ def _connections(paths) -> dict[str, str]:
 
 
 def _local(ts: int | None) -> str:
-    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else "-"
+    return timefmt.stamp(datetime.fromtimestamp(ts)) if ts else "-"

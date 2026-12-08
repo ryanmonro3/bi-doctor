@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from bidoctor.core import sun
+from bidoctor.core import sun, timefmt
 from bidoctor.rules.engine import Context, Severity, make, rule
 from bidoctor.rules.helpers import (
     FREQUENT_LOSSES_PER_DAY,
@@ -160,12 +160,12 @@ def _hours_counts(counts: list[int], run: tuple[int, int]) -> list[int]:
 
 def _when(p: HourPattern) -> str:
     """ "between 06:00 and 17:00, and at 01:00 and 03:00"."""
-    parts = [f"between {s:02d}:00 and {(s + n) % 24:02d}:00" for s, n in p.blocks]
+    parts = [f"between {timefmt.hour(s)} and {timefmt.hour(s + n)}" for s, n in p.blocks]
     single = sorted(
         h for s, n in _runs(p.busy) if n <= 2 for h in _span(s, n)
     )  # every short run, spike or not
     if single:
-        times = [f"{h:02d}:00" for h in single]
+        times = [timefmt.hour(h) for h in single]
         at = times[0] if len(times) == 1 else ", ".join(times[:-1]) + " and " + times[-1]
         parts.append(f"at {at}")
     return ", and ".join(parts)
@@ -250,7 +250,7 @@ def time_of_day_losses(ctx: Context):
         share = p.busy_losses / p.total
         summary = f"{share:.0%} of {name}'s stream losses were {_when(p)}."
         evidence = [
-            "Losses per hour, 00:00 to 23:00: "
+            f"Losses per hour, {timefmt.hour(0)} to {timefmt.hour(23)}: "
             + " | ".join(" ".join(str(c) for c in p.counts[i : i + 6]) for i in range(0, 24, 6)),
             f"The pattern held on {p.held_days} of {p.days} days with losses",
         ]
@@ -273,7 +273,7 @@ def time_of_day_losses(ctx: Context):
                 summary += same + "; daylight or something on a schedule could explain it."
                 fix += DAYLIGHT_FIX + SCHEDULE_FIX
         if p.spikes:
-            spikes = ", ".join(f"{h:02d}:00" for h in p.spikes)
+            spikes = ", ".join(timefmt.hour(h) for h in p.spikes)
             if not p.blocks:
                 summary += " Losses at the same hour every day point to a scheduled job."
             evidence.append(f"Hours well above the rest of the day: {spikes}")

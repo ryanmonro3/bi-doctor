@@ -76,6 +76,15 @@ Two values in `config.json` control the monitor (see [formats](formats.md#config
 The monitor reads them when it starts. After changing one, restart Windows, or run
 `bidoctor monitor uninstall` and then `bidoctor monitor install`. Your data is kept.
 
+## Clock
+
+Times in reports, findings and the dashboard are shown on a 24-hour clock (14:05) by
+default. To use a 12-hour clock (2:05 PM), answer the clock question in `bidoctor setup`
+(Start menu > bi-doctor > Run setup), or set `"clock": "12h"` in `config.json`. The
+change applies from the next report; the monitor picks it up when it restarts. The
+dashboard also has a 24 h / 12 h switch in its header. Files meant for programs (JSON,
+folder names, logs) always use 24 hours.
+
 ## Editing config.json by hand
 
 The commands only write the `rules` section, for example:

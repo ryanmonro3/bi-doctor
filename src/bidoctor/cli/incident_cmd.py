@@ -7,7 +7,7 @@ import sys
 import time
 from datetime import datetime
 
-from bidoctor.core import winpaths
+from bidoctor.core import timefmt, winpaths
 
 
 def cmd_note(args: argparse.Namespace) -> int:
@@ -43,7 +43,7 @@ def cmd_note(args: argparse.Namespace) -> int:
     except StoreError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f"Note saved at {datetime.fromtimestamp(now):%Y-%m-%d %H:%M}.")
+    print(f"Note saved at {timefmt.stamp(datetime.fromtimestamp(now))}.")
     return 0
 
 
@@ -98,7 +98,7 @@ def cmd_report_crash(args: argparse.Namespace) -> int:
                 return 1
             crash = crashes[-1]
         page = incidents.write_crash(incidents.build_crash(st, crash, _names()), paths.reports)
-    print(f"Crash at {datetime.fromtimestamp(crash.ts):%Y-%m-%d %H:%M:%S}: {page}")
+    print(f"Crash at {timefmt.stamp(datetime.fromtimestamp(crash.ts), seconds=True)}: {page}")
     if not args.no_open and sys.platform == "win32":
         import subprocess
 

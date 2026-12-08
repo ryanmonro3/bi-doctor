@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 ### Changed
+- Times can be shown on a 12-hour clock (2:05 PM) instead of the default 24-hour clock:
+  the `clock` setting in `config.json`, asked by `bidoctor setup`. It applies to the
+  reports, findings and the dashboard, which also has a 24 h / 12 h switch. Files meant for
+  programs keep 24 hours.
 - Times are shown in the PC's local time everywhere: the scan report's header, crash and
   Windows shutdown times in STB-002 and STB-003, and `bidoctor discover` used UTC. The
   dashboard embeds the Blue Iris PC's time zone, so a copy opened on another PC still

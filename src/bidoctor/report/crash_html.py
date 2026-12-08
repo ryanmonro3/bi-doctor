@@ -6,6 +6,7 @@ from datetime import datetime
 from html import escape
 from typing import Any
 
+from bidoctor.core import timefmt
 from bidoctor.report.findings_html import CSS as BASE_CSS
 from bidoctor.report.findings_html import _build_text
 
@@ -87,9 +88,9 @@ def render(data: dict[str, Any]) -> str:
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-        f"<title>Blue Iris crash {when:%Y-%m-%d %H:%M:%S}</title>",
+        f"<title>Blue Iris crash {timefmt.stamp(when, seconds=True)}</title>",
         f"<style>{CSS}</style></head><body>",
-        f"<h1>Blue Iris crash, {when:%Y-%m-%d %H:%M:%S}</h1>",
+        f"<h1>Blue Iris crash, {timefmt.stamp(when, seconds=True)}</h1>",
         f"<p class='meta'>Blue Iris {escape(str(c.get('version') or '?'))}"
         + (
             f", running for {int(c['uptime_s']) // 3600} h {int(c['uptime_s']) % 3600 // 60} min"

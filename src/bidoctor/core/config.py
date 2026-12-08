@@ -168,6 +168,8 @@ class Config:
     # Monitor: days of per-minute data to keep (hourly summaries are kept for a year).
     retention_days: int = DEFAULT_RETENTION_DAYS
     setup_done: bool = False
+    # How times are shown: "24h" (14:05) or "12h" (2:05 PM).
+    clock: str = "24h"
     # Per check ID or finding key: turned off, muted, or changed thresholds.
     rules: dict[str, RuleSetting] = field(default_factory=dict)
     config_version: int = CONFIG_VERSION  # version of the file this was read from
@@ -201,6 +203,7 @@ class Config:
                 data.get("retention_days"), DEFAULT_RETENTION_DAYS, *RETENTION_DAYS_RANGE
             ),
             setup_done=bool(data.get("setup_done", False)),
+            clock=str(data.get("clock")) if data.get("clock") in ("24h", "12h") else "24h",
             rules=_rules_from(data.get("rules")),
             config_version=int(data.get("config_version", 0)),
         )
