@@ -180,7 +180,7 @@ if (-not $NoShortcuts) {
     $venvPyw = Join-Path $venv 'Scripts\pythonw.exe'
     foreach ($s in Get-ShortcutDefinition) {
         $target, $arguments = $shim, $s.Arguments
-        if ($s.Windowless) {  # no console window: the same command as the shim, run by pythonw
+        if ($s.ContainsKey('Windowless') -and $s.Windowless) {  # no console window: the same command as the shim, run by pythonw
             $target = $venvPyw
             $arguments = "-I -m bidoctor --home `"$($DataDir.TrimEnd('\'))`" $($s.Arguments)"
         }
