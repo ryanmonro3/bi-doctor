@@ -376,3 +376,84 @@ def test_findings_get_their_text_from_the_newest_scan(app):
     assert data["source"] == "monitor" and set(by_key) == {"NET-001@camera:gate", "SYS-001"}
     assert by_key["NET-001@camera:gate"]["text"]["fix"] == ["Check the cable"]
     assert by_key["SYS-001"]["text"] is None and by_key["SYS-001"]["state"] == "open"
+
+
+def fake_scan(monkeypatch, script):
+    """bidoctor scan replaced by a small Python script; returns the commands asked for."""
+    import sys
+
+    from bidoctor.app import routes, scan_job
+
+    asked = []
+
+    def command(home, seconds):
+        asked.append((home, seconds))
+        return [sys.executable, "-c", script]
+
+    monkeypatch.setattr(scan_job, "scan_command", command)
+    routes._scan["job"] = None
+    return asked
+
+
+def wait_for_scan(app, h, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        s = json.loads(request(app, "GET", "/api/scan", h)[2])["scan"]
+        if s and not s["running"]:
+            return s
+        time.sleep(0.1)
+    raise AssertionError("the scan did not finish")
+
+
+def test_a_scan_runs_with_its_progress_and_report(app, monkeypatch):
+    report = app.paths.reports / "scan-20261210-160005" / "findings.html"
+    script = (
+        "print('... Reading Blue Iris settings', flush=True)\n"
+        f"print('Full report: ' + {str(report)!r})\n"
+        "print('Found 2 issues: 1 high')\n"
+    )
+    asked = fake_scan(monkeypatch, script)
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    assert json.loads(request(app, "GET", "/api/scan", h)[2]) == {"scan": None}
+    status, _, body = request(app, "POST", "/api/scan", h, body={"seconds": 30})
+    assert status == 200 and json.loads(body)["scan"]["running"] in (True, False)
+    s = wait_for_scan(app, h)
+    assert s["code"] == 0 and s["lines"][0] == "... Reading Blue Iris settings"
+    assert s["report"] == "scan-20261210-160005/findings.html"
+    assert asked == [(app.paths.root, 30)]
+    request(app, "POST", "/api/scan", h, body={"network": False})
+    wait_for_scan(app, h)
+    assert asked[-1] == (app.paths.root, 0)
+
+
+def test_one_scan_at_a_time_and_it_can_be_stopped(app, monkeypatch):
+    fake_scan(monkeypatch, "import time\nprint('... waiting', flush=True)\ntime.sleep(30)")
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    assert request(app, "POST", "/api/scan", h, body={})[0] == 200
+    second = request(app, "POST", "/api/scan", h, body={})
+    assert second[0] == 409 and json.loads(second[2])["scan"]["running"]
+    assert request(app, "POST", "/api/scan/stop", h, body={})[0] == 200
+    s = wait_for_scan(app, h)
+    assert s["stopped"] and s["code"] != 0
+    assert request(app, "POST", "/api/scan/stop", h, body={})[0] == 409  # nothing running
+
+
+def test_scan_options_are_checked_and_need_a_session(app, monkeypatch):
+    asked = fake_scan(monkeypatch, "pass")
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    for bad in ({"seconds": 5}, {"seconds": 301}, {"seconds": "60"}, {"seconds": True}):
+        assert request(app, "POST", "/api/scan", h, body=bad)[0] == 400, bad
+    assert request(app, "POST", "/api/scan", {"Origin": app.origin}, body={})[0] == 403
+    assert asked == []
+
+
+def test_the_real_scan_command():
+    from pathlib import Path
+
+    from bidoctor.app.scan_job import scan_command
+
+    home = Path(r"C:\ProgramData\bi-doctor")
+    cmd = scan_command(home, 60)
+    assert cmd[1:] == ["-I", "-X", "utf8", "-m", "bidoctor", "--home", str(home), "scan",
+                       "--seconds", "60"]  # fmt: skip
+    assert scan_command(home, 0)[-1] == "--no-network" and scan_command(home, None)[-1] == "scan"

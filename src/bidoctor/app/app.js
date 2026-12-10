@@ -249,6 +249,7 @@
     }
     view.textContent = "";
     if (name === "findings") return findingsView();
+    if (name === "scan") return scanView();
     if (name === "reports") {
       if (pendingReport) { var p = pendingReport; pendingReport = null; return openReport(p); }
       return reportsView();
@@ -349,6 +350,106 @@
       top.setAttribute("aria-expanded", openNow ? "true" : "false");
     });
     return box;
+  }
+
+  // ---- scan ----------------------------------------------------------------------
+
+  var scanNetwork = 60; // seconds of network test; 0 skips it
+  var scanTimer = null;
+
+  function post(path, body) {
+    var h = { "Content-Type": "application/json" };
+    h[SESSION_HEADER] = token;
+    return window.fetch(path, { method: "POST", headers: h, body: JSON.stringify(body || {}),
+      cache: "no-store", credentials: "omit" }).then(function (r) {
+      if (r.status === 403) throw new Error("session");
+      return r.json().then(function (b) {
+        if (!r.ok) { var e = new Error((b && b.error) || "HTTP " + r.status); e.body = b; throw e; }
+        return b;
+      });
+    });
+  }
+
+  function scanView() {
+    api("/api/scan").then(function (data) {
+      if (current !== "scan") return;
+      drawScan(data.scan);
+      if (data.scan && data.scan.running) followScan();
+    }).catch(failed);
+  }
+
+  function followScan() {
+    if (scanTimer) return;
+    scanTimer = setInterval(function () {
+      api("/api/scan").then(function (data) {
+        var s = data.scan;
+        if (!s || !s.running) { clearInterval(scanTimer); scanTimer = null; refreshStatus(); }
+        if (current === "scan") drawScan(s);
+      }).catch(function (err) {
+        clearInterval(scanTimer); scanTimer = null;
+        if (isConnectionError(err)) lost(err);
+      });
+    }, 1000);
+  }
+
+  function drawScan(s) {
+    view.textContent = "";
+    var head = el("section", { "class": "vhead" });
+    head.appendChild(el("h2", {}, "🔍 Scan"));
+    head.appendChild(el("p", { "class": "intro" }, "Checks Blue Iris, Windows and the cameras, and writes a report. " +
+      "It reads settings and logs and changes nothing. Most of the time is the network test, which pings each " +
+      "camera, the router and the internet."));
+    view.appendChild(head);
+    var running = s && s.running;
+    var bar = el("div", { "class": "fbar" });
+    if (!running) {
+      bar.appendChild(el("span", { "class": "flab" }, "Network test:"));
+      buttons(bar, [[30, "30 s"], [60, "1 min"], [120, "2 min"], [0, "Skip"]], scanNetwork, function (v) {
+        scanNetwork = v; drawScan(s);
+      });
+      var go = el("button", { type: "button", "class": "primary" }, "Start the scan");
+      go.addEventListener("click", function () {
+        go.disabled = true;
+        post("/api/scan", scanNetwork ? { seconds: scanNetwork } : { network: false }).then(function (data) {
+          drawScan(data.scan);
+          followScan();
+        }).catch(function (err) {
+          if (isConnectionError(err)) return lost(err);
+          if (err.body && err.body.scan) { drawScan(err.body.scan); followScan(); return; } // one already runs
+          go.disabled = false;
+          view.appendChild(el("p", { "class": "err" }, err.message));
+        });
+      });
+      bar.appendChild(go);
+    } else {
+      var secs = Math.round(Date.now() / 1000 - s.started);
+      bar.appendChild(el("span", { "class": "pill warn" }, "Running · " + Math.floor(secs / 60) + ":" +
+        ("0" + secs % 60).slice(-2)));
+      var stop = el("button", { type: "button" }, "Stop");
+      stop.addEventListener("click", function () { stop.disabled = true; post("/api/scan/stop").catch(failed); });
+      bar.appendChild(stop);
+    }
+    view.appendChild(bar);
+    if (!s) return;
+    if (!running) {
+      var ok = s.code === 0;
+      var done = el("div", { "class": "fbar" });
+      done.appendChild(el("span", { "class": "pill " + (ok ? "ok" : "bad") }, s.stopped ? "Stopped" : ok
+        ? "Finished " + whenText(s.finished, clock) : "The scan failed (exit code " + s.code + ")"));
+      if (s.report) {
+        var open = el("button", { type: "button", "class": "primary" }, "Open the report");
+        open.addEventListener("click", function () { pendingReport = s.report; show("reports"); });
+        done.appendChild(open);
+        var fd = el("button", { type: "button" }, "See the findings");
+        fd.addEventListener("click", function () { show("findings"); });
+        done.appendChild(fd);
+      }
+      view.appendChild(done);
+    }
+    var out = el("pre", { "class": "scanlog" });
+    out.textContent = s.lines.join("\n");
+    view.appendChild(out);
+    out.scrollTop = out.scrollHeight;
   }
 
   // ---- reports -------------------------------------------------------------------

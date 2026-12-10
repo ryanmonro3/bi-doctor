@@ -52,6 +52,15 @@ font-size:12px;padding:2px 8px;text-transform:capitalize;background:#6b7280}
 background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;
 color:var(--ink);cursor:pointer}
 .ritem:hover{border-color:var(--softedge)}.rwhen{color:var(--muted);font-variant-numeric:tabular-nums}
+.fbar>button{font:inherit;font-size:14px;padding:5px 14px;border:1px solid var(--edge);
+border-radius:8px;background:var(--card);color:var(--text);cursor:pointer}
+.fbar>button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.fbar>button:disabled{opacity:.6;cursor:default}
+pre.scanlog{background:var(--card);border:1px solid var(--line);border-radius:10px;
+padding:12px 14px;
+font:13px/1.5 Consolas,"Cascadia Mono",monospace;color:var(--text);max-height:60vh;overflow:auto;
+white-space:pre-wrap;margin:8px 0}
+.err{color:#dc2626}
 iframe.report{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;
 min-height:400px}"""
 )

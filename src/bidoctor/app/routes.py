@@ -248,7 +248,53 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
     return 200, {"source": source, "scan": scan_info, "findings": out}
 
 
+# ---- scans ------------------------------------------------------------------------
+
+_scan_lock = threading.Lock()
+_scan: dict[str, Any] = {"job": None}
+
+
+def scan_state(app, args: dict[str, Any]) -> tuple[int, Any]:
+    """The scan running now, or the last one this app ran (or nothing)."""
+    job = _scan["job"]
+    return 200, {"scan": job.state() if job else None}
+
+
+def scan_start(app, args: dict[str, Any]) -> tuple[int, Any]:
+    """Start ``bidoctor scan``. ``network``: false skips the network test; ``seconds``:
+    its length (10 to 300; the config's default when not given)."""
+    from bidoctor.app import scan_job
+
+    seconds: int | None = None
+    if args.get("network") is False:
+        seconds = 0
+    elif args.get("seconds") is not None:
+        s = args["seconds"]
+        lo, hi = scan_job.SECONDS_RANGE
+        if not isinstance(s, int) or isinstance(s, bool) or not lo <= s <= hi:
+            return 400, {"error": f"seconds must be a whole number from {lo} to {hi}"}
+        seconds = s
+    with _scan_lock:
+        job = _scan["job"]
+        if job and job.running:
+            return 409, {"error": "A scan is already running.", "scan": job.state()}
+        job = scan_job.ScanJob(scan_job.scan_command(app.paths.root, seconds), app.paths.reports)
+        _scan["job"] = job
+        job.start()
+    return 200, {"scan": job.state()}
+
+
+def scan_stop(app, args: dict[str, Any]) -> tuple[int, Any]:
+    job = _scan["job"]
+    if not job or not job.stop():
+        return 409, {"error": "No scan is running."}
+    return 200, {"scan": job.state()}
+
+
 ROUTES = {
+    ("GET", "/api/scan"): scan_state,
+    ("POST", "/api/scan"): scan_start,
+    ("POST", "/api/scan/stop"): scan_stop,
     ("GET", "/api/status"): status,
     ("GET", "/api/dashboard"): dashboard,
     ("GET", "/api/findings"): findings,
