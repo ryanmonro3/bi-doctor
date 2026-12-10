@@ -4,8 +4,12 @@ Windows or the cameras."""
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 import time
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from bidoctor import __version__
@@ -104,4 +108,150 @@ def dashboard(app, args: dict[str, Any]) -> tuple[int, Any]:
     return 200, doc
 
 
-ROUTES = {("GET", "/api/status"): status, ("GET", "/api/dashboard"): dashboard}
+# ---- findings and reports ---------------------------------------------------------
+
+RESOLVED_DAYS = 30  # resolved findings listed for this long
+MAX_REPORT_BYTES = 8 * 1024 * 1024
+# The only report files the app opens: names as bi-doctor writes them, so no path can
+# lead anywhere else (no "..", no other folder, no other file).
+REPORT_PATHS = (
+    ("scan", re.compile(r"^(scan-(\d{8})-(\d{6}))/findings\.html$")),
+    ("daily", re.compile(r"^daily/((\d{4})-(\d{2})-(\d{2}))/daily\.html$")),
+    ("crash", re.compile(r"^crashes/((\d{8})-(\d{6}))/crash\.html$")),
+)
+
+
+def _report_kind(rel: str) -> tuple[str, int] | None:
+    """(kind, local time as UTC seconds) of an allowed report path, else None."""
+    for kind, pattern in REPORT_PATHS:
+        m = pattern.match(rel)
+        if m:
+            stamp = "".join(m.groups()[1:])
+            fmt = "%Y%m%d" if kind == "daily" else "%Y%m%d%H%M%S"
+            try:
+                return kind, int(datetime.strptime(stamp, fmt).timestamp())
+            except ValueError:
+                return None
+    return None
+
+
+def _report_file(app, rel: str) -> Path | None:
+    """The file for an allowed report path, never through a link."""
+    if _report_kind(rel) is None:
+        return None
+    root = app.paths.reports
+    p = root
+    for part in rel.split("/"):
+        p = p / part
+        if p.is_symlink() or p.is_junction():
+            return None
+    return p if p.is_file() else None
+
+
+def reports(app, args: dict[str, Any]) -> tuple[int, Any]:
+    """Scan reports, daily reports and crash pages, newest first."""
+    root = app.paths.reports
+    found: list[dict[str, Any]] = []
+    candidates: list[str] = []
+    if root.is_dir():
+        for d in root.iterdir():
+            if d.name.startswith("scan-"):
+                candidates.append(f"{d.name}/findings.html")
+        for sub, name in (("daily", "daily.html"), ("crashes", "crash.html")):
+            if (root / sub).is_dir() and not (root / sub).is_symlink():
+                candidates += [f"{sub}/{d.name}/{name}" for d in (root / sub).iterdir()]
+    for rel in candidates:
+        kind = _report_kind(rel)
+        if kind and _report_file(app, rel):
+            found.append({"kind": kind[0], "ts": kind[1], "path": rel})
+    found.sort(key=lambda r: r["ts"], reverse=True)
+    return 200, {"reports": found[:500]}
+
+
+def report(app, args: dict[str, Any]) -> tuple[int, Any]:
+    """One report's HTML (shown in the app without scripts)."""
+    rel = str(args.get("path") or "")
+    p = _report_file(app, rel)
+    if p is None:
+        return 404, {"error": "No such report."}
+    if p.stat().st_size > MAX_REPORT_BYTES:
+        return 413, {"error": "This report is too large to show here."}
+    return 200, {"path": rel, "html": p.read_text("utf-8", errors="replace")}
+
+
+def _latest_scan(app) -> tuple[str, dict[str, Any]] | None:
+    """The newest scan's findings.json, as (folder name, document)."""
+    root = app.paths.reports
+    if not root.is_dir():
+        return None
+    scans = sorted(
+        (d.name for d in root.iterdir() if _report_kind(f"{d.name}/findings.html")),
+        reverse=True,
+    )
+    for name in scans[:5]:
+        f = root / name / "findings.json"
+        if f.is_symlink() or not f.is_file() or f.stat().st_size > MAX_REPORT_BYTES:
+            continue
+        try:
+            doc = json.loads(f.read_text("utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and doc.get("schema") == "bi-doctor/findings":
+            return name, doc
+    return None
+
+
+def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
+    """The monitor's findings over time, with each one's text (what, evidence, fix)
+    from the newest scan; without a monitor, the newest scan's findings."""
+    from bidoctor.monitor.store import Store, StoreError, default_path
+
+    scan = _latest_scan(app)
+    texts: dict[str, dict[str, Any]] = {}
+    if scan:
+        for f in scan[1].get("findings") or []:
+            if isinstance(f, dict) and f.get("key"):
+                texts[str(f["key"])] = {
+                    k: f.get(k) for k in ("summary", "evidence", "fix", "category", "docs",
+                                          "title", "subject", "severity", "rule_id", "muted")
+                }  # fmt: skip
+    out: list[dict[str, Any]] = []
+    source = "scan"
+    db = default_path(app.paths)
+    if db.exists():
+        try:
+            with Store(db, readonly=True) as st:
+                tracked = st.findings()
+            source = "monitor"
+        except (StoreError, OSError):
+            tracked = []
+        cutoff = time.time() - RESOLVED_DAYS * 86400
+        for f in tracked:
+            if f.state != "open" and (f.resolved_at or f.last_seen) < cutoff:
+                continue
+            out.append({
+                "key": f.key, "rule_id": f.rule_id, "title": f.title, "subject": f.subject,
+                "severity": f.severity, "state": f.state, "first_seen": f.first_seen,
+                "last_seen": f.last_seen, "resolved_at": f.resolved_at,
+                "times_opened": f.times_opened, "muted": f.muted, "held": f.held,
+                "text": texts.get(f.key),
+            })  # fmt: skip
+    if source == "scan":
+        for key, t in texts.items():
+            out.append({"key": key, "rule_id": t.get("rule_id"), "title": t.get("title"),
+                        "subject": t.get("subject"), "severity": t.get("severity"),
+                        "state": "open", "muted": bool(t.get("muted")), "text": t})  # fmt: skip
+    scan_info = None
+    if scan:
+        scan_info = {"folder": scan[0], "finished": scan[1].get("finished"),
+                     "path": f"{scan[0]}/findings.html"}  # fmt: skip
+    return 200, {"source": source, "scan": scan_info, "findings": out}
+
+
+ROUTES = {
+    ("GET", "/api/status"): status,
+    ("GET", "/api/dashboard"): dashboard,
+    ("GET", "/api/findings"): findings,
+    ("GET", "/api/reports"): reports,
+    ("GET", "/api/report"): report,
+}

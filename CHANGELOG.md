@@ -7,7 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 ### Added
 - The bi-doctor app (being built for 0.4): Start menu > bi-doctor opens bi-doctor in your
-  browser, with the monitor's status and the dashboard, updated every 5 minutes. It runs
+  browser, with the monitor's status, the dashboard (updated every 5 minutes), the
+  findings with their details, and the scan, daily and crash reports. It runs
   a local server on 127.0.0.1 only while the app is open (it stops 20 minutes after its
   window was last used), opened with a one-time link; see `docs/design/0.4-app.md`.
 ## [0.3.0] - 2026-12-09

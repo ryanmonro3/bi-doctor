@@ -268,3 +268,111 @@ def test_a_server_from_another_build_is_asked_to_stop(app):
     assert not app.idle()
     assert ask_running_server(state, path="/internal/stop") == "stopping"
     assert app.idle()  # serve_until_idle ends at its next check
+
+
+def reports_tree(paths):
+    """Two scans, a daily report and a crash page, as bi-doctor writes them."""
+    r = paths.reports
+    for name in ("scan-20261209-101500", "scan-20261210-132702"):
+        (r / name).mkdir(parents=True)
+        (r / name / "findings.html").write_text(f"<h1>{name}</h1>", "utf-8")
+    (r / "daily" / "2026-12-09").mkdir(parents=True)
+    (r / "daily" / "2026-12-09" / "daily.html").write_text(
+        "<a href='../../crashes/20261209-174120/crash.html'>crash</a>", "utf-8"
+    )
+    (r / "crashes" / "20261209-174120").mkdir(parents=True)
+    (r / "crashes" / "20261209-174120" / "crash.html").write_text("<h1>crash</h1>", "utf-8")
+    (r / "dashboard" / "20261209-120000").mkdir(parents=True)  # not listed: a page file
+    (r / "scan-20261210-132702" / "findings.json").write_text(
+        json.dumps(
+            {
+                "schema": "bi-doctor/findings",
+                "finished": "2026-12-10T13:28:00-05:00",
+                "findings": [
+                    {
+                        "key": "NET-001@camera:gate",
+                        "rule_id": "NET-001",
+                        "severity": "high",
+                        "title": "Camera loses its stream often",
+                        "subject": "Gate",
+                        "summary": "Gate lost its stream 40 times.",
+                        "evidence": ["40 losses"],
+                        "fix": ["Check the cable"],
+                        "docs": "https://github.com/x/y",
+                    }
+                ],
+            }
+        ),
+        "utf-8",
+    )
+
+
+def test_reports_are_listed_newest_first_and_only_bi_doctors_own(app):
+    reports_tree(app.paths)
+    h = {SESSION_HEADER: session(app)}
+    status, _, body = request(app, "GET", "/api/reports", h)
+    kinds = [(r["kind"], r["path"]) for r in json.loads(body)["reports"]]
+    assert status == 200 and kinds == [
+        ("scan", "scan-20261210-132702/findings.html"),
+        ("crash", "crashes/20261209-174120/crash.html"),
+        ("scan", "scan-20261209-101500/findings.html"),
+        ("daily", "daily/2026-12-09/daily.html"),  # dated to the start of its day
+    ]
+
+
+def test_a_report_is_read_only_by_its_exact_name(app):
+    from urllib.parse import quote
+
+    reports_tree(app.paths)
+    (app.paths.root / "config").mkdir(exist_ok=True)
+    (app.paths.root / "config" / "config.json").write_text("{}", "utf-8")
+    h = {SESSION_HEADER: session(app)}
+    ok = request(app, "GET", "/api/report?path=" + quote("daily/2026-12-09/daily.html"), h)
+    assert ok[0] == 200 and "crash.html" in json.loads(ok[2])["html"]
+    for bad in (
+        "../config/config.json",
+        "scan-20261210-132702/findings.json",
+        "scan-20261210-132702/../../config/config.json",
+        "/etc/passwd",
+        "daily/2026-12-09/../../scan-20261210-132702/findings.html",
+        "C:\\Windows\\win.ini",
+        "dashboard/20261209-120000/dashboard.html",
+    ):
+        assert request(app, "GET", "/api/report?path=" + quote(bad), h)[0] == 404, bad
+    assert request(app, "GET", "/api/report?path=" + quote("daily/2026-12-09/daily.html"))[0] == 403
+
+
+def test_findings_get_their_text_from_the_newest_scan(app):
+    from bidoctor.monitor.store import Store, default_path
+
+    reports_tree(app.paths)
+    h = {SESSION_HEADER: session(app)}
+    # Without a monitor: the scan's findings.
+    data = json.loads(request(app, "GET", "/api/findings", h)[2])
+    assert data["source"] == "scan" and data["scan"]["folder"] == "scan-20261210-132702"
+    assert [f["key"] for f in data["findings"]] == ["NET-001@camera:gate"]
+    # With the monitor: its findings over time, with the text where the scan has it.
+    now = int(time.time())
+    found = [
+        {
+            "key": "NET-001@camera:gate",
+            "rule_id": "NET-001",
+            "subject": "Gate",
+            "title": "Camera loses its stream often",
+            "severity": "high",
+        },
+        {
+            "key": "SYS-001",
+            "rule_id": "SYS-001",
+            "subject": "",
+            "title": "Location",
+            "severity": "low",
+        },
+    ]
+    with Store(default_path(app.paths)) as st:
+        st.update_findings(found, now - 3600)
+    data = json.loads(request(app, "GET", "/api/findings", h)[2])
+    by_key = {f["key"]: f for f in data["findings"]}
+    assert data["source"] == "monitor" and set(by_key) == {"NET-001@camera:gate", "SYS-001"}
+    assert by_key["NET-001@camera:gate"]["text"]["fix"] == ["Check the cable"]
+    assert by_key["SYS-001"]["text"] is None and by_key["SYS-001"]["state"] == "open"

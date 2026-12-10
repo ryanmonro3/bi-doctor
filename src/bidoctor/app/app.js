@@ -54,12 +54,62 @@
   /** The view named in the address ("#findings"), or the dashboard. */
   function viewFromHash(hash) {
     var name = String(hash || "").replace(/^#/, "");
+    if (name.indexOf("report=") === 0) return "reports"; // one report: #report=<path>
     for (var i = 0; i < VIEWS.length; i++) if (VIEWS[i][0] === name) return name;
     return "dashboard";
   }
 
+  // The report files the app opens, as the server allows them (routes.REPORT_PATHS).
+  var REPORT_PATHS = [/^scan-\d{8}-\d{6}\/findings\.html$/, /^daily\/\d{4}-\d{2}-\d{2}\/daily\.html$/,
+    /^crashes\/\d{8}-\d{6}\/crash\.html$/];
+  var DOCS = /^https:\/\/github\.com\/[\w.\-\/#?=&%]*$/;
+
+  /** Where a link inside a report goes: {path} for another report (relative to the one
+   * shown), {external} for a check's page on GitHub, or null (not followed). */
+  function reportLink(current, href) {
+    href = String(href || "");
+    if (DOCS.test(href)) return { external: href };
+    if (!href || /^[a-z][a-z0-9+.\-]*:/i.test(href) || href[0] === "/" || href[0] === "#" ||
+        href.indexOf("\\") >= 0) return null;
+    var parts = String(current || "").split("/");
+    parts.pop(); // the folder of the report shown
+    var segs = href.split("#")[0].split("?")[0].split("/");
+    for (var i = 0; i < segs.length; i++) {
+      if (segs[i] === "..") { if (!parts.length) return null; parts.pop(); }
+      else if (segs[i] !== "." && segs[i] !== "") parts.push(segs[i]);
+    }
+    var path = parts.join("/");
+    for (var j = 0; j < REPORT_PATHS.length; j++) if (REPORT_PATHS[j].test(path)) return { path: path };
+    return null;
+  }
+
+  /** A local time: "Dec 9, 4:31 PM" (12 h) or "Dec 9, 16:31" (24 h). */
+  function whenText(ts, clock) {
+    if (!ts) return "–";
+    var d = new Date(ts * 1000);
+    var m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+    var h = d.getHours(), mm = ("0" + d.getMinutes()).slice(-2);
+    var hm = clock === "12h" ? (h % 12 || 12) + ":" + mm + " " + (h < 12 ? "AM" : "PM") : ("0" + h).slice(-2) + ":" + mm;
+    return m + " " + d.getDate() + ", " + hm;
+  }
+
+  var SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+
+  /** Open first, then by severity, then the most recently seen. */
+  function sortFindings(list) {
+    return list.slice().sort(function (a, b) {
+      var oa = a.state === "open" ? 0 : 1, ob = b.state === "open" ? 0 : 1;
+      if (oa !== ob) return oa - ob;
+      var sa = SEV_RANK[a.severity] === undefined ? 9 : SEV_RANK[a.severity];
+      var sb = SEV_RANK[b.severity] === undefined ? 9 : SEV_RANK[b.severity];
+      if (sa !== sb) return sa - sb;
+      return (b.last_seen || 0) - (a.last_seen || 0);
+    });
+  }
+
   var helpers = { findingsText: findingsText, agoText: agoText, monitorText: monitorText,
-    viewFromHash: viewFromHash, VIEWS: VIEWS };
+    viewFromHash: viewFromHash, VIEWS: VIEWS, reportLink: reportLink, whenText: whenText,
+    sortFindings: sortFindings };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers; // Node.js tests: no page
     return;
@@ -102,7 +152,8 @@
   var dashMain = document.getElementById("bd-main");
   var view = document.getElementById("app-view");
   var START = "Open it again from Start > bi-doctor.";
-  var current = null, dashLoaded = 0, dashLoading = false, stopped = false;
+  var current = null, dashLoaded = 0, dashLoading = false, stopped = false, clock = "24h";
+  var pendingReport = null; // a report named in the address (#report=<path>)
   var timers = [];
 
   function api(path) {
@@ -158,6 +209,7 @@
     statusLine.appendChild(el("span", { "class": "pill " + (bad ? "bad" : open === "none" ? "ok" : "warn") },
       "Open findings: " + open));
     statusLine.appendChild(el("span", { "class": "ver" }, "bi-doctor " + st.version));
+    clock = st.clock === "12h" ? "12h" : "24h";
   }
 
   function refreshStatus() {
@@ -196,8 +248,173 @@
       return;
     }
     view.textContent = "";
+    if (name === "findings") return findingsView();
+    if (name === "reports") {
+      if (pendingReport) { var p = pendingReport; pendingReport = null; return openReport(p); }
+      return reportsView();
+    }
     var label = VIEWS.filter(function (v) { return v[0] === name; })[0][1];
     card(view, label, "This part of the app is being built. Until then, the Start menu shortcuts do this job.");
+  }
+
+  function failed(err) {
+    if (isConnectionError(err)) return lost(err);
+    view.textContent = "";
+    card(view, "Something went wrong", err.message);
+  }
+
+  function buttons(parent, items, on, pick) {
+    var g = el("span", { "class": "group" });
+    items.forEach(function (it) {
+      var b = el("button", { type: "button", "class": it[0] === on ? "on" : "" }, it[1]);
+      b.addEventListener("click", function () { pick(it[0]); });
+      g.appendChild(b);
+    });
+    parent.appendChild(g);
+  }
+
+  // ---- findings ------------------------------------------------------------------
+
+  var findingsFilter = "open";
+
+  function findingsView() {
+    card(view, "Loading the findings");
+    api("/api/findings").then(function (data) {
+      if (current !== "findings") return;
+      view.textContent = "";
+      var head = el("section", { "class": "vhead" });
+      head.appendChild(el("h2", {}, "🔎 Findings"));
+      var src = data.source === "monitor"
+        ? "From the monitor, which checks every 15 minutes. "
+        : "From the latest scan (the monitor is not running). ";
+      src += data.scan ? "The details come from the scan of " + whenText(Date.parse(data.scan.finished) / 1000, clock) +
+        "; run a new scan for the latest." : "Run a scan to see what each finding means and how to fix it.";
+      head.appendChild(el("p", { "class": "intro" }, src));
+      var all = sortFindings(data.findings);
+      var open = all.filter(function (f) { return f.state === "open"; });
+      var bar = el("div", { "class": "fbar" });
+      buttons(bar, [["open", "Open (" + open.length + ")"],
+        ["resolved", "Resolved, last 30 days (" + (all.length - open.length) + ")"], ["all", "All"]],
+        findingsFilter, function (v) { findingsFilter = v; findingsView(); });
+      head.appendChild(bar);
+      view.appendChild(head);
+      var shown = all.filter(function (f) {
+        return findingsFilter === "all" || (findingsFilter === "open") === (f.state === "open");
+      });
+      if (!shown.length) card(view, findingsFilter === "open" ? "Nothing open" : "Nothing here", "");
+      shown.forEach(function (f) { view.appendChild(findingCard(f)); });
+    }).catch(failed);
+  }
+
+  function findingCard(f) {
+    var box = el("div", { "class": "fcard " + (f.state === "open" ? "open" : "resolved") });
+    var top = el("button", { type: "button", "class": "ftop", "aria-expanded": "false" });
+    top.appendChild(el("span", { "class": "sevpill " + (f.severity || "info") }, f.severity || "info"));
+    top.appendChild(el("span", { "class": "ftitle" }, f.title || f.rule_id || f.key));
+    if (f.subject) top.appendChild(el("span", { "class": "fsub" }, f.subject));
+    top.appendChild(el("span", { "class": "fid" }, f.rule_id || ""));
+    box.appendChild(top);
+    var meta = [];
+    if (f.first_seen) meta.push("first seen " + whenText(f.first_seen, clock));
+    if (f.last_seen) meta.push("last seen " + whenText(f.last_seen, clock));
+    if (f.state !== "open" && f.resolved_at) meta.push("resolved " + whenText(f.resolved_at, clock));
+    if (f.times_opened > 1) meta.push("came back " + (f.times_opened - 1) + "×");
+    if (f.muted) meta.push("muted");
+    if (meta.length) box.appendChild(el("div", { "class": "fmeta" }, meta.join(" · ")));
+    if (f.held) box.appendChild(el("div", { "class": "fmeta held" }, "Kept open: " + f.held));
+    var body = el("div", { "class": "fbody" });
+    body.style.display = "none";
+    var t = f.text;
+    if (t) {
+      if (t.summary) body.appendChild(el("p", {}, t.summary));
+      [["Evidence", t.evidence], ["How to fix", t.fix]].forEach(function (part) {
+        if (!part[1] || !part[1].length) return;
+        body.appendChild(el("div", { "class": "flabel" }, part[0]));
+        var ul = el("ul");
+        part[1].forEach(function (line) { ul.appendChild(el("li", {}, String(line))); });
+        body.appendChild(ul);
+      });
+      if (t.docs && DOCS.test(String(t.docs))) {
+        body.appendChild(el("a", { href: String(t.docs), target: "_blank", rel: "noopener noreferrer" },
+          "About this check (opens GitHub)"));
+      }
+    } else {
+      body.appendChild(el("p", { "class": "intro" }, "Not in the latest scan, so there are no details yet. " +
+        "A new scan describes it and says how to fix it."));
+    }
+    box.appendChild(body);
+    top.addEventListener("click", function () {
+      var openNow = body.style.display === "none";
+      body.style.display = openNow ? "" : "none";
+      top.setAttribute("aria-expanded", openNow ? "true" : "false");
+    });
+    return box;
+  }
+
+  // ---- reports -------------------------------------------------------------------
+
+  var reportsFilter = "all";
+  var KIND_LABEL = { scan: "🔍 Scan report", daily: "📅 Daily report", crash: "💥 Crash page" };
+
+  function reportsView() {
+    card(view, "Loading the reports");
+    api("/api/reports").then(function (data) {
+      if (current !== "reports") return;
+      view.textContent = "";
+      var head = el("section", { "class": "vhead" });
+      head.appendChild(el("h2", {}, "📄 Reports"));
+      head.appendChild(el("p", { "class": "intro" }, "Scan reports, the monitor's daily reports and crash pages, " +
+        "newest first."));
+      var bar = el("div", { "class": "fbar" });
+      buttons(bar, [["all", "All"], ["scan", "Scans"], ["daily", "Daily"], ["crash", "Crashes"]], reportsFilter,
+        function (v) { reportsFilter = v; reportsView(); });
+      head.appendChild(bar);
+      view.appendChild(head);
+      var list = data.reports.filter(function (r) { return reportsFilter === "all" || r.kind === reportsFilter; });
+      if (!list.length) card(view, "No reports yet", "Run a scan, or wait for the monitor's first daily report.");
+      var ul = el("div", { "class": "rlist" });
+      list.forEach(function (r) {
+        var b = el("button", { type: "button", "class": "ritem" });
+        b.appendChild(el("span", { "class": "rkind" }, KIND_LABEL[r.kind] || r.kind));
+        b.appendChild(el("span", { "class": "rwhen" }, r.kind === "daily"
+          ? new Date(r.ts * 1000).toDateString() : whenText(r.ts, clock)));
+        b.addEventListener("click", function () { openReport(r.path); });
+        ul.appendChild(b);
+      });
+      view.appendChild(ul);
+    }).catch(failed);
+  }
+
+  /** A report inside the app: in a frame that runs no scripts, with its links to other
+   * reports followed here and links to a check's GitHub page opened in a new tab. */
+  function openReport(path) {
+    api("/api/report?path=" + encodeURIComponent(path)).then(function (data) {
+      if (current !== "reports") return;
+      view.textContent = "";
+      var bar = el("div", { "class": "fbar" });
+      var back = el("button", { type: "button", "class": "back" }, "← Reports");
+      back.addEventListener("click", reportsView);
+      bar.appendChild(back);
+      bar.appendChild(el("span", { "class": "intro" }, data.path));
+      view.appendChild(bar);
+      var frame = el("iframe", { "class": "report", sandbox: "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+        title: "Report" });
+      frame.srcdoc = data.html;
+      frame.addEventListener("load", function () {
+        var d = frame.contentDocument;
+        if (!d) return;
+        frame.style.height = Math.max(400, d.documentElement.scrollHeight + 20) + "px";
+        d.addEventListener("click", function (evt) {
+          var a = evt.target && evt.target.closest ? evt.target.closest("a") : null;
+          if (!a) return;
+          evt.preventDefault();
+          var to = reportLink(data.path, a.getAttribute("href"));
+          if (to && to.path) openReport(to.path);
+          else if (to && to.external) window.open(to.external, "_blank", "noopener,noreferrer");
+        });
+      });
+      view.appendChild(frame);
+    }).catch(failed);
   }
 
   function loadDashboard(manual) {
@@ -230,6 +447,14 @@
       (boot.expired ? "A bi-doctor link works once. " : "") + START);
   } else {
     refreshStatus();
+    var one = /^#report=(.+)$/.exec(location.hash);
+    if (one) {
+      try {
+        // "x" as the current report: the path is taken as given, then checked.
+        var to = reportLink("x", decodeURIComponent(one[1]));
+        if (to && to.path) pendingReport = to.path;
+      } catch (e) { /* not a report address */ }
+    }
     show(viewFromHash(location.hash));
     timers.push(setInterval(refreshStatus, 60000)); // also keeps the server from stopping
     timers.push(setInterval(function () { if (current === "dashboard") loadDashboard(false); }, DASHBOARD_EVERY));
