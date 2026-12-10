@@ -32,3 +32,12 @@ test("the monitor line and its level", () => {
   assert.deepEqual(h.monitorText({ now, monitor: { state: "never", task_installed: true } }),
     ["Monitor has not run yet", "warn"]);
 });
+
+test("the view named in the address, or the dashboard", () => {
+  assert.equal(h.viewFromHash("#findings"), "findings");
+  assert.equal(h.viewFromHash("scan"), "scan");
+  assert.equal(h.viewFromHash(""), "dashboard");
+  assert.equal(h.viewFromHash("#7d"), "dashboard");
+  assert.equal(h.viewFromHash("#<img>"), "dashboard");
+  assert.deepEqual(h.VIEWS.map((v) => v[0]), ["dashboard", "findings", "reports", "scan", "setup", "notes"]);
+});

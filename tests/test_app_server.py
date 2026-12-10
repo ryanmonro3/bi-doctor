@@ -225,3 +225,33 @@ def test_the_redirect_file_is_not_written_through_a_link(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         open_report.view_redirect("http://127.0.0.1:5/?key=x")
     assert elsewhere.read_text("utf-8") == "keep"
+
+
+def test_the_dashboard_document_comes_from_the_store(app):
+    from bidoctor.app import routes
+    from bidoctor.monitor.store import Store, default_path
+    from bidoctor.monitor.summary import Sample, Series
+
+    token = session(app)
+    h = {SESSION_HEADER: token}
+    routes._dashboard_cache.clear()
+    status, _, body = request(app, "GET", "/api/dashboard", h)
+    assert status == 404 and "has not recorded anything" in json.loads(body)["error"]
+    now = int(time.time()) // 60 * 60
+    with Store(default_path(app.paths)) as st:
+        s = Series("ping", "camera:gate", "loss_pct", "%")
+        st.write(samples=[Sample(s, now - 120, 60, 1.5, 0, 3, None)])
+    status, _, body = request(app, "GET", "/api/dashboard?days=14", h)
+    doc = json.loads(body)
+    assert status == 200 and doc["schema"] == "bi-doctor/dashboard"
+    assert set(doc["ranges"]) == {"24h", "7d", "14d"} and doc["links"] == []
+    assert request(app, "GET", "/api/dashboard?days=2", h)[0] == 400
+    assert request(app, "GET", "/api/dashboard?days=lots", h)[0] == 400
+    assert request(app, "GET", "/api/dashboard")[0] == 403  # no session, no data
+    routes._dashboard_cache.clear()
+
+
+def test_the_page_draws_the_dashboard_with_its_own_code():
+    html = page.shell("t", False)
+    assert "BiDoctorDashboard" in html and "id='bd-main'" in html and "id='bd-controls'" in html
+    assert "id='bd-data'" not in html  # no data in the page: it is asked for

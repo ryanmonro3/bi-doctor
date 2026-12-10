@@ -339,7 +339,9 @@
 
   // ---------------------------------------------------------------- the page
 
-  var doc = JSON.parse(document.getElementById("bd-data").textContent);
+  // The page file has the document embedded; the app (bidoctor.app) passes it to show().
+  var dataEl = document.getElementById("bd-data");
+  var doc = dataEl ? JSON.parse(dataEl.textContent) : null;
   var SVGNS = "http://www.w3.org/2000/svg";
   // Chart colours for each theme; the page's own colours are CSS variables (page.py).
   var PALETTES = {
@@ -379,7 +381,7 @@
   ]; }
 
   var state = { range: "24h", view: null, camera: "all", sel: null, expanded: null,
-    findWindow: 86400, clock: doc.clock === "12h" ? "12h" : "24h", theme: savedTheme() };
+    findWindow: 86400, clock: doc && doc.clock === "12h" ? "12h" : "24h", theme: savedTheme() };
   /** The light/dark choice saved in this browser ("auto" if none, or storage is off). */
   function savedTheme() {
     try {
@@ -420,7 +422,7 @@
     return doc.names[subject] || subject.split(":").slice(1).join(":") || subject;
   }
 
-  var TZ = doc.timezone || {};
+  var TZ = (doc && doc.timezone) || {};
 
   /** The Blue Iris PC's UTC offset at ts (from the document), or this browser's. */
   function offset(ts) {
@@ -1375,6 +1377,7 @@
   }
 
   function render() {
+    if (!doc) return;
     closeLarge(true);
     applyTheme();
     hooks = [];
@@ -1397,7 +1400,7 @@
   // "dashboard.html#7d" opens on that range, and "#7d&expand=<chart>" with one chart large
   // (links from the daily report can use this).
   (location.hash || "").replace("#", "").split("&").forEach(function (part) {
-    if (doc.ranges[part]) state.range = part;
+    if (doc && doc.ranges[part]) state.range = part;
     if (part.indexOf("expand=") === 0) {
       try { state.expanded = decodeURIComponent(part.slice(7)); } catch (e) { state.expanded = null; }
     }
@@ -1415,5 +1418,18 @@
     if (darkQuery.addEventListener) darkQuery.addEventListener("change", redraw);
     else if (darkQuery.addListener) darkQuery.addListener(redraw);
   }
-  render();
+  var shown = false;
+  root.BiDoctorDashboard = {
+    /** Show (or update) the dashboard with a document; zoom, range, camera, clock and
+     * theme choices are kept across updates. */
+    show: function (d) {
+      doc = d;
+      TZ = doc.timezone || {};
+      if (!shown) state.clock = doc.clock === "12h" ? "12h" : "24h";
+      shown = true;
+      if (!doc.ranges[state.range]) { state.range = Object.keys(doc.ranges)[0]; state.view = null; }
+      render();
+    },
+  };
+  if (doc) render();
 })(this);
