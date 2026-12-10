@@ -45,7 +45,7 @@ def _open(url: str, args: argparse.Namespace) -> None:
 def cmd_app(args: argparse.Namespace) -> int:
     from bidoctor.app import page
     from bidoctor.app.routes import ROUTES
-    from bidoctor.app.server import App, ask_running_server, read_state
+    from bidoctor.app.server import App, ask_running_server, read_state, same_build
     from bidoctor.core.paths import Paths
 
     if sys.platform == "win32":
@@ -56,11 +56,13 @@ def cmd_app(args: argparse.Namespace) -> int:
             return 1
     paths = Paths.default()
     state = read_state(paths)
-    if state:
+    if state and same_build(state):
         key = ask_running_server(state)
         if key:  # already running: a new window on the same server
             _open(f"http://127.0.0.1:{state['port']}/?key={key}", args)
             return 0
+    elif state:  # left running from before an update: it stops, and a new one starts
+        ask_running_server(state, path="/internal/stop")
     from bidoctor.core.open_report import remove_view_redirect
 
     app = App(paths, ROUTES, shell=page.shell, on_session=remove_view_redirect)

@@ -255,3 +255,16 @@ def test_the_page_draws_the_dashboard_with_its_own_code():
     html = page.shell("t", False)
     assert "BiDoctorDashboard" in html and "id='bd-main'" in html and "id='bd-controls'" in html
     assert "id='bd-data'" not in html  # no data in the page: it is asked for
+
+
+def test_a_server_from_another_build_is_asked_to_stop(app):
+    from bidoctor.app.server import same_build
+
+    app.write_state()
+    state = read_state(app.paths)
+    assert same_build(state)
+    assert not same_build(dict(state, build="0.2.0 (build 1234567)"))
+    assert ask_running_server(dict(state, secret="wrong"), path="/internal/stop") is None
+    assert not app.idle()
+    assert ask_running_server(state, path="/internal/stop") == "stopping"
+    assert app.idle()  # serve_until_idle ends at its next check

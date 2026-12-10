@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from bidoctor import build
 from bidoctor.core.paths import Paths
 
 IDLE_SECONDS = 20 * 60  # the open page asks for the status every minute, so this is "closed"
@@ -87,6 +88,7 @@ class App:
         self._sessions: set[str] = set()
         self._lock = threading.Lock()
         self.last_request = clock()
+        self.stopping = False
         self.httpd = _Server(("127.0.0.1", port), _handler(self))
         self.port = int(self.httpd.server_address[1])
         self.origin = f"http://127.0.0.1:{self.port}"
@@ -133,7 +135,11 @@ class App:
         self.last_request = self.clock()
 
     def idle(self) -> bool:
-        return self.clock() - self.last_request >= self.idle_seconds
+        return self.stopping or self.clock() - self.last_request >= self.idle_seconds
+
+    def stop_soon(self) -> None:
+        """Stop at the next idle check (a newer bi-doctor is taking over)."""
+        self.stopping = True
 
     def serve_until_idle(self, check_every: float = 5.0) -> None:
         """Serve until IDLE_SECONDS pass without a request, then stop."""
@@ -160,7 +166,8 @@ class App:
         p = self.state_path()
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".tmp")
-        state = {"port": self.port, "pid": os.getpid(), "secret": self.admin_secret}
+        state = {"port": self.port, "pid": os.getpid(), "secret": self.admin_secret,
+                 "build": build.describe()}  # fmt: skip
         tmp.write_text(json.dumps(state), "utf-8")
         os.replace(tmp, p)
 
@@ -186,14 +193,17 @@ def read_state(paths: Paths) -> dict[str, Any] | None:
     return state
 
 
-def ask_running_server(state: dict[str, Any], timeout: float = 3.0) -> str | None:
-    """A launch key from a server that is already running, or None if it is not."""
+def ask_running_server(
+    state: dict[str, Any], timeout: float = 3.0, path: str = "/internal/key"
+) -> str | None:
+    """A launch key from a server that is already running, or None if it is not. With
+    ``path="/internal/stop"``: ask it to stop ("stopping" if it will)."""
     import http.client
 
     conn = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=timeout)
     try:
         conn.request(
-            "POST", "/internal/key", body=b"{}",
+            "POST", path, body=b"{}",
             headers={"Host": f"127.0.0.1:{state['port']}", ADMIN_HEADER: state["secret"],
                      "Content-Type": "application/json"},
         )  # fmt: skip
@@ -205,6 +215,11 @@ def ask_running_server(state: dict[str, Any], timeout: float = 3.0) -> str | Non
         conn.close()
     key = data.get("key") if isinstance(data, dict) else None
     return key if isinstance(key, str) else None
+
+
+def same_build(state: dict[str, Any]) -> bool:
+    """The running server is this bi-doctor (not one left running from before an update)."""
+    return state.get("build") == build.describe()
 
 
 def _plain_shell(token: str | None, expired: bool) -> str:
@@ -252,8 +267,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             if origin is not None and origin != app.origin:
                 return self._send(403, {"error": "wrong origin"})
             url = urlsplit(self.path)
-            if method == "POST" and url.path == "/internal/key":
-                return self._internal_key(origin)
+            if method == "POST" and url.path in ("/internal/key", "/internal/stop"):
+                return self._internal(url.path, origin)
             if method == "GET" and url.path == "/":
                 return self._shell(parse_qs(url.query))
             route = app.routes.get((method, url.path))
@@ -277,10 +292,13 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 status, value = 500, {"error": f"{type(exc).__name__}: {exc}"}
             self._send(status, value)
 
-        def _internal_key(self, origin: str | None) -> None:
+        def _internal(self, path: str, origin: str | None) -> None:
             secret = self.headers.get(ADMIN_HEADER) or ""
             if origin is not None or not hmac.compare_digest(secret, app.admin_secret):
                 return self._send(403, {"error": "not allowed"})
+            if path == "/internal/stop":
+                app.stop_soon()
+                return self._send(200, {"key": "stopping"})
             app.touch()
             self._send(200, {"key": app.new_key()})
 
