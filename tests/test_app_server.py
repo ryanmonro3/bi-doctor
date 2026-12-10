@@ -376,6 +376,18 @@ def test_findings_get_their_text_from_the_newest_scan(app):
     assert data["source"] == "monitor" and set(by_key) == {"NET-001@camera:gate", "SYS-001"}
     assert by_key["NET-001@camera:gate"]["text"]["fix"] == ["Check the cable"]
     assert by_key["SYS-001"]["text"] is None and by_key["SYS-001"]["state"] == "open"
+    assert by_key["NET-001@camera:gate"]["text"]["scan"] == "scan-20261210-132702"
+    # An older scan that found SYS-001 gives its text; the newest still wins for NET-001.
+    older = app.paths.reports / "scan-20261209-101500" / "findings.json"
+    older.write_text(json.dumps({"schema": "bi-doctor/findings", "finished": "2026-12-09T10:16:00",
+        "findings": [{"key": "SYS-001", "summary": "Location is off"},
+                     {"key": "NET-001@camera:gate", "summary": "old text"}]}), "utf-8")  # fmt: skip
+    by_key = {
+        f["key"]: f for f in json.loads(request(app, "GET", "/api/findings", h)[2])["findings"]
+    }
+    assert by_key["SYS-001"]["text"]["summary"] == "Location is off"
+    assert by_key["SYS-001"]["text"]["scan"] == "scan-20261209-101500"
+    assert by_key["NET-001@camera:gate"]["text"]["summary"] == "Gate lost its stream 40 times."
 
 
 def fake_scan(monkeypatch, script):

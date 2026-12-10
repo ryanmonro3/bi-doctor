@@ -277,6 +277,7 @@
   // ---- findings ------------------------------------------------------------------
 
   var findingsFilter = "open";
+  var newestScan = null;
 
   function findingsView() {
     card(view, "Loading the findings");
@@ -291,6 +292,7 @@
       src += data.scan ? "The details come from the scan of " + whenText(Date.parse(data.scan.finished) / 1000, clock) +
         "; run a new scan for the latest." : "Run a scan to see what each finding means and how to fix it.";
       head.appendChild(el("p", { "class": "intro" }, src));
+      newestScan = data.scan ? data.scan.folder : null;
       var all = sortFindings(data.findings);
       var open = all.filter(function (f) { return f.state === "open"; });
       var bar = el("div", { "class": "fbar" });
@@ -335,6 +337,10 @@
         part[1].forEach(function (line) { ul.appendChild(el("li", {}, String(line))); });
         body.appendChild(ul);
       });
+      if (t.scan && newestScan && t.scan !== newestScan && t.finished) {
+        body.appendChild(el("p", { "class": "fmeta" }, "Details from the scan of " +
+          whenText(Date.parse(t.finished) / 1000, clock) + " (the newest scan did not find it)."));
+      }
       if (t.docs && DOCS.test(String(t.docs))) {
         body.appendChild(el("a", { href: String(t.docs), target: "_blank", rel: "noopener noreferrer" },
           "About this check (opens GitHub)"));

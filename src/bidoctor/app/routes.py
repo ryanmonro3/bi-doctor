@@ -179,16 +179,20 @@ def report(app, args: dict[str, Any]) -> tuple[int, Any]:
     return 200, {"path": rel, "html": p.read_text("utf-8", errors="replace")}
 
 
-def _latest_scan(app) -> tuple[str, dict[str, Any]] | None:
-    """The newest scan's findings.json, as (folder name, document)."""
+TEXT_SCANS = 5  # finding texts are looked for in this many of the newest scans
+
+
+def _recent_scans(app) -> list[tuple[str, dict[str, Any]]]:
+    """The newest scans' findings.json documents, newest first, as (folder, document)."""
     root = app.paths.reports
     if not root.is_dir():
-        return None
-    scans = sorted(
+        return []
+    names = sorted(
         (d.name for d in root.iterdir() if _report_kind(f"{d.name}/findings.html")),
         reverse=True,
     )
-    for name in scans[:5]:
+    out = []
+    for name in names[: TEXT_SCANS * 2]:  # a few damaged or missing files are skipped
         f = root / name / "findings.json"
         if f.is_symlink() or not f.is_file() or f.stat().st_size > MAX_REPORT_BYTES:
             continue
@@ -197,8 +201,10 @@ def _latest_scan(app) -> tuple[str, dict[str, Any]] | None:
         except (OSError, ValueError):
             continue
         if isinstance(doc, dict) and doc.get("schema") == "bi-doctor/findings":
-            return name, doc
-    return None
+            out.append((name, doc))
+            if len(out) == TEXT_SCANS:
+                break
+    return out
 
 
 def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
@@ -206,15 +212,18 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
     from the newest scan; without a monitor, the newest scan's findings."""
     from bidoctor.monitor.store import Store, StoreError, default_path
 
-    scan = _latest_scan(app)
+    scans = _recent_scans(app)
+    scan = scans[0] if scans else None
     texts: dict[str, dict[str, Any]] = {}
-    if scan:
-        for f in scan[1].get("findings") or []:
-            if isinstance(f, dict) and f.get("key"):
+    # Each finding's text from the newest scan that has it: a scan without the network
+    # test, for example, has no network findings.
+    for folder, doc in scans:
+        for f in doc.get("findings") or []:
+            if isinstance(f, dict) and f.get("key") and str(f["key"]) not in texts:
                 texts[str(f["key"])] = {
                     k: f.get(k) for k in ("summary", "evidence", "fix", "category", "docs",
                                           "title", "subject", "severity", "rule_id", "muted")
-                }  # fmt: skip
+                } | {"scan": folder, "finished": doc.get("finished")}  # fmt: skip
     out: list[dict[str, Any]] = []
     source = "scan"
     db = default_path(app.paths)
@@ -237,7 +246,11 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
                 "text": texts.get(f.key),
             })  # fmt: skip
     if source == "scan":
+        found = (scan[1].get("findings") or []) if scan else []
+        newest = {str(f.get("key")) for f in found if isinstance(f, dict)}
         for key, t in texts.items():
+            if key not in newest:
+                continue  # without a monitor, only what the newest scan found
             out.append({"key": key, "rule_id": t.get("rule_id"), "title": t.get("title"),
                         "subject": t.get("subject"), "severity": t.get("severity"),
                         "state": "open", "muted": bool(t.get("muted")), "text": t})  # fmt: skip
