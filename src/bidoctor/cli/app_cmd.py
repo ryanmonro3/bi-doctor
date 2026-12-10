@@ -1,0 +1,66 @@
+"""``bidoctor app``: open the bi-doctor app in the browser.
+
+Starts the app's local server (or, if one is already running, asks it for a new launch
+key) and opens the default browser at a one-time address. The browser is opened through
+Explorer, so it runs as the signed-in user, never as administrator. The server stops 20
+minutes after the app was last used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+NOT_ADMIN = (
+    "bi-doctor's data is readable only by administrators. Use the Start menu shortcut "
+    "(bi-doctor) or an administrator window."
+)
+
+
+def add_parser(sub) -> None:
+    p = sub.add_parser("app", help="open the bi-doctor app in your browser")
+    p.add_argument(
+        "--no-open", action="store_true", help="print the address instead of opening the browser"
+    )
+    p.set_defaults(handler=cmd_app)
+
+
+def _open(url: str, args: argparse.Namespace) -> None:
+    if args.no_open or sys.platform != "win32":
+        print(f"bi-doctor: {url}")
+        print("The address works once. bi-doctor stops 20 minutes after its window was last used.")
+        return
+    import subprocess
+
+    from bidoctor.core import winpaths
+
+    subprocess.Popen([winpaths.explorer(), url])  # noqa: S603 - Explorer: not elevated
+
+
+def cmd_app(args: argparse.Namespace) -> int:
+    from bidoctor.app import page
+    from bidoctor.app.routes import ROUTES
+    from bidoctor.app.server import App, ask_running_server, read_state
+    from bidoctor.core.paths import Paths
+
+    if sys.platform == "win32":
+        from bidoctor.monitor import task
+
+        if not task.is_admin():
+            print(NOT_ADMIN, file=sys.stderr)
+            return 1
+    paths = Paths.default()
+    state = read_state(paths)
+    if state:
+        key = ask_running_server(state)
+        if key:  # already running: a new window on the same server
+            _open(f"http://127.0.0.1:{state['port']}/?key={key}", args)
+            return 0
+    app = App(paths, ROUTES, shell=page.shell)
+    app.write_state()
+    try:
+        _open(app.url(app.new_key()), args)
+        app.serve_until_idle()
+    finally:
+        app.remove_state()
+    return 0

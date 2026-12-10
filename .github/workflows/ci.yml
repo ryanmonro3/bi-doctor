@@ -35,11 +35,12 @@ jobs:
 
       - name: Tests with coverage (fails below the floor in pyproject.toml)
         run: python -m pytest --cov --cov-report=term
-      - name: Dashboard drawing code (Node.js on the runner; not used at runtime)
+      - name: Dashboard and app page code (Node.js on the runner; not used at runtime)
         run: |
           node --version
           node --check src/bidoctor/dashboard/dashboard.js
-          node --test tests/js/dashboard.test.js
+          node --check src/bidoctor/app/app.js
+          node --test tests/js/dashboard.test.js tests/js/app.test.js
       - name: Monitor soak test (memory, handles and threads stay flat)
         run: python tools/monitor_soak.py 600
 
@@ -87,7 +88,7 @@ jobs:
           $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\bi-doctor"
           $links = Get-ChildItem $menu -Filter *.lnk
           $links.Name
-          if ($links.Count -ne 8) { throw "expected 8 shortcuts, found $($links.Count)" }
+          if ($links.Count -ne 9) { throw "expected 9 shortcuts, found $($links.Count)" }
           if (-not (Test-ShortcutRunAsAdmin -Path "$menu\Run scan.lnk")) { throw 'Run scan is not elevated' }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           if ($machinePath -notlike "*bi-doctor\bin*") { throw 'bin not on PATH' }

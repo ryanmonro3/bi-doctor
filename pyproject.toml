@@ -38,6 +38,7 @@ where = ["src"]
 "bidoctor.discovery" = ["*.ps1"]
 "bidoctor.core" = ["*.gz"]
 "bidoctor.dashboard" = ["*.js"]
+"bidoctor.app" = ["*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

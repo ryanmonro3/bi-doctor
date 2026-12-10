@@ -326,6 +326,7 @@ function Get-ShortcutDefinition {
     <# The Start menu shortcuts. Every entry runs elevated because data is Administrators-only.
        Windowless entries run pythonw.exe directly (no console window); errors show in a message box. #>
     return @(
+        @{ Name = 'bi-doctor'; Arguments = '--message-box app'; Windowless = $true; Description = 'The bi-doctor app in your browser: status now, more in each 0.4 step' }
         @{ Name = 'Run scan'; Arguments = '--pause scan'; Description = 'Scan Blue Iris, the PC and the cameras for problems' }
         @{ Name = 'Open latest report'; Arguments = '--message-box open'; Windowless = $true; Description = 'Open the most recent bi-doctor report' }
         @{ Name = 'Open dashboard'; Arguments = '--message-box dashboard'; Windowless = $true; Description = 'Graphs over time from the monitor, in your browser' }

@@ -35,7 +35,7 @@ def test_every_command_has_help():
     names = set(sub.choices)
     expected = {"selftest", "scan", "setup", "open", "rules", "discover",
                 "set-credentials", "api-probe", "mute", "unmute", "monitor", "note",
-                "report", "dashboard", *PLANNED}  # fmt: skip
+                "report", "dashboard", "app", *PLANNED}  # fmt: skip
     assert names == expected
     helps = {a.dest: a.help for a in sub._choices_actions}
     assert set(helps) == names
@@ -267,3 +267,11 @@ def test_message_box_also_shows_bad_arguments(monkeypatch, pauses):
     monkeypatch.setattr(cli, "_message_box", boxes.append)
     assert main(["--message-box", "no-such-command"]) == 2
     assert len(boxes) == 1 and "invalid choice" in boxes[0]
+
+
+def test_app_needs_an_administrator(monkeypatch, capsys):
+    from bidoctor.monitor import task
+
+    monkeypatch.setattr(task, "is_admin", lambda: False)
+    assert main(["app", "--no-open"]) == 1
+    assert "administrators" in capsys.readouterr().err
