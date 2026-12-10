@@ -24,6 +24,7 @@ folder (STATE_FILE), so only an administrator's ``bidoctor app`` can get one.
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
 import os
@@ -73,12 +74,14 @@ class App:
         port: int = 0,
         idle_seconds: float = IDLE_SECONDS,
         clock: Callable[[], float] = time.time,
+        on_session: Callable[[], None] | None = None,
     ) -> None:
         self.paths = paths
         self.routes = dict(routes or {})
         self.shell = shell or _plain_shell
         self.idle_seconds = idle_seconds
         self.clock = clock
+        self.on_session = on_session  # a launch key was used
         self.admin_secret = secrets.token_urlsafe(32)
         self._keys: dict[str, float] = {}  # launch key -> when it was made
         self._sessions: set[str] = set()
@@ -103,17 +106,20 @@ class App:
 
     def take_key(self, key: str) -> str | None:
         """A new session token for a valid, unused launch key; the key is used up."""
+        token = None
         with self._lock:
             now = self.clock()
             for k, made in list(self._keys.items()):
                 if hmac.compare_digest(k, key):
                     del self._keys[k]
-                    if now - made >= KEY_SECONDS:
-                        return None
-                    token = secrets.token_urlsafe(32)
-                    self._sessions.add(token)
-                    return token
-        return None
+                    if now - made < KEY_SECONDS:
+                        token = secrets.token_urlsafe(32)
+                        self._sessions.add(token)
+                    break
+        if token and self.on_session:
+            with contextlib.suppress(OSError):  # tidying only
+                self.on_session()
+        return token
 
     def has_session(self, token: str | None) -> bool:
         if not token:

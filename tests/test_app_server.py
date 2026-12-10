@@ -188,3 +188,40 @@ def test_the_page_holds_no_data_and_cannot_be_broken_out_of():
     assert '"token":null' in html and "</script><script>" not in page.script()
     evil = page.shell("</script><script>alert(1)</script>", False)
     assert "<script>alert(1)" not in evil
+
+
+def test_the_browser_is_opened_through_a_redirect_file_that_is_removed_once_used(
+    tmp_path, monkeypatch
+):
+    from bidoctor.core import open_report
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
+    f = open_report.view_redirect("http://127.0.0.1:5/?key=abc'><script>")
+    html = f.read_text("utf-8")
+    assert "url=http://127.0.0.1:5/?key=abc&#x27;&gt;&lt;script&gt;" in html
+    assert "<script>" not in html and f.name == open_report.REDIRECT_NAME
+    assert not list(f.parent.glob("*.tmp"))
+    used = []
+    a = App(Paths(tmp_path), {}, on_session=lambda: used.append(open_report.remove_view_redirect()))
+    assert a.take_key("not-a-key") is None and used == [] and f.exists()
+    assert a.take_key(a.new_key()) and used == [None] and not f.exists()
+    a.close()
+
+
+def test_the_redirect_file_is_not_written_through_a_link(tmp_path, monkeypatch):
+    import os
+
+    from bidoctor.core import open_report
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
+    view = tmp_path / "user" / "bi-doctor" / "view"
+    view.mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere.html"
+    elsewhere.write_text("keep", "utf-8")
+    try:
+        os.symlink(elsewhere, view / open_report.REDIRECT_NAME)
+    except OSError:
+        pytest.skip("creating a symbolic link needs a privilege on this PC")
+    with pytest.raises(OSError):
+        open_report.view_redirect("http://127.0.0.1:5/?key=x")
+    assert elsewhere.read_text("utf-8") == "keep"

@@ -33,8 +33,13 @@ def _open(url: str, args: argparse.Namespace) -> None:
     import subprocess
 
     from bidoctor.core import winpaths
+    from bidoctor.core.open_report import view_redirect
 
-    subprocess.Popen([winpaths.explorer(), url])  # noqa: S603 - Explorer: not elevated
+    # Explorer opens a file in the user's own (not elevated) browser; given the address
+    # itself by an elevated program, it opens a folder instead. The file holds the
+    # one-time key, so it is deleted as soon as the key is used (and the key lapses
+    # after 2 minutes anyway).
+    subprocess.Popen([winpaths.explorer(), str(view_redirect(url))])  # noqa: S603
 
 
 def cmd_app(args: argparse.Namespace) -> int:
@@ -56,7 +61,9 @@ def cmd_app(args: argparse.Namespace) -> int:
         if key:  # already running: a new window on the same server
             _open(f"http://127.0.0.1:{state['port']}/?key={key}", args)
             return 0
-    app = App(paths, ROUTES, shell=page.shell)
+    from bidoctor.core.open_report import remove_view_redirect
+
+    app = App(paths, ROUTES, shell=page.shell, on_session=remove_view_redirect)
     app.write_state()
     try:
         _open(app.url(app.new_key()), args)
