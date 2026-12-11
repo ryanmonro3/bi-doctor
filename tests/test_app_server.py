@@ -469,3 +469,91 @@ def test_the_real_scan_command():
     assert cmd[1:] == ["-I", "-X", "utf8", "-m", "bidoctor", "--home", str(home), "scan",
                        "--seconds", "60"]  # fmt: skip
     assert scan_command(home, 0)[-1] == "--no-network" and scan_command(home, None)[-1] == "scan"
+
+
+@pytest.fixture
+def blue_iris(monkeypatch):
+    """Blue Iris's settings from the test fixture instead of this PC's registry."""
+    from pathlib import Path
+
+    from bidoctor.app import routes
+    from bidoctor.discovery.registry import load_tree
+
+    tree = load_tree(Path(__file__).parent / "fixtures" / "bi6" / "registry.json")
+    monkeypatch.setattr(routes, "_read_tree", lambda: tree)
+
+
+def test_setup_saves_tags_zip_code_and_clock_like_the_wizard(app, blue_iris):
+    from bidoctor.core import config, timefmt
+
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    data = json.loads(request(app, "GET", "/api/setup", h)[2])
+    keys = [c["key"] for c in data["cameras"]]
+    assert "cam1" in keys and data["clock"] == "24h" and data["location"] is None
+    body = {"connections": {"cam1": "wired", "cam-2": "wifi"}, "location": "90210", "clock": "12h"}
+    status, _, out = request(app, "POST", "/api/setup", h, body=body)
+    assert status == 200 and json.loads(out)["connections"]["cam1"] == "wired"
+    cfg = config.load(app.paths)  # what bidoctor setup reads
+    assert cfg.connections == {"cam1": "wired", "cam-2": "wifi"} and cfg.setup_done
+    assert cfg.location.zip == "90210" and cfg.clock == "12h" and timefmt.current() == "12h"
+    # Empty location keeps the saved one; "unknown" removes a tag.
+    request(app, "POST", "/api/setup", h, body={"connections": {"cam1": "unknown"}, "location": ""})
+    cfg = config.load(app.paths)
+    assert cfg.connections == {"cam-2": "wifi"} and cfg.location.zip == "90210"
+
+
+def test_setup_refuses_bad_answers_and_saves_nothing(app, blue_iris):
+    from bidoctor.core import config
+
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    for bad in (
+        {"connections": {"no-such-camera": "wired"}},
+        {"connections": {"cam1": "fibre"}},
+        {"connections": ["cam1"]},
+        {"location": "00000"},
+        {"location": "somewhere"},
+        {"clock": "13h"},
+    ):
+        status, _, out = request(app, "POST", "/api/setup", h, body=bad)
+        assert status == 400 and json.loads(out)["error"], bad
+    assert config.load(app.paths) == config.Config()  # still the defaults, nothing written
+    assert (
+        request(app, "POST", "/api/setup", {SESSION_HEADER: h[SESSION_HEADER]}, body={})[0] == 403
+    )
+
+
+def test_without_a_location_blue_iris_s_is_saved(app, blue_iris):
+    from bidoctor.core import config
+
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    data = json.loads(request(app, "GET", "/api/setup", h)[2])
+    request(app, "POST", "/api/setup", h, body={"location": ""})
+    loc = config.load(app.paths).location
+    if data["blue_iris_location"]:
+        assert loc.source == "blue-iris"
+    else:
+        assert loc is None
+
+
+def test_notes_go_on_the_monitor_s_timeline(app):
+    from bidoctor.monitor.store import Store, default_path
+
+    h = {SESSION_HEADER: session(app), "Origin": app.origin}
+    assert json.loads(request(app, "GET", "/api/notes", h)[2]) == {"notes": [], "monitor": False}
+    assert request(app, "POST", "/api/notes", h, body={"text": "x"})[0] == 409  # no monitor
+    with Store(default_path(app.paths)):
+        pass  # the monitor's store exists
+    status, _, out = request(app, "POST", "/api/notes", h, body={"text": " moved the AP "})
+    assert status == 200 and json.loads(out)["notes"][0]["text"] == "moved the AP"
+    when = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() - 3600))
+    request(app, "POST", "/api/notes", h, body={"text": "new PoE switch", "time": when})
+    texts = [n["text"] for n in json.loads(request(app, "GET", "/api/notes", h)[2])["notes"]]
+    assert texts == ["moved the AP", "new PoE switch"]  # newest first
+    future = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 7200))
+    for bad in (
+        {"text": ""},
+        {"text": "x" * 1001},
+        {"text": "x", "time": "yesterday"},
+        {"text": "x", "time": future},
+    ):
+        assert request(app, "POST", "/api/notes", h, body=bad)[0] == 400, bad

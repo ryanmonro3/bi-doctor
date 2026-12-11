@@ -61,6 +61,21 @@ padding:12px 14px;
 font:13px/1.5 Consolas,"Cascadia Mono",monospace;color:var(--text);max-height:60vh;overflow:auto;
 white-space:pre-wrap;margin:8px 0}
 .err{color:#dc2626}
+.form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 20px 14px;
+max-width:900px}
+.form h3{margin:14px 0 2px}#app-view>h3{margin:18px 0 4px}
+.form .group,.fbar .group{display:inline-flex;border:1px solid var(--edge);border-radius:8px;
+overflow:hidden}
+.form .group button{font:inherit;font-size:13.5px;padding:4px 12px;border:0;
+background:var(--card);color:var(--text);cursor:pointer}
+.form .group button+button{border-left:1px solid var(--edge)}
+.form .group button.on{background:var(--accent);color:#fff}
+.frow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:5px 0;
+border-bottom:1px solid var(--rowline)}
+.fname{font-weight:600;color:var(--ink);min-width:180px}.frow .group{margin-left:auto}
+.tin{font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;
+background:var(--bg);color:var(--ink);width:100%;max-width:520px;box-sizing:border-box}
+.tin.short{width:auto}
 iframe.report{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;
 min-height:400px}"""
 )

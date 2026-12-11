@@ -250,6 +250,8 @@
     view.textContent = "";
     if (name === "findings") return findingsView();
     if (name === "scan") return scanView();
+    if (name === "setup") return setupView();
+    if (name === "notes") return notesView();
     if (name === "reports") {
       if (pendingReport) { var p = pendingReport; pendingReport = null; return openReport(p); }
       return reportsView();
@@ -456,6 +458,156 @@
     out.textContent = s.lines.join("\n");
     view.appendChild(out);
     out.scrollTop = out.scrollHeight;
+  }
+
+  // ---- setup ---------------------------------------------------------------------
+
+  function setupView(saved) {
+    api("/api/setup").then(function (data) {
+      if (current === "setup") drawSetup(data, saved);
+    }).catch(failed);
+  }
+
+  function drawSetup(data, saved) {
+    view.textContent = "";
+    var head = el("section", { "class": "vhead" });
+    head.appendChild(el("h2", {}, "⚙️ Setup"));
+    head.appendChild(el("p", { "class": "intro" }, "What bi-doctor cannot find out by itself. Saved in " +
+      "bi-doctor's own settings; nothing in Blue Iris is changed."));
+    view.appendChild(head);
+    var form = el("div", { "class": "form" });
+    var conns = {};
+
+    form.appendChild(el("h3", {}, "1. How is each camera connected?"));
+    form.appendChild(el("p", { "class": "intro" }, "Wi-Fi and wired cameras drop for different reasons, " +
+      "so the checks treat them differently."));
+    if (!data.cameras.length) form.appendChild(el("p", { "class": "intro" }, "No cameras found in Blue Iris's settings."));
+    data.cameras.forEach(function (c) {
+      conns[c.key] = data.connections[c.key] || "unknown";
+      var row = el("div", { "class": "frow" });
+      row.appendChild(el("span", { "class": "fname" }, c.name));
+      if (c.address) row.appendChild(el("span", { "class": "fsub" }, c.address));
+      var g = el("span", { "class": "group" });
+      [["wired", "🔌 Wired"], ["wifi", "📶 Wi-Fi"], ["unknown", "Not set"]].forEach(function (o) {
+        var b = el("button", { type: "button", "class": conns[c.key] === o[0] ? "on" : "" }, o[1]);
+        b.addEventListener("click", function () {
+          conns[c.key] = o[0];
+          Array.prototype.forEach.call(g.children, function (x) { x.className = ""; });
+          b.className = "on";
+        });
+        g.appendChild(b);
+      });
+      row.appendChild(g);
+      form.appendChild(row);
+    });
+
+    form.appendChild(el("h3", {}, "2. Where is this PC?"));
+    form.appendChild(el("p", { "class": "intro" }, "Used to tell day from night (dawn and dusk). A US ZIP code, " +
+      "or outside the US latitude, longitude from a map app. The ZIP code is looked up on this PC, not online."));
+    var loc = data.location, now = "Not set";
+    if (loc) now = loc.zip ? "ZIP " + loc.zip + " (about " + loc.latitude + ", " + loc.longitude + ")"
+      : loc.latitude + ", " + loc.longitude + (loc.source === "blue-iris" ? " (from Blue Iris)" : "");
+    else if (data.blue_iris_location) now = "Not set; Blue Iris has " + data.blue_iris_location.latitude + ", " +
+      data.blue_iris_location.longitude + ", used if you leave this empty";
+    form.appendChild(el("p", { "class": "fmeta" }, "Now: " + now));
+    var locIn = el("input", { type: "text", "class": "tin", placeholder: "ZIP code, or 40.71, -74.01",
+      maxlength: "60", "aria-label": "ZIP code or latitude, longitude" });
+    form.appendChild(locIn);
+
+    form.appendChild(el("h3", {}, "3. Clock"));
+    var clk = data.clock;
+    var cg = el("span", { "class": "group" });
+    [["24h", "24 hours (14:05)"], ["12h", "12 hours (2:05 PM)"]].forEach(function (o) {
+      var b = el("button", { type: "button", "class": clk === o[0] ? "on" : "" }, o[1]);
+      b.addEventListener("click", function () {
+        clk = o[0];
+        Array.prototype.forEach.call(cg.children, function (x) { x.className = ""; });
+        b.className = "on";
+      });
+      cg.appendChild(b);
+    });
+    form.appendChild(cg);
+    form.appendChild(el("p", { "class": "fmeta" }, "Reports and this app use it at once; the monitor's own " +
+      "findings and daily reports from its next start (when Windows restarts)."));
+
+    var bar = el("div", { "class": "fbar" });
+    var save = el("button", { type: "button", "class": "primary" }, "Save");
+    var msg = el("span", { "class": saved ? "pill ok" : "" }, saved ? "Saved" : "");
+    save.addEventListener("click", function () {
+      save.disabled = true;
+      msg.className = ""; msg.textContent = "";
+      post("/api/setup", { connections: conns, location: locIn.value, clock: clk }).then(function (d) {
+        clock = d.clock;
+        dashLoaded = 0; // the dashboard shows the new tags and clock next time
+        drawSetup(d, true);
+      }).catch(function (err) {
+        if (isConnectionError(err)) return lost(err);
+        save.disabled = false;
+        msg.className = "err"; msg.textContent = err.message;
+      });
+    });
+    bar.appendChild(save);
+    bar.appendChild(msg);
+    form.appendChild(bar);
+    view.appendChild(form);
+  }
+
+  // ---- notes ---------------------------------------------------------------------
+
+  function notesView() {
+    api("/api/notes").then(function (data) {
+      if (current === "notes") drawNotes(data);
+    }).catch(failed);
+  }
+
+  function drawNotes(data, error) {
+    view.textContent = "";
+    var head = el("section", { "class": "vhead" });
+    head.appendChild(el("h2", {}, "📝 Notes"));
+    head.appendChild(el("p", { "class": "intro" }, "A note goes on the monitor's timeline, for example " +
+      "\"moved the Wi-Fi access point\", so you can match a change to what happened next."));
+    view.appendChild(head);
+    var form = el("div", { "class": "form" });
+    if (!data.monitor) {
+      form.appendChild(el("p", { "class": "intro" }, "Notes need the monitor: install it from Run setup."));
+      view.appendChild(form);
+      return;
+    }
+    var txt = el("textarea", { "class": "tin", rows: "3", maxlength: "1000", placeholder: "What changed?",
+      "aria-label": "Note" });
+    form.appendChild(txt);
+    var bar = el("div", { "class": "fbar" });
+    bar.appendChild(el("span", { "class": "flab" }, "When:"));
+    var when = el("input", { type: "datetime-local", "class": "tin short", "aria-label": "When (leave empty for now)" });
+    bar.appendChild(when);
+    bar.appendChild(el("span", { "class": "fmeta" }, "empty: now"));
+    var add = el("button", { type: "button", "class": "primary" }, "Add note");
+    add.addEventListener("click", function () {
+      add.disabled = true;
+      post("/api/notes", { text: txt.value, time: when.value }).then(function (d) {
+        dashLoaded = 0; // the note shows on the dashboard's timeline next time
+        drawNotes(d);
+      }).catch(function (err) {
+        if (isConnectionError(err)) return lost(err);
+        add.disabled = false;
+        msg.className = "err"; msg.textContent = err.message;
+      });
+    });
+    bar.appendChild(add);
+    var msg = el("span", { "class": error ? "err" : "" }, error || "");
+    bar.appendChild(msg);
+    form.appendChild(bar);
+    view.appendChild(form);
+    view.appendChild(el("h3", {}, "Recent notes (30 days)"));
+    if (!data.notes.length) view.appendChild(el("p", { "class": "intro" }, "None yet."));
+    var ul = el("ul", { "class": "notes" });
+    data.notes.forEach(function (n) {
+      var li = el("li");
+      li.appendChild(el("span", { "class": "rwhen" }, whenText(n.ts, clock) + "  "));
+      li.appendChild(document.createTextNode(n.text));
+      ul.appendChild(li);
+    });
+    view.appendChild(ul);
   }
 
   // ---- reports -------------------------------------------------------------------
