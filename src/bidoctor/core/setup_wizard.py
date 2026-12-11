@@ -112,5 +112,5 @@ def run_setup(
     wifi = sum(1 for v in cfg.connections.values() if v == "wifi")
     wired = sum(1 for v in cfg.connections.values() if v == "wired")
     say(f"\nSaved to {path}: {wired} wired, {wifi} Wi-Fi cameras tagged.")
-    say("Run 'bidoctor scan' (or the Start menu shortcut 'Run scan') next.")
+    say("Run a scan next: Start menu > bi-doctor > bi-doctor, then Scan (or 'bidoctor scan').")
     return cfg

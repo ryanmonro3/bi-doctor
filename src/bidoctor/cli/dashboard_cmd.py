@@ -21,12 +21,12 @@ from bidoctor.core import timefmt
 
 KEEP = 10  # dashboards kept; older ones are removed when a new one is made
 NO_DATA = (
-    "The monitor has no data yet. Install it with 'bidoctor monitor install' (or Run setup), "
+    "The monitor has no data yet. Install it with 'bidoctor monitor install' (or bidoctor setup), "
     "then come back after it has run for a while."
 )
 NOT_ADMIN = (
     "The monitor's data can only be read as an administrator. Use the Start menu shortcut "
-    "(bi-doctor > Open dashboard) or an administrator window."
+    "(bi-doctor) or an administrator window."
 )
 
 

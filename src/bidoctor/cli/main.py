@@ -143,7 +143,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print(f"Rule {e.rule_id} failed: {e.error}")
     if result.report_dir:
         print(f"\nFull report: {result.report_dir / 'findings.html'}")
-        print("Open it with 'bidoctor open' or the Start menu shortcut 'Open latest report'.")
+        print("Open it in the bi-doctor app (Reports), or with 'bidoctor open'.")
     return 0
 
 
@@ -172,7 +172,7 @@ def _offer_monitor() -> int:
 
     if task.is_installed() is not False or not task.is_admin():
         return 0
-    print("\n3. Background monitor (optional)")
+    print("\n4. Background monitor (optional)")
     try:
         offer_install(Paths.default(), input, print)
     except task.TaskError as exc:

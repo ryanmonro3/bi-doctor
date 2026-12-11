@@ -89,7 +89,7 @@ def dashboard(app, args: dict[str, Any]) -> tuple[int, Any]:
     db = default_path(app.paths)
     if not db.exists():
         return 404, {"error": "The monitor has not recorded anything yet. Install it with "
-                     "Run setup, or wait a few minutes after it starts."}  # fmt: skip
+                     "bidoctor monitor install, or wait a few minutes."}  # fmt: skip
     with _dashboard_lock:  # one build at a time: each takes a few seconds
         now = time.monotonic()
         hit = _dashboard_cache.get(days)

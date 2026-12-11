@@ -29,6 +29,14 @@
 
 .PARAMETER PythonPackage
     Use a local copy of the Python NuGet package instead of downloading it.
+.PARAMETER NoSetup
+    On a first install the setup questions (camera tags, location, clock, and the offer of
+    the background monitor) are asked in this window. -NoSetup skips them; they are also
+    skipped on upgrades, when setup was done before, and without console input.
+.PARAMETER ClassicShortcuts
+    Also add the Start menu shortcuts from before the app (Run scan, Open latest report,
+    Open dashboard, Run setup, Monitor status, Add note). Remembered for later upgrades;
+    -ClassicShortcuts:$false removes them again.
 #>
 [CmdletBinding()]
 param(
@@ -38,6 +46,8 @@ param(
     [string]$Wheel,
     [string]$PythonPackage,
     [switch]$NoShortcuts,
+    [switch]$ClassicShortcuts,
+    [switch]$NoSetup,
     [switch]$NoPath,
     [switch]$SkipSelfTest
 )
@@ -178,7 +188,19 @@ if (-not $NoShortcuts) {
     if (Test-Path -LiteralPath $startMenu) { Remove-Item -LiteralPath $startMenu -Recurse -Force }
     New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
     $venvPyw = Join-Path $venv 'Scripts\pythonw.exe'
-    foreach ($s in Get-ShortcutDefinition) {
+    if (-not $PSBoundParameters.ContainsKey('ClassicShortcuts')) {
+        # An upgrade keeps the choice made at the last install.
+        $previous = Join-Path $InstallDir 'install.json'
+        if (Test-Path -LiteralPath $previous) {
+            try {
+                $old = Get-Content -LiteralPath $previous -Raw | ConvertFrom-Json
+                if ($old.PSObject.Properties.Name -contains 'classic_shortcuts') {
+                    $ClassicShortcuts = [bool]$old.classic_shortcuts
+                }
+            } catch { }  # an unreadable file: the default (the app only)
+        }
+    }
+    foreach ($s in Get-ShortcutDefinition -Classic:$ClassicShortcuts) {
         $target, $arguments = $shim, $s.Arguments
         if ($s.ContainsKey('Windowless') -and $s.Windowless) {  # no console window: the same command as the shim, run by pythonw
             $target = $venvPyw
@@ -200,7 +222,9 @@ $info = [ordered]@{
     installed      = (Get-Date).ToString('o')
     install_dir    = $InstallDir
     data_dir       = $DataDir
+    classic_shortcuts = [bool]$ClassicShortcuts
 }
+$firstInstall = -not (Test-Path -LiteralPath (Join-Path $InstallDir 'install.json'))
 $info | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $InstallDir 'install.json') -Encoding UTF8
 
 if (-not $SkipSelfTest) {
@@ -213,7 +237,19 @@ if ($monitorTask) {
     Step 'Monitor'
     Restart-Monitor -Refresh
 }
+# A first install asks the setup questions here (as the old Run setup shortcut did),
+# ending with the offer of the background monitor: the app cannot install it.
+$setupDone = $false
+$cfgFile = Join-Path $DataDir 'config\config.json'
+if (Test-Path -LiteralPath $cfgFile) {
+    try { $setupDone = [bool](Get-Content -LiteralPath $cfgFile -Raw | ConvertFrom-Json).setup_done } catch { }
+}
+if ($firstInstall -and -not $setupDone -and -not $NoSetup -and -not [Console]::IsInputRedirected) {
+    Step 'Setup'
+    & $shim setup
+    if ($LASTEXITCODE -ne 0) { Write-Host '  Setup did not finish; the app''s Setup page has the same questions.' }
+}
 
 Write-Host ''
 Write-Host "bi-doctor $version is installed." -ForegroundColor Green
-Write-Host 'Start it from the Start menu (bi-doctor > Run scan) or run "bidoctor --help" in a new window.'
+Write-Host 'Start it from the Start menu (bi-doctor > bi-doctor) or run "bidoctor --help" in a new window.'

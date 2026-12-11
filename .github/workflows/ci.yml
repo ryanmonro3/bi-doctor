@@ -88,8 +88,8 @@ jobs:
           $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\bi-doctor"
           $links = Get-ChildItem $menu -Filter *.lnk
           $links.Name
-          if ($links.Count -ne 9) { throw "expected 9 shortcuts, found $($links.Count)" }
-          if (-not (Test-ShortcutRunAsAdmin -Path "$menu\Run scan.lnk")) { throw 'Run scan is not elevated' }
+          if ($links.Count -ne 3) { throw "expected 3 shortcuts (bi-doctor, Set Blue Iris user, Uninstall), found $($links.Count)" }
+          if (-not (Test-ShortcutRunAsAdmin -Path "$menu\bi-doctor.lnk")) { throw 'bi-doctor is not elevated' }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           if ($machinePath -notlike "*bi-doctor\bin*") { throw 'bin not on PATH' }
           Set-Content "$env:ProgramData\bi-doctor\config\marker.txt" 'keep me'

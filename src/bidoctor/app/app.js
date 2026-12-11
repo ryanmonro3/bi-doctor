@@ -257,7 +257,7 @@
       return reportsView();
     }
     var label = VIEWS.filter(function (v) { return v[0] === name; })[0][1];
-    card(view, label, "This part of the app is being built. Until then, the Start menu shortcuts do this job.");
+    card(view, label, "This page is not available.");
   }
 
   function failed(err) {
@@ -569,7 +569,7 @@
     view.appendChild(head);
     var form = el("div", { "class": "form" });
     if (!data.monitor) {
-      form.appendChild(el("p", { "class": "intro" }, "Notes need the monitor: install it from Run setup."));
+      form.appendChild(el("p", { "class": "intro" }, "Notes need the monitor: install it with bidoctor monitor install in an administrator window."));
       view.appendChild(form);
       return;
     }

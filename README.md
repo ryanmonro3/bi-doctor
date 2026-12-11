@@ -87,25 +87,47 @@ synthetic data; reports from 5.x users are welcome.
 
 ## 🧭 Use
 
-Everything is in **Start > All apps > bi-doctor**. Each shortcut asks for
-administrator rights, because bi-doctor's data is readable only by administrators.
+> [!NOTE]
+> This describes bi-doctor on `main`, which becomes **0.4**. In the released 0.3.0 the
+> app's jobs are separate Start menu shortcuts, listed under "The shortcuts in 0.3"
+> below.
+
+On a first install the installer asks the setup questions in its own window: how each
+camera is connected, where the PC is, the clock, and whether to install the background
+monitor. After that, everything is in **Start > All apps > bi-doctor**:
 
 | Shortcut | What it does |
 |---|---|
-| ⚙️ **Run setup** | Tag each camera as wired or Wi-Fi, give your ZIP code (or latitude and longitude outside the US; used to tell day from night) and choose a 12- or 24-hour clock. Do this first. Setup ends by offering to install the monitor. |
-| 🔍 **Run scan** | Checks Blue Iris, Windows and the cameras. About 1½ minutes, mostly a 60-second network test. |
-| 📄 **Open latest report** | Opens the last scan's report in your browser. |
-| 📊 **Open dashboard** | Graphs of the monitor's record in your browser (see [the dashboard](#-the-dashboard)). Needs the monitor. |
-| 👤 **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
-| 📈 **Monitor status** | Whether the monitor is running, what it has recorded, and the open findings with when each was first and last seen. |
-| 📝 **Add note** | Puts a timestamped note on the monitor's timeline, for example "moved the access point", so you can match a change to what happened next. |
-| 🗑️ **Uninstall bi-doctor** | Removes the program and the monitor. Your settings, data and reports stay unless you choose to remove them. |
+| 🩺 **bi-doctor** | The bi-doctor app in your browser (after the administrator prompt): the [dashboard](#-the-dashboard), the findings with what each means and how to fix it, scan, daily and crash reports, **Scan** with its progress, **Setup** (camera tags, ZIP code or location, 12- or 24-hour clock) and **Notes** for the timeline. The header always shows whether the monitor is running and what is open. |
+| 👤 **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. Kept out of the app, so the password is only ever typed in a console. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
+| 🗑 **Uninstall bi-doctor** | Removes the program and the monitor. Your settings, data and reports stay unless you choose to remove them. |
+
+The app runs a small web server on this PC only while it is open: on `127.0.0.1`, opened
+with a one-time link, and it stops 20 minutes after its tab was last used. See
+[privacy](docs/privacy.md#the-app).
+
+<details>
+<summary><b>The shortcuts in 0.3, and with -ClassicShortcuts</b></summary>
+
+0.3.0 has these shortcuts instead of the app. From 0.4 the installer adds them as well
+when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
+
+| Shortcut | What it does |
+|---|---|
+| ⚙️ **Run setup** | Camera tags, ZIP code or location, clock; ends by offering to install the monitor |
+| 🔍 **Run scan** | A scan in a console window |
+| 📄 **Open latest report** | The last scan's report in your browser |
+| 📊 **Open dashboard** | The dashboard as a page file |
+| 📈 **Monitor status** | Whether the monitor is running and the open findings |
+| 📝 **Add note** | A note on the monitor's timeline |
+
+</details>
 
 > [!TIP]
 > A good routine: run a scan, fix the highest finding you can, change one thing at a
 > time, and scan again a day or two later. Findings from the logs cover the last 30
 > days, so they improve gradually; the network test and live checks show a change at
-> once. With the monitor installed, **Monitor status** keeps the findings up to date
+> once. With the monitor installed, the app's **Findings** page keeps them up to date
 > for you.
 
 ## ✅ What it checks
@@ -179,7 +201,8 @@ What you get from it:
 
 ## 📊 The dashboard
 
-**Start > bi-doctor > Open dashboard** shows the monitor's record in your browser:
+The app's **Dashboard** (or `bidoctor dashboard`, which saves it as a page file) shows
+the monitor's record in your browser:
 every camera, the network, Blue Iris and the PC over the last 24 hours, 7 days or 30
 days (`bidoctor dashboard --days 90` for longer).
 
@@ -199,8 +222,9 @@ days (`bidoctor dashboard --days 90` for longer).
 
 ![A camera's charts in dark mode: daytime ping loss on Wi-Fi](docs/images/dashboard-cameras-dark.png)
 
-The page is a file made on request, with its data inside: no web server, nothing
-loaded from the internet. Gaps in the record are shown as gaps, never drawn over.
+In the app it is made from the monitor's store when you open it and every 5 minutes;
+`bidoctor dashboard` saves it as a file with its data inside. Nothing is loaded
+from the internet. Gaps in the record are shown as gaps, never drawn over.
 The same data is saved as `dashboard.json` next to the page
 ([format](docs/formats.md)). It holds camera names, your notes and finding titles as
 written, but no addresses, passwords, settings values or log lines. The pictures
@@ -208,7 +232,7 @@ above use made-up cameras.
 
 ## ⌨️ Command line
 
-The shortcuts run the `bidoctor` command, which you can also use in an administrator
+The app and the shortcuts run the `bidoctor` command, which you can also use in an administrator
 terminal.
 
 <details>
@@ -225,6 +249,7 @@ bidoctor note [text] [--time "2026-11-22 21:03"]
 bidoctor report crash [--latest | --time "2026-11-22 17:41"]
 bidoctor report daily [--date 2026-11-22 | today]
 bidoctor dashboard [--days 90] [--no-open]
+bidoctor app [--no-open]
 bidoctor rules [off | on | set | reset]
 bidoctor mute <key or ID> [--days N | --until DATE] [--reason TEXT]
 bidoctor unmute <key or ID>
@@ -254,7 +279,7 @@ Treat them like your Blue Iris settings before sharing them.
 | **0.1** | Scan and findings | ✅ released |
 | **0.2** | Background monitor, crash pages, daily reports, findings over time | ✅ released |
 | **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | ✅ released |
-| **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | 🗓️ next |
+| **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | 🧪 being built |
 | **0.5** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
 | **0.6** | Optional email alerts and a daily summary | 🗓️ planned |
 

@@ -202,7 +202,7 @@ All of it is readable only by SYSTEM and Administrators.
 `report crash [--latest | --time TIME] [--no-open]` and
 `report daily [--date DATE] [--no-open]` are stable too.
 
-Command names and options used by the Start menu shortcuts (`scan`, `open`,
-`setup`, `set-credentials`, `monitor status`, `note`, `--pause`,
-`--pause-on-error`) keep working. A command that is replaced keeps its old name as
+Command names and options used by the Start menu shortcuts (`app`, `scan`, `open`,
+`dashboard`, `setup`, `set-credentials`, `monitor status`, `note`, `--pause`,
+`--pause-on-error`, `--message-box`, `--home`) keep working. A command that is replaced keeps its old name as
 an alias for at least one minor release.

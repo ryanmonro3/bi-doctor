@@ -323,18 +323,27 @@ function Test-ShortcutRunAsAdmin {
 }
 
 function Get-ShortcutDefinition {
-    <# The Start menu shortcuts. Every entry runs elevated because data is Administrators-only.
-       Windowless entries run pythonw.exe directly (no console window); errors show in a message box. #>
-    return @(
-        @{ Name = 'bi-doctor'; Arguments = '--message-box app'; Windowless = $true; Description = 'The bi-doctor app in your browser: status now, more in each 0.4 step' }
-        @{ Name = 'Run scan'; Arguments = '--pause scan'; Description = 'Scan Blue Iris, the PC and the cameras for problems' }
-        @{ Name = 'Open latest report'; Arguments = '--message-box open'; Windowless = $true; Description = 'Open the most recent bi-doctor report' }
-        @{ Name = 'Open dashboard'; Arguments = '--message-box dashboard'; Windowless = $true; Description = 'Graphs over time from the monitor, in your browser' }
-        @{ Name = 'Run setup'; Arguments = '--pause setup'; Description = 'Camera tags, location and other options' }
+    <# The Start menu shortcuts: the bi-doctor app, and Set Blue Iris user (kept out of the
+       app: the password is typed in a console). -Classic adds the shortcuts from before the
+       app, which the app now replaces. Every entry runs elevated because data is
+       Administrators-only. Windowless entries run pythonw.exe directly (no console
+       window); errors show in a message box. #>
+    param([switch]$Classic)
+    $list = @(
+        @{ Name = 'bi-doctor'; Arguments = '--message-box app'; Windowless = $true; Description = 'Dashboard, findings, reports, scan, setup and notes in your browser' }
         @{ Name = 'Set Blue Iris user'; Arguments = '--pause set-credentials'; Description = 'Save the limited Blue Iris user for live camera checks' }
-        @{ Name = 'Monitor status'; Arguments = '--pause monitor status'; Description = 'Check that the bi-doctor monitor is running' }
-        @{ Name = 'Add note'; Arguments = '--pause note'; Description = 'Add a timestamped note, for example after changing router settings' }
     )
+    if ($Classic) {
+        $list += @(
+            @{ Name = 'Run scan'; Arguments = '--pause scan'; Description = 'Scan Blue Iris, the PC and the cameras for problems' }
+            @{ Name = 'Open latest report'; Arguments = '--message-box open'; Windowless = $true; Description = 'Open the most recent bi-doctor report' }
+            @{ Name = 'Open dashboard'; Arguments = '--message-box dashboard'; Windowless = $true; Description = 'Graphs over time from the monitor, in your browser' }
+            @{ Name = 'Run setup'; Arguments = '--pause setup'; Description = 'Camera tags, location and other options' }
+            @{ Name = 'Monitor status'; Arguments = '--pause monitor status'; Description = 'Check that the bi-doctor monitor is running' }
+            @{ Name = 'Add note'; Arguments = '--pause note'; Description = 'Add a timestamped note, for example after changing router settings' }
+        )
+    }
+    return $list
 }
 
 function Stop-BiDoctorMonitor {

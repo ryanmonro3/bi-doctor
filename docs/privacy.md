@@ -39,6 +39,26 @@ Administrators:
 | `data` | API login state (failure count and time only); with the monitor installed, its database (`monitor.db`: measurements, events, settings snapshots, findings and your notes), status file and log |
 | `secret` | The Blue Iris user's password, encrypted with Windows DPAPI |
 
+## The app
+
+The bi-doctor app (Start menu > bi-doctor, from 0.4) is a small web server that runs only
+while you use it:
+
+* It listens on `127.0.0.1` only, on a port Windows picks, and stops 20 minutes after
+  its browser tab was last used. Nothing on the network can reach it.
+* It opens with a one-time link (usable once, within 2 minutes). The tab then gets a
+  session token, kept in that tab only and sent with each request; never a cookie,
+  because cookies for `127.0.0.1` are shared with every other program listening there.
+* Every request is checked: the `Host` must be `127.0.0.1:<port>`, requests from
+  other web pages are refused, and nothing is answered without the session.
+* It runs as administrator (the data is administrators-only); your browser does not.
+* It reads what the commands read, and writes only what they write: bi-doctor's
+  settings (Setup), notes, and scan reports. The Blue Iris password, the monitor's
+  installation and turning checks off stay out of it.
+* While it runs it keeps `data\app.json` (its port and a secret for opening a second
+  window); the one-time link is passed to the browser through
+  `%LOCALAPPDATA%\bi-doctor\view\open-bi-doctor.html`, deleted when the link is used.
+
 Reports contain your camera names, addresses and Blue Iris details, because that is
 what they are about. Treat them like your Blue Iris settings: do not post them
 publicly as they are.

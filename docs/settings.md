@@ -80,7 +80,7 @@ The monitor reads them when it starts. After changing one, restart Windows, or r
 
 Times in reports, findings and the dashboard are shown on a 24-hour clock (14:05) by
 default. To use a 12-hour clock (2:05 PM), answer the clock question in `bidoctor setup`
-(Start menu > bi-doctor > Run setup), or set `"clock": "12h"` in `config.json`. The
+(or the bi-doctor app's Setup page), or set `"clock": "12h"` in `config.json`. The
 change applies from the next report; the monitor picks it up when it restarts. The
 dashboard also has a 24 h / 12 h switch in its header. Files meant for programs (JSON,
 folder names, logs) always use 24 hours.

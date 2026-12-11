@@ -20,7 +20,7 @@ means the stored password cannot change your settings.
 
 ## Save it in bi-doctor
 
-Run these in an administrator window (or use the Start menu shortcuts):
+Run these in an administrator window (or use the Start menu shortcut Set Blue Iris user):
 
 ```
 bidoctor set-credentials

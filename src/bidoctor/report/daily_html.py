@@ -216,7 +216,8 @@ def render(d: dict[str, Any]) -> str:
         parts.append("</ul>")
     parts.append(
         "<p class='note'>Graphs of this day and the days around it: Start menu &gt; bi-doctor &gt; "
-        "Open dashboard, or <code>bidoctor dashboard</code> in an administrator window.</p>"
+        "bi-doctor (the app's Dashboard), or <code>bidoctor dashboard</code> in an administrator "
+        "window.</p>"
     )
     parts.append(
         "<p class='note'>bi-doctor is not affiliated with Blue Iris or Perspective "

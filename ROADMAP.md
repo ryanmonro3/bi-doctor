@@ -43,13 +43,16 @@
   Blue Iris database errors; findings seen in a chosen period; gauges; losses by hour
 - Light and dark, 12- or 24-hour clock, the Blue Iris PC's local time everywhere
 - Setup takes a US ZIP code (looked up on the PC) instead of latitude and longitude
-## 🗓️ v0.4 — The bi-doctor app
+## 🧪 v0.4 — The bi-doctor app (being built)
 - One Start menu entry opens bi-doctor in your browser: the dashboard live, findings,
   reports, Run scan with progress, setup and notes as forms, monitor status always
   shown
 - A local web server that runs only while the app is open, on 127.0.0.1, with a
-  one-time key per launch, a session cookie, and Host and Origin checks; the Blue Iris
-  password stays out of it
+  one-time key per launch, a session token in a header (not a cookie), and Host and
+  Origin checks; the Blue Iris password stays out of it
+- Start menu: bi-doctor, Set Blue Iris user and Uninstall; the older shortcuts with
+  `install.ps1 -ClassicShortcuts`. A first install asks the setup questions in the
+  installer's window
 ## 🗓️ v0.5 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses, daylight and load effects

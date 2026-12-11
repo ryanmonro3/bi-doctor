@@ -12,6 +12,13 @@ All notable changes to this project are documented here. The format follows
   progress, setup (camera tags, ZIP code, clock) and notes. It runs
   a local server on 127.0.0.1 only while the app is open (it stops 20 minutes after its
   window was last used), opened with a one-time link; see `docs/design/0.4-app.md`.
+### Changed
+- Start menu: **bi-doctor** (the app), **Set Blue Iris user** and **Uninstall bi-doctor**.
+  The app replaces Run scan, Open latest report, Open dashboard, Run setup, Monitor
+  status and Add note; `install.ps1 -ClassicShortcuts` adds them back (remembered for
+  upgrades).
+- A first install asks the setup questions in the installer's window, ending with the
+  offer of the background monitor (`-NoSetup` skips them).
 ## [0.3.0] - 2026-12-09
 ### Added
 - Dashboard (`bidoctor dashboard`, Start menu > bi-doctor > Open dashboard): one page in
