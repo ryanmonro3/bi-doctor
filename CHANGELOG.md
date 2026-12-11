@@ -5,8 +5,9 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.4.0] - 2026-12-11
 ### Added
-- The bi-doctor app (being built for 0.4): Start menu > bi-doctor opens bi-doctor in your
+- The bi-doctor app: Start menu > bi-doctor opens bi-doctor in your
   browser, with the monitor's status, the dashboard (updated every 5 minutes), the
   findings with their details, the scan, daily and crash reports, Run scan with its
   progress, setup (camera tags, ZIP code, clock) and notes. It runs

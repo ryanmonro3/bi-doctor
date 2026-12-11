@@ -3,4 +3,4 @@
 Not affiliated with or endorsed by Perspective Software LLC, the maker of Blue Iris.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

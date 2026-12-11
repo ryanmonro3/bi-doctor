@@ -43,7 +43,7 @@
   Blue Iris database errors; findings seen in a chosen period; gauges; losses by hour
 - Light and dark, 12- or 24-hour clock, the Blue Iris PC's local time everywhere
 - Setup takes a US ZIP code (looked up on the PC) instead of latitude and longitude
-## 🧪 v0.4 — The bi-doctor app (being built)
+## ✅ v0.4 — The bi-doctor app
 - One Start menu entry opens bi-doctor in your browser: the dashboard live, findings,
   reports, Run scan with progress, setup and notes as forms, monitor status always
   shown

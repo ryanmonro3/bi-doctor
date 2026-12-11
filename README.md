@@ -37,8 +37,8 @@ is, what it found and what to do about it.
 > never logs in to your cameras, and sends nothing anywhere.
 
 > [!NOTE]
-> **Status:** 0.3 (the scan, the monitor and the dashboard) is released. 0.4, the
-> bi-doctor app, is being built on `main`. See the [roadmap](ROADMAP.md).
+> **Status:** 0.4 is released: the scan, the monitor, the dashboard and the bi-doctor
+> app. Next is deeper analysis and trends (0.5). See the [roadmap](ROADMAP.md).
 
 ## ✨ What a finding looks like
 
@@ -88,9 +88,8 @@ synthetic data; reports from 5.x users are welcome.
 ## 🧭 Use
 
 > [!NOTE]
-> This describes bi-doctor on `main`, which becomes **0.4**. In the released 0.3.0 the
-> app's jobs are separate Start menu shortcuts, listed under "The shortcuts in 0.3"
-> below.
+> This is bi-doctor 0.4. In 0.3.0 the app's jobs were separate Start menu shortcuts,
+> listed under "The shortcuts in 0.3" below.
 
 On a first install the installer asks the setup questions in its own window: how each
 camera is connected, where the PC is, the clock, and whether to install the background
@@ -101,6 +100,8 @@ monitor. After that, everything is in **Start > All apps > bi-doctor**:
 | 🩺 **bi-doctor** | The bi-doctor app in your browser (after the administrator prompt): the [dashboard](#-the-dashboard), the findings with what each means and how to fix it, scan, daily and crash reports, **Scan** with its progress, **Setup** (camera tags, ZIP code or location, 12- or 24-hour clock) and **Notes** for the timeline. The header always shows whether the monitor is running and what is open. |
 | 👤 **Set Blue Iris user** | Optional. Saves a limited Blue Iris user so bi-doctor can also check live camera status. Kept out of the app, so the password is only ever typed in a console. See [A Blue Iris user for bi-doctor](docs/blue-iris-user.md). |
 | 🗑 **Uninstall bi-doctor** | Removes the program and the monitor. Your settings, data and reports stay unless you choose to remove them. |
+
+![The bi-doctor app: the menu, the monitor's status and the dashboard](docs/images/app.png)
 
 The app runs a small web server on this PC only while it is open: on `127.0.0.1`, opened
 with a one-time link, and it stops 20 minutes after its tab was last used. See
@@ -227,8 +228,8 @@ In the app it is made from the monitor's store when you open it and every 5 minu
 from the internet. Gaps in the record are shown as gaps, never drawn over.
 The same data is saved as `dashboard.json` next to the page
 ([format](docs/formats.md)). It holds camera names, your notes and finding titles as
-written, but no addresses, passwords, settings values or log lines. The pictures
-above use made-up cameras.
+written, but no addresses, passwords, settings values or log lines. The pictures in
+this README use made-up cameras.
 
 ## ⌨️ Command line
 
@@ -279,8 +280,8 @@ Treat them like your Blue Iris settings before sharing them.
 | **0.1** | Scan and findings | ✅ released |
 | **0.2** | Background monitor, crash pages, daily reports, findings over time | ✅ released |
 | **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | ✅ released |
-| **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | 🧪 being built |
-| **0.5** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓️ planned |
+| **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | ✅ released |
+| **0.5** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓 next |
 | **0.6** | Optional email alerts and a daily summary | 🗓️ planned |
 
 Details and later ideas are in the [roadmap](ROADMAP.md).
