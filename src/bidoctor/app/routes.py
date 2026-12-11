@@ -267,6 +267,11 @@ _scan_lock = threading.Lock()
 _scan: dict[str, Any] = {"job": None}
 
 
+def scan_running() -> bool:
+    job = _scan["job"]
+    return bool(job and job.running)
+
+
 def scan_state(app, args: dict[str, Any]) -> tuple[int, Any]:
     """The scan running now, or the last one this app ran (or nothing)."""
     job = _scan["job"]

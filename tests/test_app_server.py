@@ -557,3 +557,67 @@ def test_notes_go_on_the_monitor_s_timeline(app):
         {"text": "x", "time": future},
     ):
         assert request(app, "POST", "/api/notes", h, body=bad)[0] == 400, bad
+
+
+def test_polling_by_an_unused_tab_does_not_keep_the_server_up(app):
+    from bidoctor.app.server import ACTIVE_HEADER
+
+    token = session(app)
+    now = [1000.0]
+    app.clock = lambda: now[0]
+    app.touch()
+    now[0] += app.idle_seconds - 1
+    request(app, "GET", "/api/status", {SESSION_HEADER: token})  # the minute poll, nobody there
+    now[0] += 2
+    assert app.idle()
+    request(app, "GET", "/api/status", {SESSION_HEADER: token, ACTIVE_HEADER: "1"})  # in use
+    assert not app.idle()
+
+
+def test_it_does_not_stop_while_a_scan_runs(tmp_path):
+    running = [True]
+    a = App(Paths(tmp_path), {}, idle_seconds=0, busy=lambda: running[0])
+    assert not a.idle()
+    running[0] = False
+    assert a.idle()
+    a.stop_soon()  # a newer bi-doctor taking over stops it anyway
+    running[0] = True
+    assert a.idle()
+    a.close()
+
+
+def test_non_ascii_keys_and_tokens_are_refused_not_dropped(app):
+    from urllib.parse import quote
+
+    status, _, html = request(app, "GET", "/?key=" + quote("clé"))
+    assert status == 200 and '"expired":true' in html
+    assert request(app, "GET", "/api/status", {SESSION_HEADER: "jeton-\u00e9"})[0] == 403
+    h = {"X-BiDoctor-Admin": "secr\u00e8t"}
+    assert request(app, "POST", "/internal/key", h, body={})[0] == 403
+
+
+def test_a_refused_request_closes_its_connection(app):
+    _, headers, _ = request(app, "POST", "/api/echo", {"Origin": app.origin}, body={})
+    assert headers.get("Connection", "").lower() == "close"
+
+
+def test_only_well_formed_keys_are_taken_from_a_running_server():
+    from bidoctor.app.server import KEY_FORMAT
+
+    assert KEY_FORMAT.match("A" * 43) and not KEY_FORMAT.match("<script>")
+    assert not KEY_FORMAT.match("x" * 10) and not KEY_FORMAT.match("a/b" * 15)
+
+
+def test_a_scan_job_that_fails_unexpectedly_is_not_left_running(tmp_path, monkeypatch):
+    import sys
+
+    from bidoctor.app.scan_job import ScanJob
+
+    job = ScanJob([sys.executable, "-c", "print('line')"], tmp_path)
+
+    def boom(line):
+        raise RuntimeError("bad line")
+
+    monkeypatch.setattr(job, "_add", boom)
+    job._run()
+    assert not job.running and job.code == -1

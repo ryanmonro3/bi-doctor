@@ -45,7 +45,8 @@ The bi-doctor app (Start menu > bi-doctor, from 0.4) is a small web server that 
 while you use it:
 
 * It listens on `127.0.0.1` only, on a port Windows picks, and stops 20 minutes after
-  its browser tab was last used. Nothing on the network can reach it.
+  you last used it (a tab left open does not keep it running; a scan it started
+  finishes first). Nothing on the network can reach it.
 * It opens with a one-time link (usable once, within 2 minutes). The tab then gets a
   session token, kept in that tab only and sent with each request; never a cookie,
   because cookies for `127.0.0.1` are shared with every other program listening there.
@@ -58,6 +59,9 @@ while you use it:
 * While it runs it keeps `data\app.json` (its port and a secret for opening a second
   window); the one-time link is passed to the browser through
   `%LOCALAPPDATA%\bi-doctor\view\open-bi-doctor.html`, deleted when the link is used.
+  A program already running as you could read that file first and use the link;
+  bi-doctor does not protect against programs already running as you (they could read
+  your browser too). Reports open in the app in a frame that runs no scripts.
 
 Reports contain your camera names, addresses and Blue Iris details, because that is
 what they are about. Treat them like your Blue Iris settings: do not post them

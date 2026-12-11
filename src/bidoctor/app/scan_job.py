@@ -68,7 +68,14 @@ class ScanJob:
         except OSError as exc:
             self._add(f"The scan could not be started: {exc}")
             self.code = -1
-        self.finished = time.time()
+        except Exception as exc:  # noqa: BLE001 - never leave the job "running"
+            with self._lock:  # not through _add, which may be what failed
+                self.lines.append(f"The scan failed: {type(exc).__name__}: {exc}"[:MAX_LINE])
+            if self._proc is not None and self._proc.poll() is None:
+                self._proc.terminate()
+            self.code = -1
+        finally:
+            self.finished = time.time()
 
     def _add(self, line: str) -> None:
         line = line[:MAX_LINE]

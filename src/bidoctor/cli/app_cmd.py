@@ -44,7 +44,7 @@ def _open(url: str, args: argparse.Namespace) -> None:
 
 def cmd_app(args: argparse.Namespace) -> int:
     from bidoctor.app import page
-    from bidoctor.app.routes import ROUTES
+    from bidoctor.app.routes import ROUTES, scan_running
     from bidoctor.app.server import App, ask_running_server, read_state, same_build
     from bidoctor.core.paths import Paths
 
@@ -65,7 +65,7 @@ def cmd_app(args: argparse.Namespace) -> int:
         ask_running_server(state, path="/internal/stop")
     from bidoctor.core.open_report import remove_view_redirect
 
-    app = App(paths, ROUTES, shell=page.shell, on_session=remove_view_redirect)
+    app = App(paths, ROUTES, shell=page.shell, on_session=remove_view_redirect, busy=scan_running)
     app.write_state()
     try:
         _open(app.url(app.new_key()), args)

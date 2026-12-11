@@ -28,6 +28,7 @@ import contextlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -44,6 +45,10 @@ IDLE_SECONDS = 20 * 60  # the open page asks for the status every minute, so thi
 KEY_SECONDS = 120  # a launch key must be used this soon
 STATE_FILE = "app.json"  # port, process and admin secret of the running server
 SESSION_HEADER = "X-BiDoctor-Session"
+# Sent by the page only when someone used it in the last minute (keys, mouse, clicks);
+# polling by a tab left open does not count, so the server still stops when unused.
+ACTIVE_HEADER = "X-BiDoctor-Active"
+KEY_FORMAT = re.compile(r"^[A-Za-z0-9_-]{30,64}$")  # launch keys and session tokens
 ADMIN_HEADER = "X-BiDoctor-Admin"
 MAX_BODY = 64 * 1024
 CSP = (
@@ -76,6 +81,7 @@ class App:
         idle_seconds: float = IDLE_SECONDS,
         clock: Callable[[], float] = time.time,
         on_session: Callable[[], None] | None = None,
+        busy: Callable[[], bool] | None = None,
     ) -> None:
         self.paths = paths
         self.routes = dict(routes or {})
@@ -83,6 +89,7 @@ class App:
         self.idle_seconds = idle_seconds
         self.clock = clock
         self.on_session = on_session  # a launch key was used
+        self.busy = busy or (lambda: False)  # work that must finish first (a scan)
         self.admin_secret = secrets.token_urlsafe(32)
         self._keys: dict[str, float] = {}  # launch key -> when it was made
         self._sessions: set[str] = set()
@@ -112,7 +119,7 @@ class App:
         with self._lock:
             now = self.clock()
             for k, made in list(self._keys.items()):
-                if hmac.compare_digest(k, key):
+                if _same(k, key):
                     del self._keys[k]
                     if now - made < KEY_SECONDS:
                         token = secrets.token_urlsafe(32)
@@ -127,7 +134,7 @@ class App:
         if not token:
             return False
         with self._lock:
-            return any(hmac.compare_digest(t, token) for t in self._sessions)
+            return any(_same(t, token) for t in self._sessions)
 
     # ---- running ------------------------------------------------------------------
 
@@ -135,7 +142,9 @@ class App:
         self.last_request = self.clock()
 
     def idle(self) -> bool:
-        return self.stopping or self.clock() - self.last_request >= self.idle_seconds
+        if self.stopping:
+            return True
+        return self.clock() - self.last_request >= self.idle_seconds and not self.busy()
 
     def stop_soon(self) -> None:
         """Stop at the next idle check (a newer bi-doctor is taking over)."""
@@ -181,6 +190,11 @@ class App:
             p.unlink(missing_ok=True)  # only our own: a newer server may have replaced it
 
 
+def _same(a: str, b: str) -> bool:
+    """Constant-time comparison that also takes non-ASCII text (and says no)."""
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
 def read_state(paths: Paths) -> dict[str, Any] | None:
     try:
         state = json.loads((paths.data / STATE_FILE).read_text("utf-8"))
@@ -214,7 +228,9 @@ def ask_running_server(
     finally:
         conn.close()
     key = data.get("key") if isinstance(data, dict) else None
-    return key if isinstance(key, str) else None
+    if key == "stopping" and path == "/internal/stop":
+        return key
+    return key if isinstance(key, str) and KEY_FORMAT.match(key) else None
 
 
 def same_build(state: dict[str, Any]) -> bool:
@@ -240,6 +256,7 @@ SECURITY_HEADERS = {
 def _handler(app: App) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        timeout = 30
 
         def version_string(self) -> str:
             return "bi-doctor"  # no Python or version details
@@ -285,7 +302,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 args = body
             else:
                 args = {k: v[-1] for k, v in parse_qs(url.query).items()}
-            app.touch()
+            if self.headers.get(ACTIVE_HEADER) == "1" or method == "POST":
+                app.touch()
             try:
                 status, value = route(app, args)
             except Exception as exc:  # noqa: BLE001 - shown in the page, server keeps running
@@ -294,7 +312,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
 
         def _internal(self, path: str, origin: str | None) -> None:
             secret = self.headers.get(ADMIN_HEADER) or ""
-            if origin is not None or not hmac.compare_digest(secret, app.admin_secret):
+            if origin is not None or not _same(secret, app.admin_secret):
                 return self._send(403, {"error": "not allowed"})
             if path == "/internal/stop":
                 app.stop_soon()
@@ -310,6 +328,18 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             html = app.shell(token, bool(key) and token is None)
             self._send(200, html, "text/html; charset=utf-8")
 
+        def _drain(self) -> None:
+            if getattr(self, "_read", False):
+                return
+            self._read = True
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return
+            if 0 < n <= MAX_BODY:
+                with contextlib.suppress(OSError):
+                    self.rfile.read(n)
+
         def _body(self) -> dict[str, Any] | None:
             if "application/json" not in (self.headers.get("Content-Type") or ""):
                 return None
@@ -319,6 +349,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return None
             if not 0 <= n <= MAX_BODY:
                 return None
+            self._read = True
             try:
                 data = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
@@ -331,10 +362,15 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             else:
                 body = json.dumps(value, separators=(",", ":")).encode("utf-8")
                 ctype = "application/json; charset=utf-8"
+            if status >= 400:  # anything refused: a body may be left unread
+                self._drain()  # read it, or Windows resets the connection before the answer
+                self.close_connection = True
             self.send_response(status)
             for k, v in SECURITY_HEADERS.items():
                 self.send_header(k, v)
             self.send_header("Content-Type", ctype)
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

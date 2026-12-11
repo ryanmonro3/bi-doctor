@@ -37,8 +37,8 @@ is, what it found and what to do about it.
 > never logs in to your cameras, and sends nothing anywhere.
 
 > [!NOTE]
-> **Status:** 0.2 (the scan and the monitor) is released. Next is a dashboard
-> with graphs over time. See the [roadmap](ROADMAP.md).
+> **Status:** 0.3 (the scan, the monitor and the dashboard) is released. 0.4, the
+> bi-doctor app, is being built on `main`. See the [roadmap](ROADMAP.md).
 
 ## ✨ What a finding looks like
 

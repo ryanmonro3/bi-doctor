@@ -79,3 +79,10 @@ test("one report in the address opens the reports view", () => {
   assert.equal(h.viewFromHash("#report=daily%2F2026-12-09%2Fdaily.html"), "reports");
 });
 
+
+test("only bi-doctor's own GitHub pages open from a report", () => {
+  assert.equal(h.reportLink("daily/2026-12-09/daily.html", "https://github.com/someone/else/blob/main/x.md"), null);
+  assert.deepEqual(h.reportLink("x", "https://github.com/ryanmonro3/bi-doctor/blob/main/docs/rules/DB-001.md#how-to-fix"),
+    { external: "https://github.com/ryanmonro3/bi-doctor/blob/main/docs/rules/DB-001.md#how-to-fix" });
+});
+

@@ -72,8 +72,11 @@ def view_redirect(url: str) -> Path:
 
 
 def remove_view_redirect() -> None:
-    target = view_base() / REDIRECT_NAME
-    if target.is_file() and not target.is_symlink():
+    base = view_base()
+    target = base / REDIRECT_NAME
+    if any(p.is_symlink() or p.is_junction() for p in (base.parent, base, target)):
+        return  # never delete through a link
+    if target.is_file():
         target.unlink(missing_ok=True)
 
 

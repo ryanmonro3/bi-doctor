@@ -62,7 +62,7 @@
   // The report files the app opens, as the server allows them (routes.REPORT_PATHS).
   var REPORT_PATHS = [/^scan-\d{8}-\d{6}\/findings\.html$/, /^daily\/\d{4}-\d{2}-\d{2}\/daily\.html$/,
     /^crashes\/\d{8}-\d{6}\/crash\.html$/];
-  var DOCS = /^https:\/\/github\.com\/[\w.\-\/#?=&%]*$/;
+  var DOCS = /^https:\/\/github\.com\/ryanmonro3\/bi-doctor\/[\w.\-\/#]*$/; // bi-doctor's own pages
 
   /** Where a link inside a report goes: {path} for another report (relative to the one
    * shown), {external} for a check's page on GitHub, or null (not followed). */
@@ -118,6 +118,12 @@
   // ---------------------------------------------------------------- the page
 
   var SESSION_HEADER = "X-BiDoctor-Session";
+  var ACTIVE_HEADER = "X-BiDoctor-Active"; // someone used the page in the last minute
+  var lastUse = Date.now();
+  ["keydown", "mousedown", "wheel", "touchstart", "mousemove"].forEach(function (k) {
+    window.addEventListener(k, function () { lastUse = Date.now(); }, { passive: true, capture: true });
+  });
+  function inUse() { return document.visibilityState !== "hidden" && Date.now() - lastUse < 60000; }
   var STORE_KEY = "bi-doctor-session";
   var DASHBOARD_EVERY = 5 * 60 * 1000; // the monitor saves its data every 5 minutes
   var boot = JSON.parse(document.getElementById("bd-boot").textContent);
@@ -159,6 +165,7 @@
   function api(path) {
     var h = {};
     h[SESSION_HEADER] = token;
+    if (inUse()) h[ACTIVE_HEADER] = "1";
     return window.fetch(path, { headers: h, cache: "no-store", credentials: "omit" }).then(function (r) {
       if (r.status === 403) throw new Error("session");
       return r.json().then(function (body) {
@@ -644,6 +651,15 @@
     }).catch(failed);
   }
 
+  /** The report with its own rule against scripts, as well as the frame's sandbox. */
+  function noScripts(html) {
+    var meta = "<meta http-equiv='Content-Security-Policy' content=\"script-src 'none'; object-src 'none'\">";
+    var i = html.search(/<head[^>]*>/i);
+    if (i < 0) return meta + html;
+    var j = html.indexOf(">", i) + 1;
+    return html.slice(0, j) + meta + html.slice(j);
+  }
+
   /** A report inside the app: in a frame that runs no scripts, with its links to other
    * reports followed here and links to a check's GitHub page opened in a new tab. */
   function openReport(path) {
@@ -656,9 +672,9 @@
       bar.appendChild(back);
       bar.appendChild(el("span", { "class": "intro" }, data.path));
       view.appendChild(bar);
-      var frame = el("iframe", { "class": "report", sandbox: "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+      var frame = el("iframe", { "class": "report", sandbox: "allow-same-origin",
         title: "Report" });
-      frame.srcdoc = data.html;
+      frame.srcdoc = noScripts(data.html);
       frame.addEventListener("load", function () {
         var d = frame.contentDocument;
         if (!d) return;
