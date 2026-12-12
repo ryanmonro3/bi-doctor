@@ -24,6 +24,13 @@ All notable changes to this project are documented here. The format follows
 - SEC-003: Remote Desktop listening is info (Intel AMT stays medium).
 - STO-002 (recordings on the Windows drive) is info, and low when that drive is 85%
   full or more (`full_pct`).
+- NET-003 (latency and packet loss) is judged on the monitor's last 7 days of pings
+  when there are any: a device is reported when it was poor for at least 7 of the last
+  168 hours (`poor_hours_per_week`), with its worst hour and whether the last 3 days
+  were better or worse. One bad minute in the scan's test no longer decides it; without
+  the monitor the test is used as before.
+- SYS-001 also reports when Blue Iris's location is more than 50 km (`max_km`) from the
+  location given in `bidoctor setup`.
 ## [0.4.1] - 2026-12-12
 ### Fixed
 - The monitor's timing (when each source is read, when data is written, the status

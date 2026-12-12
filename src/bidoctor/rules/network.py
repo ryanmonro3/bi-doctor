@@ -307,7 +307,13 @@ def _names(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-PING_THRESHOLDS = {"loss_pct": 5, "p95_ms": 300, "high_loss_pct": 20, "high_p95_ms": 1000}
+PING_THRESHOLDS = {
+    "loss_pct": 5, "p95_ms": 300, "high_loss_pct": 20, "high_p95_ms": 1000,
+    "poor_hours_per_week": 7,
+}  # fmt: skip
+HISTORY_DAYS = 7
+HISTORY_MIN_HOURS = 24  # hours of ping history needed before it is used
+RECENT_DAYS = 3  # trend: the last 3 days against the days before
 
 
 def poor_link(ctx: Context, loss: float, p95: float) -> bool:
@@ -315,19 +321,132 @@ def poor_link(ctx: Context, loss: float, p95: float) -> bool:
     return loss >= ctx.threshold("NET-003", "loss_pct") or p95 >= ctx.threshold("NET-003", "p95_ms")
 
 
+def _high(ctx: Context, loss: float, p95: float) -> bool:
+    return loss >= ctx.threshold("NET-003", "high_loss_pct") or p95 >= ctx.threshold(
+        "NET-003", "high_p95_ms"
+    )
+
+
+@dataclass
+class PingHistory:
+    hours: int  # hours with ping data in the window
+    poor: list[int]  # start of each hour that was poor
+    worst: tuple[int, float, float]  # (hour, loss %, p95 ms) of the worst hour
+    recent_rate: float  # poor hours a day in the last RECENT_DAYS
+    earlier_rate: float  # ...and before that
+
+
+def ping_history(ctx: Context, key: str) -> PingHistory | None:
+    """A device's last week from the monitor's hourly ping summaries (read-only), or None
+    without enough of it."""
+    store = ctx.store
+    if store is None:
+        return None
+    latest = store.latest_sample_ts()
+    if not latest:
+        return None
+    since = latest - HISTORY_DAYS * 86400
+    rows = store.samples("loss_pct", key, since, latest + 60, hourly=True, source="ping")
+    loss = {s.ts: s.value for s in rows if s.value is not None}
+    if len(loss) < HISTORY_MIN_HOURS:
+        return None
+    p95 = {}
+    for s in store.samples("rtt_ms", key, since, latest + 60, hourly=True, source="ping"):
+        v = s.p95 if s.p95 is not None else s.value
+        if v is not None:
+            p95[s.ts] = v
+    poor = sorted(h for h, v in loss.items() if poor_link(ctx, v, p95.get(h, 0.0)))
+    worst = max(loss, key=lambda h: (loss[h], p95.get(h, 0.0)))
+    if p95 and max(p95.values()) / ctx.threshold("NET-003", "p95_ms") > loss[worst] / max(
+        ctx.threshold("NET-003", "loss_pct"), 0.1
+    ):
+        worst = max(p95, key=p95.get)  # the slowest hour, if latency is the worse problem
+    split = latest - RECENT_DAYS * 86400
+    first = min(loss)
+    recent_days = max((latest - max(split, first)) / 86400, 0.5)
+    earlier_days = max((split - first) / 86400, 0.0)
+    recent = sum(1 for h in poor if h >= split)
+    return PingHistory(
+        hours=len(loss),
+        poor=poor,
+        worst=(worst, loss.get(worst, 0.0), p95.get(worst, 0.0)),
+        recent_rate=recent / recent_days,
+        earlier_rate=(len(poor) - recent) / earlier_days if earlier_days >= 1 else -1.0,
+    )
+
+
+def _device_key(ctx: Context, name: str) -> str | None:
+    """The monitor's subject key for a probe's device name."""
+    if name in ("Router", "Internet"):
+        return f"device:{name.lower()}"
+    for c in ctx.bi.cameras if ctx.bi else []:
+        if c.name == name:
+            return f"camera:{c.short_name.lower()}"
+    return None
+
+
+def _trend(h: PingHistory) -> str:
+    if h.earlier_rate < 0:
+        return "Not enough days yet to say whether it is getting better or worse."
+    if h.recent_rate > 1.5 * h.earlier_rate + 0.5:
+        return (f"Getting worse: {h.recent_rate:.1f} poor hours a day in the last {RECENT_DAYS} "
+                f"days, {h.earlier_rate:.1f} before.")  # fmt: skip
+    if h.earlier_rate > 1.5 * h.recent_rate + 0.5:
+        return (f"Getting better: {h.recent_rate:.1f} poor hours a day in the last {RECENT_DAYS} "
+                f"days, {h.earlier_rate:.1f} before.")  # fmt: skip
+    return f"About the same all week ({h.recent_rate:.1f} poor hours a day lately)."
+
+
 @rule("NET-003", "High latency or packet loss to a device", CAT, thresholds=PING_THRESHOLDS)
 def ping_quality(ctx: Context):
-    for p in ctx.probes:
-        if not p.sent or not p.reachable:
+    """With the monitor (0.5): judged on the last week of its pings, so a link that is poor
+    for hours every day is reported even if the scan's minute looked fine, and one bad
+    minute does not decide it. Without it: the scan's network test."""
+    names = [p.name for p in ctx.probes]
+    if ctx.store is not None and ctx.bi:
+        names += [c.name for c in ctx.bi.cameras if c.enabled and c.name not in names]
+        names += [n for n in ("Router", "Internet") if n not in names]
+    by_name = {p.name: p for p in ctx.probes}
+    need = ctx.threshold("NET-003", "poor_hours_per_week") * HISTORY_DAYS / 7
+    for name in names:
+        key = _device_key(ctx, name)
+        hist = ping_history(ctx, key) if key else None
+        if hist is not None:
+            scaled = need * hist.hours / (HISTORY_DAYS * 24)
+            if len(hist.poor) < max(scaled, 1):
+                continue
+            when, loss, p95 = hist.worst
+            sev = Severity.HIGH if _high(ctx, loss, p95) else Severity.MEDIUM
+            from datetime import datetime
+
+            from bidoctor.core import timefmt
+
+            at = datetime.fromtimestamp(when)
+            yield make(
+                "NET-003",
+                sev,
+                f"The link to {name} was poor for {len(hist.poor)} of the last {hist.hours} "
+                f"hours (packet loss of {ctx.threshold('NET-003', 'loss_pct'):g}% or more, or "
+                f"slow answers).",
+                evidence=[
+                    f"Worst hour: {timefmt.stamp(at)}, {loss:.0f}% packet loss, "
+                    f"95th percentile {p95:.0f} ms",
+                    _trend(hist),
+                    f"From the monitor's pings over the last {HISTORY_DAYS} days",
+                    "A healthy wired camera answers in under 5 ms; Wi-Fi in under 50 ms.",
+                ],
+                fix=WIFI_FIX,
+                subject=name,
+            )
+            continue
+        p = by_name.get(name)
+        if p is None or not p.sent or not p.reachable:
             continue
         p95 = p.percentile(95) or 0
         loss = p.loss_pct
         if not poor_link(ctx, loss, p95):
             continue
-        high = loss >= ctx.threshold("NET-003", "high_loss_pct") or p95 >= ctx.threshold(
-            "NET-003", "high_p95_ms"
-        )
-        sev = Severity.HIGH if high else Severity.MEDIUM
+        sev = Severity.HIGH if _high(ctx, loss, p95) else Severity.MEDIUM
         yield make(
             "NET-003",
             sev,
@@ -337,6 +456,7 @@ def ping_quality(ctx: Context):
                 f"Packet loss {loss:.0f}%",
                 f"Latency median {p.median_ms or 0:.0f} ms, 95th percentile {p95:.0f} ms, "
                 f"max {max(p.rtts) if p.rtts else 0:.0f} ms",
+                "From the scan's network test (no monitor history for this device)",
                 "A healthy wired camera answers in under 5 ms; Wi-Fi in under 50 ms.",
             ],
             fix=WIFI_FIX,

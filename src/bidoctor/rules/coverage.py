@@ -33,7 +33,7 @@ RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "SEC-002": ("sysinfo",), "SEC-003": ("sysinfo",), "STO-002": ("sysinfo",),
     "STO-003": ("sysinfo",), "SYS-001": ("sysinfo",), "SYS-002": ("sysinfo",),
     "SYS-003": ("sysinfo",),
-    "NET-003": ("probes",), "NET-004": ("probes",),
+    "NET-003": ("ping_data",), "NET-004": ("probes",),
     "API-001": ("api_cameras",), "API-002": ("api_cameras",), "API-003": ("api",),
     "API-004": ("api_attempt",),
 }  # fmt: skip
@@ -47,10 +47,18 @@ INPUT_REASON = {
     "history": "the Windows event history could not be read",
     "sysinfo": "the Windows settings could not be read",
     "probes": "there are no network results",
+    "ping_data": "there are no network results and no ping history from the monitor",
     "api_attempt": "there is no live data from Blue Iris (no saved user, or no recent poll)",
     "api": "bi-doctor could not log in to Blue Iris",
     "api_cameras": "Blue Iris did not return a valid camera list",
 }
+
+
+def _has_history(ctx: Context) -> bool:
+    try:
+        return ctx.store is not None and bool(ctx.store.latest_sample_ts())
+    except Exception:  # noqa: BLE001 - a store that cannot be read has no history
+        return False
 
 
 def missing_inputs(ctx: Context) -> dict[str, str]:
@@ -63,6 +71,7 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
         "history": ctx.history is not None,
         "sysinfo": bool(ctx.sysinfo),
         "probes": bool(ctx.probes),
+        "ping_data": bool(ctx.probes) or _has_history(ctx),
         "api_attempt": snap is not None,
         "api": bool(snap is not None and snap.ok),
         "api_cameras": bool(snap is not None and snap.ok and snap.cameras_ok),

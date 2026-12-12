@@ -11,7 +11,20 @@ CAT = "System"
 US_DEFAULT = (39.83, -98.58)
 
 
-@rule("SYS-001", "Blue Iris location does not match this PC's time zone", CAT)
+def km_between(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Great-circle distance in km between two (latitude, longitude) points."""
+    import math
+
+    la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
+    h = (
+        math.sin((la2 - la1) / 2) ** 2
+        + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    )
+    return 2 * 6371 * math.asin(min(1.0, math.sqrt(h)))
+
+
+@rule("SYS-001", "Blue Iris location does not match this PC's time zone", CAT,
+      thresholds={"max_km": 50})  # fmt: skip
 def location_mismatch(ctx: Context):
     if not ctx.bi or ctx.bi.location.latitude is None or ctx.bi.location.longitude is None:
         return
@@ -27,6 +40,14 @@ def location_mismatch(ctx: Context):
             reasons.append(
                 f"longitude {lon:.1f} implies about UTC{solar / 60:+.1f}h but the PC uses "
                 f"UTC{offset / 60:+.1f}h"
+            )
+    mine = ctx.config.location
+    if mine is not None and mine.source != "blue-iris":  # what you told bi-doctor's setup
+        km = km_between((lat, lon), (mine.latitude, mine.longitude))
+        if km > ctx.threshold("SYS-001", "max_km"):
+            where = f"ZIP {mine.zip}" if mine.zip else f"{mine.latitude}, {mine.longitude}"
+            reasons.append(
+                f"it is {km:,.0f} km from the location given in bi-doctor's setup ({where})"
             )
     if not reasons:
         return

@@ -512,3 +512,19 @@ def test_sto002_is_info_unless_the_windows_drive_fills_up():
     assert run(Context(bi=on_c, sysinfo=roomy), "STO-002")[0].severity.label == "info"
     (f,) = run(Context(bi=on_c, sysinfo=full), "STO-002")
     assert f.severity.label == "low" and "92% full" in f.summary
+
+
+def test_sys001_compares_blue_iris_with_the_setup_location():
+    from bidoctor.core.config import Location
+    from bidoctor.rules.system import km_between
+
+    assert 3900 < km_between((40.75, -74.0), (34.1, -118.41)) < 4000  # New York to LA
+    bi = bi_with(options={"latitude": "40.75", "longitude": "-74.0"})
+    tz = {"timezone": {"id": "Eastern Standard Time", "utc_offset_minutes": -300}}
+    near = Config(location=Location(40.71, -74.01, "zip", "10001"))
+    far = Config(location=Location(42.36, -71.06, "user"))  # Boston, about 300 km
+    assert not run(Context(bi=bi, sysinfo=tz, config=near), "SYS-001")
+    (f,) = run(Context(bi=bi, sysinfo=tz, config=far), "SYS-001")
+    assert "km from the location given in bi-doctor's setup" in f.summary
+    from_bi = Config(location=Location(10.0, 10.0, "blue-iris"))  # copied from Blue Iris itself
+    assert not run(Context(bi=bi, sysinfo=tz, config=from_bi), "SYS-001")
