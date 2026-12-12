@@ -210,7 +210,7 @@ class Store:
         db = None
         try:
             db = self._connect()
-            version = self._check(db)
+            version = self._check(db, full=not self.readonly)
         except sqlite3.DatabaseError as exc:
             if db is not None:
                 db.close()
@@ -235,8 +235,11 @@ class Store:
         return db
 
     @staticmethod
-    def _check(db: sqlite3.Connection) -> int:
-        """Store version of the file (0 for a new, empty file). Raises DatabaseError if damaged."""
+    def _check(db: sqlite3.Connection, full: bool = True) -> int:
+        """Store version of the file (0 for a new, empty file). Raises DatabaseError if damaged.
+        ``full``: also read the whole file (``PRAGMA quick_check``); only the monitor does,
+        when it starts. Readers (dashboard, app, status, reports) skip it: it reads about
+        150 MB on a PC that is recording, and a damaged page shows up when it is read."""
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not tables:
             return 0
@@ -245,9 +248,11 @@ class Store:
         row = db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
         if not row:
             raise sqlite3.DatabaseError("no store version")
-        result = db.execute("PRAGMA quick_check").fetchone()
-        if not result or result[0] != "ok":
-            raise sqlite3.DatabaseError(f"integrity check failed: {result[0] if result else '?'}")
+        if full:
+            result = db.execute("PRAGMA quick_check").fetchone()
+            if not result or result[0] != "ok":
+                found = result[0] if result else "?"
+                raise sqlite3.DatabaseError(f"integrity check failed: {found}")
         return int(row[0])
 
     def _move_aside(self, reason: str) -> None:

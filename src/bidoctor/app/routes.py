@@ -198,7 +198,7 @@ def _recent_scans(app) -> list[tuple[str, dict[str, Any]]]:
             continue
         try:
             doc = json.loads(f.read_text("utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         if isinstance(doc, dict) and doc.get("schema") == "bi-doctor/findings":
             out.append((name, doc))
@@ -232,7 +232,7 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
             with Store(db, readonly=True) as st:
                 tracked = st.findings()
             source = "monitor"
-        except (StoreError, OSError):
+        except StoreError, OSError:
             tracked = []
         cutoff = time.time() - RESOLVED_DAYS * 86400
         for f in tracked:

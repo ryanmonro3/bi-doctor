@@ -136,7 +136,7 @@ class Context:
         raw = status.get("profile") if isinstance(status, dict) else None
         try:
             n = int(raw)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 1, False
         return (n, True) if 1 <= n <= 7 else (1, False)
 

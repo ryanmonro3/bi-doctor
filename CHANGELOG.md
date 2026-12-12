@@ -5,6 +5,26 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- The monitor's timing (when each source is read, when data is written, the status
+  file) follows a steady clock, so Windows setting the clock back no longer stalls
+  collection for the size of the change. Readings keep the clock's time; a change of
+  more than 30 seconds is recorded (`clock_jump`) and shown on the dashboard timeline.
+- The per-minute samples waiting for their 5-minute batch are written at once after a
+  Blue Iris crash or stop, an unexpected or planned shutdown, a hardware error, a
+  graphics driver reset, low memory or a disk error, so a power loss or blue screen
+  right after it no longer loses those minutes.
+- Opening the store to read it (dashboard, app, status, reports) no longer runs SQLite's
+  integrity check over the whole file; the monitor still checks it when it starts. A
+  damaged page found while reading gives a clear message.
+- A saved Blue Iris login that keeps failing waits 15 minutes, then 1 hour, 4 hours and
+  at most a day between tries, instead of retrying every 15 minutes for ever (which can
+  get this PC's address banned by Blue Iris). `bidoctor set-credentials` or a working
+  login starts over; the message says when the next try is.
+### Changed
+- The app and the dashboard allow only their own scripts, by hash, instead of any
+  inline script.
+- bi-doctor needs Python 3.14 (what the installer has always installed).
 ## [0.4.0] - 2026-12-12
 ### Added
 - The bi-doctor app: Start menu > bi-doctor opens bi-doctor in your

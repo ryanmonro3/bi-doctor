@@ -308,7 +308,7 @@ def web_from_tree(t: Tree) -> WebServer:
 def _float(v: Any) -> float | None:
     try:
         return float(v) if v not in (None, "") else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

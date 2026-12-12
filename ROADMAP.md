@@ -53,7 +53,28 @@
 - Start menu: bi-doctor, Set Blue Iris user and Uninstall; the older shortcuts with
   `install.ps1 -ClassicShortcuts`. A first install asks the setup questions in the
   installer's window
-## 🗓️ v0.5 — Analyzer
+## 🧪 v0.4.1 — Reliability
+- The monitor's timing follows a steady clock: Windows setting the time back no longer
+  stalls collection; clock changes show on the timeline
+- The minutes before a crash, shutdown or hardware error are saved at once
+- Opening the dashboard or the app no longer reads the whole database
+- A saved Blue Iris login that keeps failing waits longer each time (up to a day)
+- Pages allow only their own scripts (no inline scripts)
+## 🗓 v0.5 — Better checks
+- Fewer, clearer findings (from an outside review): NET-005 folded into NET-001 with a
+  lower limit for wired cameras; NET-006 becomes a summary line; API-004 becomes the
+  reason the live checks were not run; Remote Desktop listening is info; the public
+  firewall check only on a Public network; recordings on the Windows drive only when
+  it is nearly full or wearing out; NET-003 judged on the monitor's ping history;
+  SYS-001 against the location from setup
+- New checks: Blue Iris banned a local address; Blue Iris 5 leftovers; Blue Iris not
+  running as a service; the web server stopped answering; days until storage is full
+- The monitor watching itself: a finding when it stopped recording or a source failed
+  for long
+- Research on a real PC for: recording turned off by a schedule or pause, clips cut by
+  size, recordings missing from the clip list, the AI losing the GPU, external AI
+  servers (CodeProject.AI)
+## 🗓 v0.6 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses, daylight and load effects
 - Trend analysis: whether each camera, the network, memory and Blue Iris are
@@ -70,19 +91,17 @@
     default, ready to attach to an AI chat
   - a local, read-only connection (an MCP server) so AI tools on this PC can
     query the monitor's data and findings directly, with no network port opened
-
-## 🗓️ v0.6 — Email
-- Optional email alerts and a daily summary
+## 🗓 v0.7 — Share-safe export and support bundle
+- An export with names and addresses removed, for forums and Blue Iris support (crash
+  signature, dump location, timeline)
+## 🗓 v0.8 — Alerts and email
+- Optional alerts (a Windows notification, then email, MQTT or a webhook) and a daily
+  summary
 
 ## 💡 Later
 - Copy the data to a second PC for analysis there
-- Remote AI servers (only the built-in Blue Iris AI is watched now)
-- Notice when Blue Iris's AI loses the GPU and falls back to the CPU ("GPU lost during
-  analysis", "using CPU"): its own event and a line in AI-002. Seen once on the test PC
-  (an Intel UHD 630 driver error); today these count only as "detection failed". Add it
-  if it turns out to matter, for example if it recurs or makes AI checks slow
-- A share-safe export that removes names and addresses
 - A Windows installer (.exe or .msi) instead of the zip
 - Prometheus metrics export; Home Assistant / MQTT integration
-- Support bundle for Blue Iris support (crash signature, dump location, timeline)
 - Update notifications for new bi-doctor releases
+- Not planned: camera clock checks through ONVIF. bi-doctor sends nothing to cameras
+  beyond pings and port checks

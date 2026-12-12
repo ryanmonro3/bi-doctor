@@ -38,7 +38,8 @@ is, what it found and what to do about it.
 
 > [!NOTE]
 > **Status:** 0.4 is released: the scan, the monitor, the dashboard and the bi-doctor
-> app. Next is deeper analysis and trends (0.5). See the [roadmap](ROADMAP.md).
+> app. Next: a reliability update (0.4.1), then better checks (0.5). See the
+> [roadmap](ROADMAP.md).
 
 ## ✨ What a finding looks like
 
@@ -281,8 +282,11 @@ Treat them like your Blue Iris settings before sharing them.
 | **0.2** | Background monitor, crash pages, daily reports, findings over time | ✅ released |
 | **0.3** | Dashboard in your browser: graphs of camera, network and memory over time | ✅ released |
 | **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | ✅ released |
-| **0.5** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓 next |
-| **0.6** | Optional email alerts and a daily summary | 🗓️ planned |
+| **0.4.1** | Reliability: steady-clock timing, no lost minutes before a crash, faster pages | 🧪 being built |
+| **0.5** | Fewer, clearer findings and new checks from an outside review; the monitor watching itself | 🗓 next |
+| **0.6** | Deeper analysis and trends over time; an easy way to give your own AI assistant the data | 🗓 planned |
+| **0.7** | A share-safe export and support bundle | 🗓 planned |
+| **0.8** | Optional alerts, email and a daily summary | 🗓 planned |
 
 Details and later ideas are in the [roadmap](ROADMAP.md).
 

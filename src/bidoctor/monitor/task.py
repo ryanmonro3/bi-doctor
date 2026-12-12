@@ -70,7 +70,7 @@ def task_home(paths: Paths) -> Path:
             info = json.loads((root / "install.json").read_text(encoding="utf-8-sig"))
             if isinstance(info, dict) and info.get("data_dir"):
                 return Path(str(info["data_dir"]))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             pass
     return paths.root
 
@@ -253,5 +253,5 @@ def is_admin() -> bool:
         import ctypes
 
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         return False

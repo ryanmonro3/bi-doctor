@@ -208,3 +208,32 @@ def test_a_newer_store_is_never_written(tmp_path):
 def test_read_only_needs_an_existing_store(tmp_path):
     with pytest.raises(StoreError, match="does not exist"):
         Store(tmp_path / "missing.db", readonly=True)
+
+
+def test_only_the_monitor_reads_the_whole_file_when_opening(tmp_path, monkeypatch):
+    import bidoctor.monitor.store as store_mod
+
+    path = tmp_path / "monitor.db"
+    with Store(path) as s:
+        s.write([summarize(PING, T0, [1.0])])
+    checks = []
+    real = store_mod.Store._check
+
+    def spy(db, full=True):
+        checks.append(full)
+        return real(db, full=full)
+
+    monkeypatch.setattr(store_mod.Store, "_check", staticmethod(spy))
+    with Store(path, readonly=True) as r:
+        assert len(r.samples("rtt_ms")) == 1
+    with Store(path):
+        pass
+    assert checks == [False, True]  # the reader skips quick_check; the monitor runs it
+
+
+def test_a_reader_gets_a_message_not_a_traceback_for_a_damaged_file(tmp_path):
+    path = tmp_path / "monitor.db"
+    path.write_bytes(b"this is not a database" * 100)
+    with pytest.raises(StoreError):
+        Store(path, readonly=True)
+    assert not list(tmp_path.glob("monitor.db.bad-*"))  # readers never move it

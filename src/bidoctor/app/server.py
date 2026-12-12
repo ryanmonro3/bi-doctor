@@ -51,8 +51,10 @@ ACTIVE_HEADER = "X-BiDoctor-Active"
 KEY_FORMAT = re.compile(r"^[A-Za-z0-9_-]{30,64}$")  # launch keys and session tokens
 ADMIN_HEADER = "X-BiDoctor-Admin"
 MAX_BODY = 64 * 1024
+# {scripts}: hashes of the page's own scripts (``App(script_hashes=...)``); no
+# 'unsafe-inline' for scripts.
 CSP = (
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; "
     "connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
     "frame-ancestors 'none'"
 )
@@ -82,6 +84,7 @@ class App:
         clock: Callable[[], float] = time.time,
         on_session: Callable[[], None] | None = None,
         busy: Callable[[], bool] | None = None,
+        script_hashes: tuple[str, ...] = (),
     ) -> None:
         self.paths = paths
         self.routes = dict(routes or {})
@@ -90,6 +93,7 @@ class App:
         self.clock = clock
         self.on_session = on_session  # a launch key was used
         self.busy = busy or (lambda: False)  # work that must finish first (a scan)
+        self.csp = CSP.format(scripts=" ".join(script_hashes) or "'none'")
         self.admin_secret = secrets.token_urlsafe(32)
         self._keys: dict[str, float] = {}  # launch key -> when it was made
         self._sessions: set[str] = set()
@@ -184,7 +188,7 @@ class App:
         p = self.state_path()
         try:
             state = json.loads(p.read_text("utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return
         if isinstance(state, dict) and state.get("secret") == self.admin_secret:
             p.unlink(missing_ok=True)  # only our own: a newer server may have replaced it
@@ -198,7 +202,7 @@ def _same(a: str, b: str) -> bool:
 def read_state(paths: Paths) -> dict[str, Any] | None:
     try:
         state = json.loads((paths.data / STATE_FILE).read_text("utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(state, dict) or not isinstance(state.get("port"), int):
         return None
@@ -223,7 +227,7 @@ def ask_running_server(
         )  # fmt: skip
         resp = conn.getresponse()
         data = json.loads(resp.read() or b"{}") if resp.status == 200 else {}
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     finally:
         conn.close()
@@ -243,7 +247,6 @@ def _plain_shell(token: str | None, expired: bool) -> str:
 
 
 SECURITY_HEADERS = {
-    "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
@@ -307,7 +310,13 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             try:
                 status, value = route(app, args)
             except Exception as exc:  # noqa: BLE001 - shown in the page, server keeps running
-                status, value = 500, {"error": f"{type(exc).__name__}: {exc}"}
+                import sqlite3
+
+                text = f"{type(exc).__name__}: {exc}"
+                if isinstance(exc, sqlite3.DatabaseError):
+                    text = (f"The monitor's data could not be read ({exc}). The monitor checks "
+                            "it when it starts and moves a damaged file aside.")  # fmt: skip
+                status, value = 500, {"error": text}
             self._send(status, value)
 
         def _internal(self, path: str, origin: str | None) -> None:
@@ -366,6 +375,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._drain()  # read it, or Windows resets the connection before the answer
                 self.close_connection = True
             self.send_response(status)
+            self.send_header("Content-Security-Policy", app.csp)
             for k, v in SECURITY_HEADERS.items():
                 self.send_header(k, v)
             self.send_header("Content-Type", ctype)

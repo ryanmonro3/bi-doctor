@@ -1,4 +1,4 @@
-# Best-practice checklist (plan for the 0.4 analyzer)
+# Best-practice checklist (configuration checks planned for 0.5 and later)
 
 These are the configuration checks planned for bi-doctor's best-practice analyzer.
 Each one is read-only: bi-doctor recommends, and you decide whether to change

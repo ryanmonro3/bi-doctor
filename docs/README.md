@@ -26,6 +26,6 @@
 | [Time-of-day check](design/time-of-day-check.md) | NET-007, which replaced NET-002: stream losses that cluster at certain times of day, and what the shape of the pattern says |
 | [Research for 0.2](design/research-0.2.md) | Blue Iris 6 log formats, registry values and behaviour the monitor relies on |
 | [Blue Iris API fields](design/blue-iris-api-fields.md) | The Blue Iris web API answers bi-doctor reads, and what each field means |
-| [Best-practice checklist](best-practice.md) | Configuration checks planned for the 0.4 analyzer, with their evidence |
+| [Best-practice checklist](best-practice.md) | Configuration checks planned for 0.5 and later, with their evidence |
 | [Contributing](../CONTRIBUTING.md) | Development setup, tests, and the rules that keep users' data out of the repository |
 | [Roadmap](../ROADMAP.md) · [Changelog](../CHANGELOG.md) | Where the project is going, and what changed in each version |

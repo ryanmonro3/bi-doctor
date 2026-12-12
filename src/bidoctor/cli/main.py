@@ -80,7 +80,7 @@ def _monitor_store(paths):
     if path.is_file():
         try:
             st = Store(path, readonly=True)
-        except (StoreError, OSError):
+        except StoreError, OSError:
             st = None
     try:
         yield st
@@ -790,6 +790,16 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         except KeyboardInterrupt:
             code = 130
         except Exception as exc:  # last-resort message for shortcut users
-            print(f"bidoctor {args.command} failed: {exc}", file=sys.stderr)
+            import sqlite3
+
+            if isinstance(exc, sqlite3.DatabaseError):  # a damaged page found while reading
+                print(
+                    f"The monitor's data could not be read ({exc}). The monitor checks the "
+                    "file when it starts and moves a damaged one aside: restart Windows, or "
+                    "run 'bidoctor monitor uninstall' then 'bidoctor monitor install'.",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"bidoctor {args.command} failed: {exc}", file=sys.stderr)
             code = 1
     return code

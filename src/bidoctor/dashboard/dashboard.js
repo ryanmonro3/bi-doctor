@@ -376,7 +376,7 @@
       finding_resolved: [C.teal, "Finding resolved"] } },
     { name: "Windows and log", kinds: { boot: [C.gray, "Windows started"],
       unexpected_shutdown: [C.red, "Unexpected shutdown"], hardware_error: [C.red, "Hardware error"],
-      display_reset: [C.amber, "Graphics driver reset"], db_issue: [C.red, "Database errors"],
+      display_reset: [C.amber, "Graphics driver reset"], db_issue: [C.red, "Database errors"], clock_jump: [C.amber, "PC clock changed"],
       log_gap: [C.gray, "Possible gap in the Blue Iris log"] } },
   ]; }
 
@@ -980,6 +980,7 @@
       if (e.kind === "bi_started" && data.version) text = "version " + data.version;
       if (e.kind === "finding_opened" || e.kind === "finding_resolved") text = (data.rule_id || "") + " " + (e.subject || "");
       if (e.kind === "db_issue") text = DB_KINDS[data.kind] || "other";
+      if (e.kind === "clock_jump") text = (data.seconds > 0 ? "forward " : "back ") + fmtDuration(Math.abs(data.seconds || 0));
       (marks[e.kind] = marks[e.kind] || []).push([e.ts, text]);
     });
     marks.settings = doc.settings_changes.map(function (c) { return [c.ts, c.paths.slice(0, 6).join(", ")]; });

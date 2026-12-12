@@ -36,7 +36,7 @@ SLOW_EVERY = 300.0  # disks and folders
 def _num(v: Any) -> float | None:
     try:
         return float(v) if v not in (None, "") else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

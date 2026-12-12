@@ -59,6 +59,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "decoder_issue": ("kind",),
     "db_issue": ("kind",),
     "log_gap": ("reason",),
+    "clock_jump": ("seconds",),
     "profile_changed": ("old", "new"),
     "finding_opened": ("rule_id", "severity", "muted"),
     "finding_resolved": ("rule_id",),

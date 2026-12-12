@@ -8,6 +8,8 @@ elsewhere, so the page works offline and sends nothing anywhere.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 from datetime import datetime
 from html import escape
@@ -16,8 +18,17 @@ from typing import Any
 
 from bidoctor.core import timefmt
 
+
+def script_hash(js: str) -> str:
+    """A CSP source for one inline script: only that exact text may run."""
+    digest = hashlib.sha256(js.encode("utf-8")).digest()
+    return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
+
+
+# {scripts}: the hashes of the page's own scripts. No 'unsafe-inline' for scripts, so a
+# script that got into the page any other way (an escaping bug) would not run.
 CSP = (
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; "
     "img-src data: blob:; base-uri 'none'; form-action 'none'"
 )
 
@@ -178,9 +189,11 @@ def render(doc: dict[str, Any]) -> str:
         )
     except ValueError:
         made = ""
+    js = script()
     return "".join([
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
-        f"<meta http-equiv='Content-Security-Policy' content=\"{CSP}\">",
+        f"<meta http-equiv='Content-Security-Policy' "
+        f"content=\"{CSP.format(scripts=script_hash(js))}\">",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>bi-doctor dashboard</title>",
         f"<style>{CSS}</style></head><body>",
@@ -190,6 +203,6 @@ def render(doc: dict[str, Any]) -> str:
         "dashboard.json next to this page.</p></noscript>",
         "<main id='bd-main'></main>",
         f"<script type='application/json' id='bd-data'>{embed(doc)}</script>",
-        f"<script>{script()}</script>",
+        f"<script>{js}</script>",
         "</body></html>",
     ])  # fmt: skip

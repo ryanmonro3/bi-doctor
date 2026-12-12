@@ -50,7 +50,7 @@ def _below_normal_priority() -> None:
         k32.GetCurrentProcess.restype = ctypes.c_void_p
         k32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
         k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         pass
 
 

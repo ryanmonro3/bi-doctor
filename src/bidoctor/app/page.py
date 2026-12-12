@@ -88,6 +88,14 @@ def script() -> str:
     return js
 
 
+def script_hashes() -> tuple[str, ...]:
+    """The CSP hashes of the page's two scripts (for the server's header)."""
+    return (
+        dashboard_page.script_hash(dashboard_page.script()),
+        dashboard_page.script_hash(script()),
+    )
+
+
 def shell(token: str | None, expired: bool) -> str:
     boot = {"token": token, "expired": expired}
     return "".join([

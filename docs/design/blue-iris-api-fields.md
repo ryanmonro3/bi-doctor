@@ -21,7 +21,7 @@ difference is noted.
 | `sysconfig` | **no** | Needs administrator. |
 | `log` | **no** | Needs administrator. bi-doctor keeps reading the log files instead. |
 
-Consequence: the 0.2 monitor and the 0.4 analyzer must work from `status`,
+Consequence: the 0.2 monitor and the later checks must work from `status`,
 `camlist`, the registry and the log files. Settings that exist only in
 `camconfig` (for example motion settings) are read from the registry, or not at
 all. bi-doctor will not ask for an administrator account to get them.
@@ -113,7 +113,7 @@ Camera fields:
 Not available from `camlist`: key-frame interval, codec, profile (main/high),
 stream buffer, and the max frame rate. The max frame rate comes from the
 registry (`interval`). Key-frame checks recommended by the guide (0.25-1.00)
-cannot be made by a limited user; the 0.4 analyzer leaves them out or reads
+cannot be made by a limited user; the checks leave them out or reads
 them from the registry if a reliable value is found there.
 
 ## `alertlist[]` and `cliplist[]`

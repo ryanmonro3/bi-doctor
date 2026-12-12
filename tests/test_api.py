@@ -481,3 +481,23 @@ def test_only_this_pc_and_never_through_a_proxy(monkeypatch):
     proxy, redirect = built["handlers"]
     assert isinstance(proxy, urllib.request.ProxyHandler) and proxy.proxies == {}
     assert isinstance(redirect, urllib.request.HTTPRedirectHandler)  # refuses redirects
+
+
+def test_waits_grow_with_each_failure_and_end_at_a_day(tmp_path):
+    clock = [1000.0]
+    guard = LoginGuard(tmp_path / "g.json", now=lambda: clock[0])
+    waits = []
+    for _ in range(7):
+        guard.failed()
+        at = guard.next_try()
+        waits.append(round(at - clock[0]) if at else 0)
+    assert waits == [0, 15 * 60, 3600, 4 * 3600, 86400, 86400, 86400]
+    with pytest.raises(LoginPaused, match="waits until"):
+        guard.check()
+    guard.succeeded()  # a working login starts again from nothing
+    assert guard.next_try() is None
+    for _ in range(3):
+        guard.failed()
+    assert round(guard.next_try() - clock[0]) == 3600
+    guard.reset()  # bidoctor set-credentials
+    guard.check()

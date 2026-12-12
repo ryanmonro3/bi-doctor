@@ -21,7 +21,7 @@ def _num(v: Any) -> float | None:
         return None
     try:
         x = float(v)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return x if math.isfinite(x) else None
 

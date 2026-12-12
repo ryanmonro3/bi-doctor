@@ -22,7 +22,7 @@ def build_info() -> dict[str, Any] | None:
     try:
         text = resources.files("bidoctor").joinpath(BUILD_FILE).read_text(encoding="utf-8")
         data = json.loads(text)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return data if isinstance(data, dict) else None
 

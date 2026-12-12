@@ -41,7 +41,7 @@ def _bounded(value: Any, default: int, low: int, high: int) -> int:
         return default
     try:
         n = int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
     return max(low, min(high, n))
 
@@ -165,7 +165,7 @@ class Location:
             return None
         try:
             lat, lon = float(data["latitude"]), float(data["longitude"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             return None

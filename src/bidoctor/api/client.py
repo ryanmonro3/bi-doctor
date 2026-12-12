@@ -28,7 +28,11 @@ from bidoctor.core.paths import Paths
 from bidoctor.core.secrets import Credentials
 
 MAX_FAILURES = 2
-COOLDOWN_SECONDS = 15 * 60
+# After MAX_FAILURES failed logins in a row, the waits before the next try: each further
+# failure moves one step on, up to a day. Retrying every 15 minutes forever can still get
+# this PC's address banned by Blue Iris (and lock out phones using the same address).
+COOLDOWNS = (15 * 60, 60 * 60, 4 * 60 * 60, 24 * 60 * 60)
+COOLDOWN_SECONDS = COOLDOWNS[0]  # the first wait (kept for older callers)
 LOCK_FILE = "api-login.json"
 
 
@@ -54,13 +58,13 @@ class LoginGuard:
     def _read(self) -> dict[str, Any]:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return {}
         if not isinstance(data, dict):
             return {}
         try:  # a damaged file must not block logins forever or crash the monitor
             return {"failures": int(data.get("failures", 0)), "last": float(data.get("last", 0))}
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return {}
 
     def _write(self, data: dict[str, Any]) -> None:
@@ -69,17 +73,36 @@ class LoginGuard:
         tmp.write_text(json.dumps(data), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def check(self) -> None:
+    @staticmethod
+    def cooldown(failures: int) -> float:
+        """Seconds to wait after ``failures`` failed logins in a row (0 below MAX_FAILURES)."""
+        if failures < MAX_FAILURES:
+            return 0.0
+        return float(COOLDOWNS[min(failures - MAX_FAILURES, len(COOLDOWNS) - 1)])
+
+    def next_try(self) -> float | None:
+        """When the next login may be tried (UTC seconds), or None if it may be now."""
         data = self._read()
-        if int(data.get("failures", 0)) < MAX_FAILURES:
+        wait = self.cooldown(int(data.get("failures", 0)))
+        at = float(data.get("last", 0)) + wait
+        return at if wait and at > self.now() else None
+
+    def check(self) -> None:
+        at = self.next_try()
+        if at is None:
             return
-        wait = float(data.get("last", 0)) + COOLDOWN_SECONDS - self.now()
-        if wait > 0:
-            raise LoginPaused(
-                f"Login failed {data.get('failures')} times, so bi-doctor is waiting "
-                f"{wait / 60:.0f} more minutes before trying again (to avoid a Blue Iris ban). "
-                "Check the user name and password with 'bidoctor set-credentials'."
-            )
+        from datetime import datetime
+
+        from bidoctor.core import timefmt
+
+        failures = int(self._read().get("failures", 0))
+        when = timefmt.stamp(datetime.fromtimestamp(at))
+        raise LoginPaused(
+            f"Login failed {failures} times in a row, so bi-doctor waits until {when} before "
+            "trying again (each further failure waits longer, up to a day, to avoid a Blue "
+            "Iris ban). Check the user name and password with 'bidoctor set-credentials', "
+            "which also allows a try at once."
+        )
 
     def failed(self) -> None:
         data = self._read()

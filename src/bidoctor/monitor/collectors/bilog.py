@@ -340,5 +340,5 @@ class BilogCollector(Collector):
         try:
             when, fold = last
             self._last_local = datetime.fromisoformat(when).replace(fold=1 if fold else 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self._last_local = None

@@ -139,6 +139,15 @@ def settings_diff(old: Any, new: Any, limit: int = 50) -> list[dict[str, Any]]:
     return out
 
 
+# Events after which Windows or Blue Iris may be about to go down: the per-minute samples
+# waiting for their batch are written at once, so the minutes before it are kept.
+URGENT_EVENTS = frozenset({
+    "crash", "bi_stopped", "unexpected_shutdown", "planned_shutdown", "hardware_error",
+    "display_reset", "low_memory", "disk_error",
+})  # fmt: skip
+CLOCK_JUMP = 30.0  # seconds the wall clock may move against the steady clock unnoticed
+
+
 class Writer:
     """Owns the store. Only ever used from one thread."""
 
@@ -154,6 +163,7 @@ class Writer:
         self.pending_events: list[Event] = []
         self.last_maintain = 0.0
         self.written = 0
+        self.urgent = False
 
     def add(self, records: list[Record]) -> None:
         for r in records:
@@ -163,6 +173,8 @@ class Writer:
                 self.pending_samples.append(r)
             elif isinstance(r, Event):
                 self.pending_events.append(r)
+                if r.kind in URGENT_EVENTS:
+                    self.urgent = True
             elif isinstance(r, Snapshot):
                 self._snapshot(r)
             elif isinstance(r, FindingsUpdate):
@@ -180,22 +192,29 @@ class Writer:
                     Event(int(s.ts), "settings", f"{s.kind}_changed", "", {"changes": changes})
                 )
 
-    def flush(self, now: float, *, everything: bool = False) -> int:
+    def flush(self, now: float, *, everything: bool = False, mono: float | None = None) -> int:
+        """Write what is due. ``now``: wall-clock time (for the records); ``mono``: a steady
+        clock for the batch and maintenance timing (default ``now``), so a clock change
+        cannot hold back or hurry the writes."""
+        mono = now if mono is None else mono
         self.pending_samples += self.summarizer.flush(now, everything=everything)
         samples: list[Sample] = []
         # The first finished minutes are written at once (status shows data soon after a
-        # start); after that, one batch every samples_every seconds.
-        if self.pending_samples and (everything or now - self.last_samples >= self.samples_every):
+        # start); after that, one batch every samples_every seconds, or at once after an
+        # event that may come before Windows or Blue Iris goes down.
+        due = mono - self.last_samples >= self.samples_every or self.urgent
+        if self.pending_samples and (everything or due):
             samples, self.pending_samples = self.pending_samples, []
-            self.last_samples = now
+            self.last_samples = mono
+        self.urgent = False
         events, self.pending_events = self.pending_events, []
         n = self.store.write(samples, events) if samples or events else 0
         self.written += n
-        if now - self.last_maintain >= MAINTAIN_EVERY:
+        if mono - self.last_maintain >= MAINTAIN_EVERY:
             self.store.rollup(int(now))
             self.store.prune(self.retention_days, int(now))
             self.store.checkpoint()
-            self.last_maintain = now
+            self.last_maintain = mono
         return n
 
 
@@ -207,6 +226,7 @@ class Monitor:
         *,
         retention_days: int = 30,
         clock: Callable[[], float] = time.time,
+        mono: Callable[[], float] | None = None,
         store_factory: Callable[[Path], Store] | None = None,
         log: Callable[[str], None] | None = None,
         flush_every: float = FLUSH_EVERY,
@@ -219,13 +239,18 @@ class Monitor:
         self.data_dir = Path(data_dir)
         self.collectors = collectors
         self.retention_days = retention_days
-        self.clock = clock
+        self.clock = clock  # wall time: the times on readings, events and the status file
+        # Steady time: when collectors run, writes and the status file. With a fake wall
+        # clock (tests) and no steady one, the steady clock follows the wall clock.
+        self.mono = mono or (time.monotonic if clock is time.time else clock)
         self.store_factory = store_factory or (lambda p: Store(p))
         self.started = clock()
+        start = self.mono()
         self.status = {
-            c.name: CollectorStatus(next_run=self.started + c.first_delay if c.first_delay else 0.0)
+            c.name: CollectorStatus(next_run=start + c.first_delay if c.first_delay else 0.0)
             for c in collectors
         }
+        self._offset: float | None = None  # wall minus steady time, to notice clock changes
         self.queue: queue.Queue[tuple[str, list[Record]]] = queue.Queue(maxsize=10_000)
         self.stopping = threading.Event()
         self.lock = threading.Lock()
@@ -237,7 +262,22 @@ class Monitor:
 
     # --- shared by the threaded run and step() --------------------------------
 
-    def _run_collector(self, c: Collector, now: float) -> list[Record]:
+    def _check_clock(self, now: float, mono: float) -> list[Record]:
+        """A ``clock_jump`` event when the wall clock moved against the steady clock (Windows
+        set the time, or someone did): the timeline shows it, and times either side of it
+        may not line up."""
+        offset = now - mono
+        prev, self._offset = self._offset, offset
+        if prev is None or abs(offset - prev) <= CLOCK_JUMP:
+            return []
+        seconds = round(offset - prev)
+        self._log(f"the clock moved by {seconds} s")
+        return [Event(int(now), "monitor", "clock_jump", "", {"seconds": seconds})]
+
+    def _run_collector(self, c: Collector, now: float, mono: float | None = None) -> list[Record]:
+        """Run one collector. ``now``: wall time for its records; ``mono``: steady time for
+        when it runs next (default ``now``)."""
+        mono = now if mono is None else mono
         st = self.status[c.name]
         st.runs += 1
         st.last_run = now
@@ -247,14 +287,14 @@ class Monitor:
             st.failures_in_a_row += 1
             st.last_error = f"{type(exc).__name__}: {exc}"
             wait = BACKOFF[min(st.failures_in_a_row, len(BACKOFF)) - 1]
-            st.next_run = now + wait
+            st.next_run = mono + wait
             self._log(f"{c.name} failed ({st.last_error}); next try in {wait} s")
             self._log(traceback.format_exc(limit=5))
             return []
         st.failures_in_a_row = 0
         st.last_ok = now
         st.records += len(records)
-        st.next_run = now + c.interval
+        st.next_run = mono + c.interval
         return records
 
     def heartbeat(self, now: float) -> dict[str, Any]:
@@ -308,14 +348,17 @@ class Monitor:
         for c in self.collectors:
             c.start()
 
-    def step(self, now: float) -> None:
-        """Run every collector that is due, then write. No threads."""
+    def step(self, now: float, mono: float | None = None) -> None:
+        """Run every collector that is due, then write. No threads. ``mono``: the steady
+        clock (default ``now``; tests pass both to move the wall clock alone)."""
         if self.writer is None:
             raise RuntimeError("call open() first")
+        mono = now if mono is None else mono
+        self.writer.add(self._check_clock(now, mono))
         for c in self.collectors:
-            if now >= self.status[c.name].next_run:
-                self.writer.add(self._run_collector(c, now))
-        self.writer.flush(now)
+            if mono >= self.status[c.name].next_run:
+                self.writer.add(self._run_collector(c, now, mono))
+        self.writer.flush(now, mono=mono)
         self.write_heartbeat(now)
 
     def close(self, now: float | None = None) -> None:
@@ -336,12 +379,12 @@ class Monitor:
 
     def _collector_loop(self, c: Collector) -> None:
         while not self.stopping.is_set():
-            now = self.clock()
-            wait = self.status[c.name].next_run - now
+            mono = self.mono()
+            wait = self.status[c.name].next_run - mono
             if wait > 0:
                 self.stopping.wait(min(wait, 5))
                 continue
-            records = self._run_collector(c, now)
+            records = self._run_collector(c, self.clock(), mono)
             if records:
                 try:
                     self.queue.put((c.name, records), timeout=30)
@@ -363,11 +406,11 @@ class Monitor:
             ]
             for t in threads:
                 t.start()
-            end = None if seconds is None else self.clock() + seconds
-            next_flush = self.clock() + self.flush_every
-            next_beat = self.clock() + self.heartbeat_every
+            end = None if seconds is None else self.mono() + seconds
+            next_flush = self.mono() + self.flush_every
+            next_beat = self.mono() + self.heartbeat_every
             while not self.stopping.is_set():
-                if end is not None and self.clock() >= end:
+                if end is not None and self.mono() >= end:
                     break
                 if stop_file.exists():
                     self._log("stop requested")
@@ -377,19 +420,20 @@ class Monitor:
                     self.writer.add(records)
                 except queue.Empty:
                     pass
-                now = self.clock()
-                if now >= next_flush:
-                    self.writer.flush(now)
-                    next_flush = now + self.flush_every
-                if now >= next_beat:
+                now, mono = self.clock(), self.mono()
+                self.writer.add(self._check_clock(now, mono))
+                if mono >= next_flush or self.writer.urgent:
+                    self.writer.flush(now, mono=mono)
+                    next_flush = mono + self.flush_every
+                if mono >= next_beat:
                     # The heartbeat saves each collector's position (the log offset): write
                     # what was read up to now first, so a position never gets ahead of the
                     # stored events. (Per-minute samples still wait for their batch.)
                     while not self.queue.empty():
                         self.writer.add(self.queue.get_nowait()[1])
-                    self.writer.flush(now)
+                    self.writer.flush(now, mono=mono)
                     self.write_heartbeat(now)
-                    next_beat = now + self.heartbeat_every
+                    next_beat = mono + self.heartbeat_every
             self.stopping.set()
             for t in threads:
                 t.join(timeout=10)
@@ -429,7 +473,7 @@ class Monitor:
 
             self._lock_file.seek(0)
             msvcrt.locking(self._lock_file.fileno(), msvcrt.LK_UNLCK, 1)
-        except (ImportError, OSError):
+        except ImportError, OSError:
             pass
         self._lock_file.close()
         self._lock_file = None
@@ -442,7 +486,7 @@ class MonitorAlreadyRunning(StoreError):
 def read_heartbeat(data_dir: Path) -> dict[str, Any] | None:
     try:
         data = json.loads((Path(data_dir) / HEARTBEAT).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return data if isinstance(data, dict) else None
 
@@ -465,7 +509,7 @@ def _account() -> str:
         size = ctypes.c_uint32(257)
         if ctypes.windll.advapi32.GetUserNameW(buf, ctypes.byref(size)):
             return buf.value
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         pass
     return os.environ.get("USERNAME", "")
 

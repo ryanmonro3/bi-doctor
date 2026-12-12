@@ -88,7 +88,7 @@ class ScanJob:
     def _relative(self, path: str) -> str | None:
         try:
             rel = Path(path).resolve().relative_to(self.reports.resolve())
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return None
         return rel.as_posix()
 

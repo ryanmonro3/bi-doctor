@@ -116,7 +116,7 @@ def filetime(value: str | int) -> datetime | None:
     """Windows FILETIME (100 ns since 1601) as hex string or int -> UTC datetime."""
     try:
         n = int(value, 16) if isinstance(value, str) else int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if n <= 0:
         return None

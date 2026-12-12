@@ -199,3 +199,59 @@ def test_only_one_monitor_runs(tmp_path):
         first.release_lock()
     assert second.acquire_lock()  # free again once the first one stopped
     second.release_lock()
+
+
+class Every5(Collector):
+    name = "every5"
+    interval = 5.0
+
+    def __init__(self):
+        self.runs = []
+
+    def collect(self, now):
+        self.runs.append(now)
+        return [Reading(RTT, now, 1.0)]
+
+
+def test_a_clock_set_back_does_not_stall_the_collectors(tmp_path):
+    c = Every5()
+    m = monitor(tmp_path, c)
+    m.open()
+    for s in range(0, 20):  # steady time goes on; at s=10 the wall clock goes back 1 h
+        wall = T0 + s - (3600 if s >= 10 else 0)
+        m.step(wall, mono=1000.0 + s)
+    assert len(c.runs) == 4  # every 5 s throughout, not waiting out the hour
+    assert c.runs[2] == T0 + 10 - 3600  # readings carry the (new) wall time
+    m.close(T0 + 20 - 3600)
+    with Store(tmp_path / "monitor.db", readonly=True) as st:
+        jumps = st.events("clock_jump", since=0, until=T0 + 10**6)
+    assert [e.data["seconds"] for e in jumps] == [-3600]
+
+
+def test_a_clock_set_forward_runs_each_collector_once(tmp_path):
+    c = Every5()
+    m = monitor(tmp_path, c)
+    m.open()
+    m.step(T0, mono=1000.0)
+    m.step(T0 + 3600, mono=1001.0)  # wall clock jumps an hour ahead
+    m.step(T0 + 3601, mono=1002.0)
+    assert len(c.runs) == 1  # no burst of catch-up runs
+    m.step(T0 + 3604, mono=1005.0)
+    assert len(c.runs) == 2
+    m.close(T0 + 3605)
+
+
+def test_a_warning_event_writes_the_waiting_samples_at_once(tmp_path):
+    from bidoctor.monitor.runtime import Writer
+
+    w = Writer(Store(tmp_path / "m.db", free_bytes=lambda: 10 << 30), 30, samples_every=300)
+    for s in range(0, 200):  # three finished minutes, first written at once, then held
+        w.add([Reading(RTT, T0 + s, 1.0)])
+        w.flush(T0 + s)
+    held = len(w.pending_samples)
+    assert held >= 1
+    w.add([Event(T0 + 200, "winevents", "hardware_error", "")])
+    w.flush(T0 + 200)
+    assert w.pending_samples == []  # written in the same cycle as the event
+    with w.store as st:
+        assert len(st.samples("rtt_ms")) == 3

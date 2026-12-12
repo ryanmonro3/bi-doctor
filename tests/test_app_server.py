@@ -621,3 +621,30 @@ def test_a_scan_job_that_fails_unexpectedly_is_not_left_running(tmp_path, monkey
     monkeypatch.setattr(job, "_add", boom)
     job._run()
     assert not job.running and job.code == -1
+
+
+def test_scripts_are_allowed_by_hash_only(tmp_path):
+    import re
+
+    from bidoctor.dashboard import page as dashboard_page
+
+    a = App(Paths(tmp_path), {}, shell=page.shell, script_hashes=page.script_hashes())
+    script_src = re.search(r"script-src ([^;]*);", a.csp).group(1)
+    assert "'unsafe-inline'" not in script_src and script_src.count("'sha256-") == 2
+    html = page.shell("t", False)
+    for body in re.findall(r"<script>(.*?)</script>", html, re.S):  # what runs is what is hashed
+        assert dashboard_page.script_hash(body) in script_src
+    assert "script-src 'none'" in App(Paths(tmp_path), {}).csp  # nothing allowed by default
+    a.close()
+
+
+def test_the_dashboard_file_allows_only_its_own_script():
+    import re
+
+    from bidoctor.dashboard import page as dashboard_page
+
+    html = dashboard_page.render({"generated_at": "2026-12-12T00:00:00+00:00"})
+    script_src = re.search(r"script-src ([^;]*);", html).group(1)
+    assert "'unsafe-inline'" not in script_src
+    (body,) = re.findall(r"<script>(.*?)</script>", html, re.S)
+    assert script_src == dashboard_page.script_hash(body)
