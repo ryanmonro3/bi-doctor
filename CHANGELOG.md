@@ -5,7 +5,7 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-## [0.4.0] - 2026-12-11
+## [0.4.0] - 2026-12-12
 ### Added
 - The bi-doctor app: Start menu > bi-doctor opens bi-doctor in your
   browser, with the monitor's status, the dashboard (updated every 5 minutes), the
