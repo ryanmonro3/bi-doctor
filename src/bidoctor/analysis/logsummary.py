@@ -142,6 +142,11 @@ class LogSummary:
     db_issues: list[LogIssue] = field(default_factory=list)
     logins: list[Login] = field(default_factory=list)
     bans: list[Ban] = field(default_factory=list)
+    # The built-in AI losing its graphics processor: gpu_lost, cpu_fallback (it now runs
+    # on the processor) or other_adapter (another graphics processor); obj: the GPU name.
+    ai_gpu: list[LogIssue] = field(default_factory=list)
+    # Nightly database compaction: (start, seconds), seconds None when it never finished.
+    compactions: list[tuple[datetime, float | None]] = field(default_factory=list)
     # Lines per log object (camera short name, App, AI...), and how many of them start
     # like a known camera line (KNOWN_CAMERA_LINES).
     lines_by_object: dict[str, int] = field(default_factory=dict)
@@ -188,6 +193,14 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
                 s.decoder_issues.append(LogIssue(e.time, e.obj, "out_of_memory"))
         elif msg.startswith(("AI:", "Trigger: Alert canceled")):
             _ai_line(s, ai_seen, e)
+        elif e.obj == "AI" and (kind := _gpu_kind(msg)) is not None:
+            s.ai_gpu.append(LogIssue(e.time, _gpu_name(msg), kind))
+        elif e.obj == "DB" and msg.startswith("DBCompact: started"):
+            s.compactions.append((e.time, None))
+        elif e.obj == "DB" and msg.startswith("DBCompact: OK") and s.compactions:
+            start, done = s.compactions[-1]
+            if done is None and (e.time - start).total_seconds() < 86400:
+                s.compactions[-1] = (start, max(0.0, (e.time - start).total_seconds()))
         elif e.obj == "AI" and "fail" in msg.lower():
             kind = "model_failed" if msg.startswith(("Init", "KnownFaces")) else "detection_failed"
             s.ai_errors.append(LogIssue(e.time, e.obj, kind))
@@ -237,6 +250,28 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
                     hours_cap=int(h.group("cap")) if h else None,
                 )
     return s
+
+
+_GPU_NAME = re.compile(
+    r"(?:using DirectML: |GPU lost during analysis: |DirectML: )"
+    r"(.{3,60}?)(?: - | unavailable|,|$)"
+)
+
+
+def _gpu_kind(msg: str) -> str | None:
+    """The AI's lines about its graphics processor (seen on Blue Iris 6.1, Nov 2026)."""
+    if msg.startswith("GPU lost during analysis") or "GPU lost (" in msg:
+        return "gpu_lost"
+    if "unavailable, using CPU" in msg:
+        return "cpu_fallback"
+    if "unavailable, using DirectML" in msg:
+        return "other_adapter"
+    return None
+
+
+def _gpu_name(msg: str) -> str:
+    m = _GPU_NAME.search(msg)
+    return m.group(1).strip() if m else ""
 
 
 def _issue(msg: str, table: tuple[tuple[str, str], ...]) -> str | None:

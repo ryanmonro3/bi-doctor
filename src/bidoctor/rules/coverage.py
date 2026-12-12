@@ -24,7 +24,8 @@ from bidoctor.rules.helpers import recent_items
 #   api_cameras a valid camera list from Blue Iris
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "AI-001": ("logs", "camera_log", "ai_log"), "AI-002": ("logs", "ai_log"),
-    "CAM-003": ("logs", "camera_log"), "DB-001": ("logs",), "LOG-001": ("logs",),
+    "CAM-003": ("logs", "camera_log"), "DB-001": ("logs",), "DB-002": ("logs",),
+    "AI-003": ("logs",), "LOG-001": ("logs",),
     "NET-001": ("logs", "camera_log"), "NET-007": ("logs", "camera_log"),
     "SEC-004": ("logs",), "SEC-006": ("logs",), "SEC-007": ("logs",),
     "STB-001": ("history",), "STB-002": ("history",), "STB-003": ("history",),

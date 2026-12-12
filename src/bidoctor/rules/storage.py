@@ -258,3 +258,54 @@ def storage_forecast(ctx: Context):
                 subject=f.name,
                 title="A storage folder keeps less than its age limit",
             )
+
+
+@rule("DB-002", "Blue Iris's nightly database compaction is slow", CAT,
+      thresholds={"max_seconds": 60, "high_seconds": 600})  # fmt: skip
+def slow_compaction(ctx: Context):
+    """Blue Iris compacts its clip database every night (2 a.m. by default) and recording
+    pauses while it runs. It usually takes about a second (the test PC: 0.6 s)."""
+    if not ctx.logs:
+        return
+    runs = [
+        r
+        for r in ctx.logs.compactions
+        if ctx.logs.last and r[0] >= ctx.logs.last - timedelta(days=30)
+    ]
+    # A run started in the last hour may still be going: not counted as unfinished.
+    if ctx.logs.last:
+        runs = [r for r in runs if r[1] is not None or r[0] < ctx.logs.last - timedelta(hours=1)]
+    slow = [r for r in runs if r[1] is not None and r[1] >= ctx.threshold("DB-002", "max_seconds")]
+    unfinished = [r for r in runs if r[1] is None]
+    if not slow and not unfinished:
+        return
+    longest = max((r[1] for r in slow), default=0.0)
+    sev = (
+        Severity.MEDIUM
+        if longest >= ctx.threshold("DB-002", "high_seconds") or unfinished
+        else Severity.LOW
+    )
+    yield make(
+        "DB-002",
+        sev,
+        (
+            f"Blue Iris's nightly database compaction took over "
+            f"{ctx.threshold('DB-002', 'max_seconds'):g} seconds {plural(len(slow), 'time')} "
+            f"in the "
+            f"last 30 days (longest {longest / 60:.1f} minutes). Recording pauses while it runs."
+            if slow
+            else ""
+        )
+        + (f" {plural(len(unfinished), 'run')} never finished." if unfinished else ""),
+        evidence=[
+            f"Runs in 30 days: {len(runs)}",
+            f"Last slow or unfinished: "
+            f"{max(slow + unfinished, key=lambda r: r[0])[0]:%Y-%m-%d %H:%M}",
+        ],  # fmt: skip
+        fix=[
+            "Check the database folder's drive (Settings > Clips and archiving > Database): "
+            "a fast local disk, not a network share or the busiest recording drive.",
+            "Make sure antivirus does not scan the database folder (SYS-003).",
+            "Use Blue Iris's database repair at a quiet time if it keeps growing.",
+        ],
+    )

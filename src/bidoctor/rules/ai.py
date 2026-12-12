@@ -108,3 +108,47 @@ def ai_errors(ctx: Context):
             "driver: update Blue Iris and the graphics driver.",
         ],
     )
+
+
+@rule("AI-003", "Blue Iris's AI lost the graphics processor", CAT)
+def ai_lost_gpu(ctx: Context):
+    """The built-in AI uses the graphics processor; when the driver fails ("GPU lost") it
+    falls back to the processor until Blue Iris restarts, and AI checks get slow. Seen on
+    the test PC (Intel UHD 630, Blue Iris 6.1.6, November 2026)."""
+    if not ctx.logs:
+        return
+    items = recent_items(ctx, ctx.logs.ai_gpu)
+    lost = [i for i in items if i.kind == "gpu_lost"]
+    fallback = [i for i in items if i.kind == "cpu_fallback"]
+    if not lost and not fallback:
+        return
+    last = items[-1]
+    starts_after = [t for t in ctx.logs.starts if t > last.time]
+    on_cpu = last.kind == "cpu_fallback" and not starts_after
+    gpu = next((i.obj for i in reversed(items) if i.obj and i.obj != "CPU"), "")
+    yield make(
+        "AI-003",
+        Severity.MEDIUM if on_cpu else Severity.LOW,
+        "Blue Iris's AI lost the graphics processor"
+        + (f" ({gpu})" if gpu else "")
+        + f" {plural(len(lost), 'time') if lost else ''} in the last 30 days and fell back to the "
+        "processor"
+        + (
+            ", and it has not started again since: AI checks are slower and the processor "
+            "busier until Blue Iris restarts."
+            if on_cpu
+            else "; Blue Iris has restarted since."
+        ),  # fmt: skip
+        evidence=[
+            f"GPU lost: {len(lost)}; fell back to the processor: {len(fallback)}",
+            f"Last: {last.time:%Y-%m-%d %H:%M}",
+            "Blue Iris log lines from its AI ('GPU lost', 'unavailable, using CPU')",
+        ],
+        fix=[
+            "Restart Blue Iris (or Windows) to give the AI the graphics processor back.",
+            "Update the graphics driver from the PC or chip maker; a driver 'internal error' "
+            "is the usual cause.",
+            "If it keeps happening, compare AI times on the dashboard (AI section) and see AI-001.",
+        ],
+        subject=gpu or None,
+    )

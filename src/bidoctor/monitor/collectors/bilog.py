@@ -63,6 +63,10 @@ def classify(e: LogEntry, cameras) -> list[tuple[str, dict[str, Any]] | tuple[st
         if m:
             return [("ai_check", {"ms": int(m.group(1)), "found": msg.startswith("AI:")})]
         return []
+    if obj == "AI" and msg.startswith("GPU lost during analysis"):
+        return [("ai_error", {"kind": "gpu_lost"})]
+    if obj == "AI" and "unavailable, using CPU" in msg:
+        return [("ai_error", {"kind": "cpu_fallback"})]
     if obj == "AI" and "fail" in msg.lower():
         kind = "model_failed" if msg.startswith(("Init", "KnownFaces")) else "detection_failed"
         return [("ai_error", {"kind": kind})]

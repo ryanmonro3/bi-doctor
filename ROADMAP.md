@@ -71,8 +71,10 @@
   running as a service; the web server stopped answering; days until storage is full
 - The monitor watching itself: a finding when it stopped recording or a source failed
   for long
+- From the Blue Iris log: the AI losing the graphics processor (AI-003); a slow
+  nightly database compaction (DB-002)
 - Research on a real PC for: recording turned off by a schedule or pause, clips cut by
-  size, recordings missing from the clip list, the AI losing the GPU, external AI
+  size, recordings missing from the clip list, external AI
   servers (CodeProject.AI)
 ## 🗓 v0.6 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and

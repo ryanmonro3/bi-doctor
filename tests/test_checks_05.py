@@ -190,3 +190,47 @@ def test_the_monitor_records_when_the_web_server_stops_and_comes_back():
     assert "web_back" in kinds
     back = next(r for r in out if isinstance(r, Event) and r.kind == "web_back")
     assert back.data == {"down_s": 600}
+
+
+# --- AI-003 and DB-002 (from the Blue Iris log) ----------------------------------------
+
+
+def log(*lines):
+    """A log summary from (object, message, minutes after T0) lines, spanning 20 days."""
+    from bidoctor.analysis.logsummary import summarize
+    from bidoctor.discovery.bilog import LogEntry
+
+    entries = [LogEntry(0, T0, "App", "start"), LogEntry(0, T0 + timedelta(days=20), "App", "end")]
+    entries += [LogEntry(0, T0 + timedelta(minutes=m), obj, msg) for obj, msg, m in lines]
+    return summarize(sorted(entries, key=lambda e: e.time))
+
+
+LOST = ("AI", "GPU lost during analysis: Intel(R) UHD Graphics 630 - driver internal error.", 14400)
+CPU = ("AI", "yolov8m.onnx: DirectML adapter 1 unavailable, using CPU", 14401)
+
+
+def test_ai003_the_ai_lost_the_gpu_and_runs_on_the_processor():
+    (f,) = run(Context(logs=log(LOST, CPU)), "AI-003")
+    assert f.subject == "Intel(R) UHD Graphics 630" and f.severity.label == "medium"
+    assert "has not started again since" in f.summary
+    (g,) = run(Context(logs=log(LOST, CPU, ("App", "Started version 6.1.6.6", 15000))), "AI-003")
+    assert g.severity.label == "low" and "restarted since" in g.summary
+    assert run(Context(logs=log()), "AI-003") == []
+
+
+def compactions(*seconds):
+    lines = []
+    for d, secs in enumerate(seconds):
+        start = d * 1440 + 120
+        lines.append(("DB", "DBCompact: started", start))
+        if secs is not None:
+            lines.append(("DB", "DBCompact: OK", start + secs / 60))
+    return log(*lines)
+
+
+def test_db002_slow_or_unfinished_compaction():
+    assert run(Context(logs=compactions(0.6, 0.6, 0.7)), "DB-002") == []
+    (f,) = run(Context(logs=compactions(0.6, 120, 0.7)), "DB-002")
+    assert f.severity.label == "low" and "longest 2.0 minutes" in f.summary
+    (g,) = run(Context(logs=compactions(0.6, None, 0.7)), "DB-002")
+    assert g.severity.label == "medium" and "never finished" in g.summary

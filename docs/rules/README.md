@@ -45,6 +45,7 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | ID | Check |
 |---|---|
 | [DB-001](DB-001.md) | Blue Iris could not write to its database |
+| [DB-002](DB-002.md) | Blue Iris's nightly database compaction is slow |
 | [STO-001](STO-001.md) | Storage limits are larger than the drive |
 | [STO-002](STO-002.md) | Recordings are on the Windows drive |
 | [STO-003](STO-003.md) | A disk reports a health problem |
@@ -69,6 +70,7 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 |---|---|
 | [AI-001](AI-001.md) | AI is slow to check alerts |
 | [AI-002](AI-002.md) | Blue Iris's AI reported errors |
+| [AI-003](AI-003.md) | Blue Iris's AI lost the graphics processor |
 
 ## 🖥️ System
 

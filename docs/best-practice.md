@@ -44,6 +44,7 @@ anything. Nothing here needs a camera login.
 | Version | Blue Iris is up to date | Registry, log `Version ... is now available` | Guide | Built (SEC-004) |
 | Blue Iris 5 leftovers | No old Blue Iris services, scheduled tasks or folders after an upgrade | Windows services, tasks, folders | Measured | Verified |
 | AI model and GPU | AI checks finish quickly; the model suits the GPU | Registry `AI\primarymodel`, `AI\gpuname`; log AI times | Measured | Built in 0.2 (AI-001) for speed; model advice needs evidence |
+| AI keeps the GPU | The AI does not lose the GPU and fall back to the processor | Log `GPU lost during analysis`, `unavailable, using CPU` (seen in November 2026) | Measured | Built (AI-003) |
 
 ## Storage and database
 
@@ -55,7 +56,7 @@ anything. Nothing here needs a camera login.
 | Database placement | The database folder is on fast local storage and not inside a recording folder | Registry `clips\db`, storage paths, disk type | Guide | Verified |
 | Retention | Recordings are kept as long as the folder limits intend | API `status.folders` age; log `Delete: over quota` | Measured | Verified |
 | Database health | Blue Iris can add clips to its database | Log `AddToBIDB failed`, `live.sem stuck`, `could not obtain exclusive DB access` | Measured | Built in 0.2 (DB-001) |
-| Nightly compaction | Compaction (2 am by default) finishes quickly; recording pauses while it runs | Log `DBCompact: started` and `DBCompact: OK` | Guide, measured | Verified |
+| Nightly compaction | Compaction (2 am by default) finishes quickly; recording pauses while it runs | Log `DBCompact: started` and `DBCompact: OK` (about 0.6 s a night on the test PC) | Guide, measured | Built (DB-002) |
 
 ## Web server and security
 

@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
   the monitor; `web_unreachable` and `web_back` events, also on the dashboard timeline).
 - STO-005: a drive that will fill before Blue Iris's folder limits are reached, with the
   days left at the last week's rate, and folders that keep less than their age limit.
+- AI-003: Blue Iris's AI lost the graphics processor and fell back to the processor
+  (log lines "GPU lost" and "unavailable, using CPU"); medium until Blue Iris restarts.
+- DB-002: the nightly database compaction took a minute or more, or never finished
+  (log `DBCompact: started` and `DBCompact: OK`; `max_seconds`, `high_seconds`).
 ### Changed
 - NET-001 has a lower limit for cameras tagged as wired (1 stream loss a day,
   `wired_losses_per_day`), with advice about the cable, switch port and power over

@@ -133,16 +133,16 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 
 ## ✅ What it checks
 
-**43 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
+**45 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
 | Area | Checks |
 |---|---|
 | 📷 **Camera setup** | Main and sub streams, watchdog timeout for the active profile, duplicate cameras |
 | 🌐 **Network** | Dropouts per camera, dropouts that cluster at certain times of day, latency and packet loss, unreachable devices, a lower limit for wired cameras; a summary line when the losses are on the Wi-Fi links or every camera dropped at once |
 | 💥 **Stability** | Blue Iris crashes and whether they repeat at the same place, crashes that follow a camera's stream dropping, decoder and recording errors, hardware errors and graphics driver resets, unexpected shutdowns, low memory, crash dumps |
-| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors, days until a drive is full, folders that keep less than their age limit |
+| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors, days until a drive is full, folders that keep less than their age limit, slow nightly database compaction |
 | 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris, a local address banned by Blue Iris |
-| 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI |
+| 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI, the AI losing the graphics processor |
 | 🖥️ **System** | Location, sleep, antivirus exclusions, log saving, Blue Iris 5 leftovers, Blue Iris not running as a service, the bi-doctor monitor not recording |
 | 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses, the web server stopping while Blue Iris runs |
 
@@ -173,7 +173,7 @@ one-minute detail.
 |---|---|---|
 | Ping and port checks | every second (adjustable) / every minute | Loss and latency to each camera, the router and the internet; whether each camera's stream port answers |
 | Blue Iris web API | every 15 seconds | Frame rate and bitrate per camera, cameras going offline, Blue Iris CPU and memory, disk and folder use |
-| Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times, decoder and database errors, failed web logins (counted; addresses and user names are not kept) |
+| Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times and graphics processor losses, decoder and database errors, nightly compaction times, failed web logins (counted; addresses and user names are not kept) |
 | Windows events | every minute | Blue Iris crashes, hardware errors, graphics driver resets, disk errors, unexpected shutdowns |
 | Blue Iris process and PC memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM and committed memory against the commit limit |
 | Settings | every 15 minutes (Windows: hourly) | Blue Iris and Windows settings, stored only when they change, with the differences |
