@@ -39,7 +39,7 @@ def test_rules_round_trip_and_keep_unknown_fields(tmp_path):
     paths = Paths(tmp_path)
     data = {
         "rules": {
-            "NET-006": {"enabled": False},
+            "NET-004": {"enabled": False},
             "NET-001@camera:pool": {"muted_until": "2026-12-31", "reason": "new access point"},
             "NET-003": {"thresholds": {"p95_ms": 400}, "from_a_newer_version": [1, 2]},
         }
@@ -47,7 +47,7 @@ def test_rules_round_trip_and_keep_unknown_fields(tmp_path):
     config_mod.config_path(paths).parent.mkdir(parents=True)
     config_mod.config_path(paths).write_text(json.dumps(data), "utf-8")
     cfg = config_mod.load(paths)
-    assert cfg.rules["NET-006"].enabled is False
+    assert cfg.rules["NET-004"].enabled is False
     pool = cfg.rules["NET-001@camera:pool"]
     assert pool.muted is True and pool.muted_until == date(2026, 12, 31)
     assert cfg.rules["NET-003"].thresholds == {"p95_ms": 400.0}
@@ -61,7 +61,7 @@ def test_rules_round_trip_and_keep_unknown_fields(tmp_path):
             "reason": "new access point",
         },
         "NET-003": {"from_a_newer_version": [1, 2], "thresholds": {"p95_ms": 400}},
-        "NET-006": {"enabled": False},
+        "NET-004": {"enabled": False},
     }
 
 
@@ -91,13 +91,13 @@ def test_bad_rules_entries_stop_with_a_message(tmp_path, rules, message):
 def test_notes_for_entries_that_do_nothing():
     cfg = cfg_with(
         {
-            "NET-006": {"enabled": False},
+            "NET-004": {"enabled": False},
             "XYZ-999": {"enabled": False},
             "NET-003": {"thresholds": {"p99_ms": 100}},
         }
     )
     notes = rule_config_notes(cfg)
-    assert "Turned off in config.json: NET-006." in notes
+    assert "Turned off in config.json: NET-004." in notes
     assert any("no check XYZ-999" in n for n in notes)
     assert any("'p99_ms' for NET-003" in n and "p95_ms" in n for n in notes)
 
@@ -218,17 +218,17 @@ def saved_rules(paths):
 
 
 def test_rules_off_on_set_reset_commands(home, capsys):
-    assert main(["rules", "off", "NET-006"]) == 0
-    assert saved_rules(home) == {"NET-006": {"enabled": False}}
+    assert main(["rules", "off", "NET-004"]) == 0
+    assert saved_rules(home) == {"NET-004": {"enabled": False}}
     assert main(["rules", "set", "NET-003", "p95_ms", "450"]) == 0
     assert saved_rules(home)["NET-003"] == {"thresholds": {"p95_ms": 450}}
 
     assert main(["rules", "--thresholds"]) == 0
     out = capsys.readouterr().out
-    assert "NET-006" in out and "[off]" in out
+    assert "NET-004" in out and "[off]" in out
     assert "p95_ms = 450 (default 300)" in out
 
-    assert main(["rules", "on", "NET-006"]) == 0
+    assert main(["rules", "on", "NET-004"]) == 0
     assert main(["rules", "reset", "NET-003"]) == 0
     assert saved_rules(home) == {}  # nothing left that changes anything
 

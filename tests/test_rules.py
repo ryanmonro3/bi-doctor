@@ -276,15 +276,22 @@ def test_net004_router_that_ignores_pings_is_info():
     assert [x.severity.label for x in run(Context(probes=[router]), "NET-004")] == ["high"]
 
 
-def test_net005_and_net006_wired_vs_wifi():
+def test_net001_has_a_lower_limit_for_wired_cameras_and_a_summary_line():
+    from bidoctor.rules.network import summary
+
     bi = bi_with(camera("w"), camera("f"))
     cfg = Config(connections={"w": "wired", "f": "wifi"})
-    entries = logs_with("w", 2)
+    entries = logs_with("w", 2)  # 2 a day: below 5, but wired
     entries.signal["f"] = CameraSignal("f", losses=[T0 + timedelta(hours=i) for i in range(400)])
     ctx = Context(bi=bi, logs=entries, config=cfg)
-    assert run(ctx, "NET-005")
-    assert run(ctx, "NET-006")
-    assert not run(Context(bi=bi, logs=logs_with("w", 0), config=cfg), "NET-005")
+    by_subject = {f.subject: f for f in run(ctx, "NET-001")}
+    assert set(by_subject) == {"w", "f"}
+    assert "is wired but lost its stream" in by_subject["w"].summary
+    assert by_subject["w"].key == "NET-001@camera:w"  # where a NET-005 mute moves to
+    assert any("losses are on the Wi-Fi links" in s for s in summary(ctx))
+    untagged = Context(bi=bi, logs=logs_with("w", 2), config=Config())
+    assert not run(untagged, "NET-001")  # untagged: the Wi-Fi limit applies
+    assert not run(Context(bi=bi, logs=logs_with("w", 0), config=cfg), "NET-001")
 
 
 # --- stability rules --------------------------------------------------------------------

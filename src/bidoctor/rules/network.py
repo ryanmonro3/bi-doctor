@@ -34,28 +34,44 @@ WIRED_FIX = [
     "NET-001",
     "Camera loses its stream often",
     CAT,
-    thresholds={"losses_per_day": FREQUENT_LOSSES_PER_DAY, "high_losses_per_day": 50},
+    thresholds={
+        "losses_per_day": FREQUENT_LOSSES_PER_DAY,
+        "wired_losses_per_day": 1,
+        "high_losses_per_day": 50,
+    },
 )
 def frequent_loss(ctx: Context):
+    """Stream losses per camera, with a lower limit for wired cameras, which should almost
+    never drop (this took over NET-005 in 0.5)."""
     if not ctx.logs:
         return
     days = window_days(ctx)
     low = ctx.threshold("NET-001", "losses_per_day")
+    wired_low = ctx.threshold("NET-001", "wired_losses_per_day")
     high = ctx.threshold("NET-001", "high_losses_per_day")
     for log_name, sig in sorted(ctx.logs.signal.items()):
         losses = recent_losses(ctx, sig)
         rate = per_day(len(losses), days)
-        if rate < low or rate == 0:
-            continue
         cam = ctx.camera_for_log_name(log_name)
         name = cam.name if cam else log_name
         link = ctx.connection(cam) if cam else None
+        if rate == 0 or rate < (wired_low if link == "wired" else low):
+            continue
         sev = Severity.HIGH if rate >= high else Severity.MEDIUM
+        text = (
+            f"{name} lost its stream {rate:.0f} times a day on average. Each loss is a gap "
+            "in recording and live view until Blue Iris reconnects."
+        )
+        if link == "wired" and rate < low:
+            text = (
+                f"{name} is wired but lost its stream {rate:.1f} times a day. Wired cameras "
+                "should almost never drop, so this points at the cable, the switch port or "
+                "power over Ethernet."
+            )
         yield make(
             "NET-001",
             sev,
-            f"{name} lost its stream {rate:.0f} times a day on average. Each loss is a gap "
-            "in recording and live view until Blue Iris reconnects.",
+            text,
             evidence=[
                 f"Stream losses: {fmt_rate(len(losses), days)}",
                 f"Reconnect attempts: {sig.retries}, socket errors: {sig.socket_errors}",
@@ -365,58 +381,25 @@ def unreachable(ctx: Context):
         )
 
 
-@rule("NET-005", "Wired camera loses its stream", CAT)
-def unstable_wired(ctx: Context):
-    if not ctx.logs or not ctx.bi:
-        return
-    days = window_days(ctx)
-    for log_name, sig in ctx.logs.signal.items():
-        cam = ctx.camera_for_log_name(log_name)
-        if not cam or ctx.connection(cam) != "wired":
-            continue
-        losses = recent_losses(ctx, sig)
-        rate = per_day(len(losses), days)
-        # From NET-001's limit up, NET-001 reports the camera.
-        if rate < 1 or rate >= ctx.threshold("NET-001", "losses_per_day"):
-            continue
-        yield make(
-            "NET-005",
-            Severity.MEDIUM,
-            f"{cam.name} is wired but lost its stream {rate:.1f} times a day. Wired cameras "
-            "should almost never drop.",
-            evidence=[f"Stream losses: {fmt_rate(len(losses), days)}"],
-            fix=WIRED_FIX,
-            subject=cam.name,
-        )
+def summary(ctx: Context) -> list[str]:
+    """Lines for the top of the scan report: whether the losses are on the Wi-Fi links,
+    and whether every camera dropped at the same moment (replaces NET-006)."""
+    from bidoctor.analysis import triage
 
-
-@rule("NET-006", "Wi-Fi cameras drop far more than wired ones", CAT)
-def wifi_vs_wired(ctx: Context):
     if not ctx.logs or not ctx.bi:
-        return
+        return []
     days = window_days(ctx)
     rates: dict[str, list[float]] = {"wifi": [], "wired": []}
-    for c in ctx.bi.cameras:
-        link = ctx.connection(c)
-        if link not in rates or not c.enabled:
-            continue
+    times: dict[str, list[float]] = {}
+    cameras = [c for c in ctx.bi.cameras if c.enabled]
+    for c in cameras:
         sig = ctx.logs.signal.get(c.short_name) or ctx.logs.signal.get(c.name)
-        n = len(recent_losses(ctx, sig)) if sig else 0
-        rates[link].append(per_day(n, days))
-    if not rates["wifi"] or not rates["wired"]:
-        return
-    wifi = sum(rates["wifi"]) / len(rates["wifi"])
-    wired = sum(rates["wired"]) / len(rates["wired"])
-    if wifi >= 5 and wifi >= 5 * max(wired, 0.2):
-        yield make(
-            "NET-006",
-            Severity.INFO,
-            f"Wi-Fi cameras lost their stream {wifi:.0f} times a day on average, wired "
-            f"cameras {wired:.1f} times. The problem is the wireless links, not Blue Iris "
-            "or the PC's network connection.",
-            evidence=[
-                f"{len(rates['wifi'])} Wi-Fi and {len(rates['wired'])} wired cameras compared "
-                f"over {days:.0f} days"
-            ],
-            fix=WIFI_FIX,
-        )
+        losses = recent_losses(ctx, sig) if sig else []
+        if ctx.connection(c) in rates:
+            rates[ctx.connection(c)].append(per_day(len(losses), days))
+        times[c.short_name] = [t.timestamp() for t in losses]
+    lines = [
+        triage.link_line(rates),
+        triage.same_moment_line(triage.same_moments(times, len(cameras))),
+    ]
+    return [x for x in lines if x]

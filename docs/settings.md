@@ -44,8 +44,8 @@ name keeps its mutes. Keys that contain a space (drives, services) need quotes:
 ## Turn a check off
 
 ```
-bidoctor rules off NET-006
-bidoctor rules on NET-006
+bidoctor rules off NET-004
+bidoctor rules on NET-004
 ```
 
 A check that is off does not run at all. Each scan lists the checks that are off
@@ -97,7 +97,7 @@ The commands only write the `rules` section, for example:
 
 ```json
 "rules": {
-  "NET-006": {"enabled": false},
+  "NET-004": {"enabled": false},
   "NET-001@camera:pool": {"muted": true, "muted_until": "2026-12-31", "reason": "new access point"},
   "NET-003": {"thresholds": {"p95_ms": 400}}
 }

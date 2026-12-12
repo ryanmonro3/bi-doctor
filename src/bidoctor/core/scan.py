@@ -52,6 +52,7 @@ class ScanResult:
     log_stats: bilog.LogStats | None
     report_dir: Path | None = None
     notes: list[str] = field(default_factory=list)
+    summary: list[str] = field(default_factory=list)  # lines for the top of the report
 
     @property
     def active(self) -> list[Finding]:
@@ -82,6 +83,7 @@ class ScanResult:
             "blue_iris_version": bi.version if bi else None,
             "cameras": len(bi.cameras) if bi else 0,
             "counts": self.counts(),
+            "summary": self.summary,
             "findings": [f.to_dict() for f in self.findings],
             "rule_errors": [e.__dict__ for e in self.errors],
             "probes": [p.to_dict() for p in self.context.probes],
@@ -193,14 +195,26 @@ def run_scan(
     say("Checking for problems")
     notes.extend(rule_config_notes(cfg))
     findings, errors = run_rules(ctx)
-    result = ScanResult(started, datetime.now(UTC), findings, errors, ctx, stats, notes=notes)
+    from bidoctor.rules import network
+
+    result = ScanResult(
+        started,
+        datetime.now(UTC),
+        findings,
+        errors,
+        ctx,
+        stats,
+        notes=notes,
+        summary=network.summary(ctx),
+    )
     if write_report:
         result.report_dir = write_scan_report(result, out_dir or _default_dir(paths, started))
     return result
 
 
 # Retired checks that another check took over (docs/rules/RETIRED.md).
-REPLACED = {"NET-002": "NET-007"}
+# NET-006 became a summary line at the top of the report (no check took it over).
+REPLACED = {"NET-002": "NET-007", "NET-005": "NET-001", "NET-006": "the report's summary line"}
 
 
 def rule_config_notes(cfg: config_mod.Config) -> list[str]:

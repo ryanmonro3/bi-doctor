@@ -84,6 +84,11 @@ def render(data: dict[str, Any]) -> str:
         )
         + "</p>",
     ]
+    summary = [str(s) for s in data.get("summary") or []]
+    if summary:
+        parts.append(
+            "<ul class='summary'>" + "".join(f"<li>{escape(s)}</li>" for s in summary) + "</ul>"
+        )
     findings = data.get("findings", [])
     active = [f for f in findings if not f.get("muted")]
     muted = [f for f in findings if f.get("muted")]

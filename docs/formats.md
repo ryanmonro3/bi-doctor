@@ -28,6 +28,7 @@ Written next to `findings.html` in every scan folder.
 | `blue_iris_version` | For example `"6.0.9.17"` |
 | `cameras` | Number of cameras configured |
 | `counts` | Findings per severity: `high`, `medium`, `low`, `info` |
+| `summary` | Lines shown at the top of the report (added in 0.5): whether the stream losses are on the Wi-Fi links, and how often every camera lost its stream at the same moment. Empty when there is nothing to say |
 | `findings[]` | See below |
 | `rule_errors[]` | `rule_id`, `error` for any check that crashed |
 | `probes[]` | Network test per device (address, loss, latency percentiles, port checks) |
@@ -116,6 +117,7 @@ midnight to midnight. Kept for a year.
 | `schema`, `schema_version` | `bi-doctor/daily`, `1` |
 | `date`, `from`, `to` | The day, and its start and end in UTC seconds |
 | `coverage_pct` | Share of the day with ping measurements (the monitor was running) |
+| `same_moment_losses` | How many times (nearly) every camera lost its stream within a minute (added in 0.5) |
 | `cameras` | Per camera: `stream_losses` (log), `no_signal_api` (API no-signal increases), `reconnects`, `offline`, `offline_minutes`, `fps`, `fps_lowest_minute`, `main_mbit`, `sub_mbit`, `link` (`pings`, `loss_pct`, `rtt_ms`, `rtt_p95_ms`, `port_ok_pct`), `ai_checks`, `ai_median_ms`, `ai_p95_ms` |
 | `devices` | Router and internet: `name`, `link` |
 | `crashes` | `ts`, `time`, `signature`, `during_shutdown`, `page` (crash page folder) |

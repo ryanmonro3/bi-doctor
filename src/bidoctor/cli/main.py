@@ -674,7 +674,7 @@ def build_parser() -> argparse.ArgumentParser:
     rsub = p.add_subparsers(dest="rules_action", metavar="<action>")
     for action, text in (("off", "turn a check off"), ("on", "turn a check back on")):
         a = rsub.add_parser(action, help=text)
-        a.add_argument("rule_id", help="check ID, for example NET-006")
+        a.add_argument("rule_id", help="check ID, for example NET-004")
         a.set_defaults(handler=_cmd_rules_toggle)
     a = rsub.add_parser("set", help="change a check's threshold")
     a.add_argument("rule_id", help="check ID, for example NET-003")

@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- NET-001 has a lower limit for cameras tagged as wired (1 stream loss a day,
+  `wired_losses_per_day`), with advice about the cable, switch port and power over
+  Ethernet. It takes over NET-005, which is retired: a mute for one camera's NET-005
+  finding moves to that camera's NET-001 finding.
+- NET-006 (Wi-Fi cameras drop far more than wired ones) is retired and becomes a summary
+  line at the top of the scan report (`summary` in `findings.json`). The scan and daily
+  reports also say when every camera lost its stream at the same moment, which points at
+  the PC or its own network connection (`same_moment_losses` in `daily.json`).
 ## [0.4.1] - 2026-12-12
 ### Fixed
 - The monitor's timing (when each source is read, when data is written, the status

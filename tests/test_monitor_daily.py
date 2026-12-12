@@ -157,3 +157,15 @@ def test_report_daily_command(isolated_home, capsys, monkeypatch):
     assert "daily.html" in out and "Blue Iris crashed 1 time." in out
     assert main(["report", "daily", "--date", "2026-11-20", "--no-open"]) == 1
     assert main(["report", "daily", "--date", "22/11/2026", "--no-open"]) == 2
+
+
+def test_every_camera_dropping_at_once_is_in_the_headline(store):
+    from bidoctor.monitor.daily import build_daily, headline
+
+    keys = ("camera:a", "camera:b", "camera:c")
+    store.write(
+        [], [Event(LO + 1000 + i, "bilog", "stream_loss", k, {}) for i, k in enumerate(keys)]
+    )
+    d = build_daily(store, DAY, {k: k[7:] for k in keys})
+    assert d["same_moment_losses"] == 1
+    assert any("at the same moment once" in line for line in headline(d))

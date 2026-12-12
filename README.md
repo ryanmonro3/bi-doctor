@@ -133,12 +133,12 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 
 ## ✅ What it checks
 
-**39 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
+**37 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
 | Area | Checks |
 |---|---|
 | 📷 **Camera setup** | Main and sub streams, watchdog timeout for the active profile, duplicate cameras |
-| 🌐 **Network** | Dropouts per camera, dropouts that cluster at certain times of day, latency and packet loss, unreachable devices, wired versus Wi-Fi |
+| 🌐 **Network** | Dropouts per camera, dropouts that cluster at certain times of day, latency and packet loss, unreachable devices, a lower limit for wired cameras; a summary line when the losses are on the Wi-Fi links or every camera dropped at once |
 | 💥 **Stability** | Blue Iris crashes and whether they repeat at the same place, crashes that follow a camera's stream dropping, decoder and recording errors, hardware errors and graphics driver resets, unexpected shutdowns, low memory, crash dumps |
 | 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors |
 | 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris |

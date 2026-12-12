@@ -11,7 +11,7 @@ from bidoctor.rules.coverage import unevaluated
 from bidoctor.rules.engine import Context
 
 T0 = datetime(2026, 11, 1)
-CAMERA_CHECKS = ("NET-001", "NET-005", "NET-006", "NET-007", "CAM-003", "STB-007", "AI-001")
+CAMERA_CHECKS = ("NET-001", "NET-007", "CAM-003", "STB-007", "AI-001")
 
 
 def bi(*names):

@@ -15,6 +15,7 @@ from statistics import median
 from typing import Any
 
 from bidoctor import __version__
+from bidoctor.analysis import triage
 from bidoctor.build import build_info
 from bidoctor.monitor.store import DAY, Event, Store
 from bidoctor.monitor.summary import Sample, percentile
@@ -197,6 +198,17 @@ def build_daily(
         "to": hi,
         "coverage_pct": round(100 * len(covered) * 60 / (hi - lo), 1),
         "cameras": cameras,
+        # How many times (nearly) every camera lost its stream within a minute: the PC or
+        # its own network connection, not each camera's link.
+        "same_moment_losses": triage.same_moments(
+            {
+                c["subject"]: [
+                    e.ts for e in by_kind.get("stream_loss", []) if e.subject_key == c["subject"]
+                ]
+                for c in cameras
+            },
+            len(cameras),
+        ),  # fmt: skip
         "devices": devices,
         "crashes": crashes,
         "blue_iris_starts": len(by_kind.get("bi_started", []))
@@ -265,6 +277,9 @@ def headline(d: dict[str, Any]) -> list[str]:
         )
     else:
         out.append("No camera lost its stream.")
+    same = triage.same_moment_line(int(d.get("same_moment_losses") or 0))
+    if same:
+        out.append(same)
     f = d["findings"]
     if f["opened"] or f["resolved"]:
         out.append(f"Findings: {len(f['opened'])} new, {len(f['resolved'])} resolved.")

@@ -132,6 +132,18 @@ def _plain(v: float) -> int | float:
     return int(v) if float(v).is_integer() else v
 
 
+# Retired checks whose per-subject entries (mutes) move to the check that took them over.
+# A bare ID is not moved: muting all of NET-005 (wired cameras) must not mute all of NET-001.
+MOVED_RULES = {"NET-005": "NET-001"}
+
+
+def _moved(key: str) -> str:
+    rule_id, sep, subject = key.partition("@")
+    if sep and rule_id in MOVED_RULES:
+        return f"{MOVED_RULES[rule_id]}@{subject}"
+    return key
+
+
 def _rules_from(data: Any) -> dict[str, RuleSetting]:
     if data is None:
         return {}
@@ -146,6 +158,11 @@ def _rules_from(data: Any) -> dict[str, RuleSetting]:
                 "(like NET-001@camera:pool)"
             )
         out[key] = RuleSetting.from_dict(key, entry)
+    for key in [k for k in out if _moved(k) != k]:
+        new = _moved(key)
+        setting = out.pop(key)
+        if new not in out:  # an entry already made for the new check wins
+            out[new] = RuleSetting.from_dict(new, setting.to_dict())
     return out
 
 

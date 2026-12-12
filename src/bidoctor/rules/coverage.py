@@ -25,8 +25,7 @@ from bidoctor.rules.helpers import recent_items
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "AI-001": ("logs", "camera_log", "ai_log"), "AI-002": ("logs", "ai_log"),
     "CAM-003": ("logs", "camera_log"), "DB-001": ("logs",), "LOG-001": ("logs",),
-    "NET-001": ("logs", "camera_log"), "NET-005": ("logs", "camera_log"),
-    "NET-006": ("logs", "camera_log"), "NET-007": ("logs", "camera_log"),
+    "NET-001": ("logs", "camera_log"), "NET-007": ("logs", "camera_log"),
     "SEC-004": ("logs",), "SEC-006": ("logs",),
     "STB-001": ("history",), "STB-002": ("history",), "STB-003": ("history",),
     "STB-004": ("history", "sysinfo"), "STB-005": ("sysinfo",), "STB-006": ("history", "sysinfo"),
