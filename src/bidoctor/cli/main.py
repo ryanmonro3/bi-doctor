@@ -114,12 +114,18 @@ def _cmd_scan(args: argparse.Namespace) -> int:
                 out_dir=args.out,
                 progress=None if quiet else lambda m: print(f"... {m}", flush=True),
             )
+            # Printed while the store is open: the coverage asks it whether the monitor
+            # has history (API-005, STO-005, SYS-007).
+            return _print_scan(args, result)
     except RegistryNotFound as exc:
         print(f"Blue Iris was not found on this PC: {exc}", file=sys.stderr)
         return 1
     except PermissionError as exc:
         print(f"Permission denied ({exc}). Run bidoctor as administrator.", file=sys.stderr)
         return 1
+
+
+def _print_scan(args: argparse.Namespace, result) -> int:
     if args.json:
         print(json.dumps(result.to_dict(), indent=2, default=str))
         return 0

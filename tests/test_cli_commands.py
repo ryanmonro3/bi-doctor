@@ -99,6 +99,32 @@ def test_ctrl_c_exits_130(monkeypatch):
     assert main(["scan", "--no-network"]) == 130
 
 
+def test_scan_output_is_made_while_the_monitor_store_is_open(monkeypatch, isolated_home):
+    """The console's "Not checked" lines and --json's coverage ask the store whether the
+    monitor has history; printing after it closed called every monitor check unchecked."""
+    import bidoctor.core.scan as scan_mod
+    from bidoctor.core.paths import Paths
+    from bidoctor.monitor.store import Store
+
+    data = Paths.default().data
+    data.mkdir(parents=True, exist_ok=True)
+    Store(data / "monitor.db", free_bytes=lambda: 10 << 30).close()
+    seen = {}
+
+    def fake_scan(inputs, **_):
+        seen["store"] = inputs.store
+        return "result"
+
+    def fake_print(args, result):
+        seen["latest"] = seen["store"].latest_sample_ts()  # raises once the store is closed
+        return 0
+
+    monkeypatch.setattr(scan_mod, "run_scan", fake_scan)
+    monkeypatch.setattr(cli, "_print_scan", fake_print)
+    assert main(["scan", "--no-network"]) == 0
+    assert seen["store"] is not None and "latest" in seen
+
+
 def test_damaged_config_is_reported_not_reset(capsys, isolated_home):
     cfg = isolated_home / "config" / "config.json"
     cfg.parent.mkdir(parents=True)

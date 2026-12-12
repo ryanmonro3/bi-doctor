@@ -49,6 +49,11 @@ All notable changes to this project are documented here. The format follows
   the monitor the test is used as before.
 - SYS-001 also reports when Blue Iris's location is more than 50 km (`max_km`) from the
   location given in `bidoctor setup`.
+### Fixed
+- `bidoctor scan` said API-005, STO-005 and SYS-007 were not checked ("the monitor is not
+  installed") on a PC with the monitor, and `scan --json` reported them as not evaluated.
+  The checks themselves ran; the summary was printed after the monitor's data was closed.
+  The report (`findings.json`, `findings.html`) was right.
 ## [0.4.1] - 2026-12-12
 ### Fixed
 - The monitor's timing (when each source is read, when data is written, the status
