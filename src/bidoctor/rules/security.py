@@ -5,7 +5,7 @@ from __future__ import annotations
 from bidoctor.analysis.logsummary import version_tuple
 from bidoctor.core import timefmt
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import recent_items, sysinfo_section
+from bidoctor.rules.helpers import plural, recent_items, sysinfo_section
 
 CAT = "Security"
 
@@ -255,3 +255,40 @@ def failed_logins(ctx: Context):
     elif web and web.autoban and web.ban_attempts:
         ev.append(f"Blue Iris bans an address after {web.ban_attempts} failed attempts")
     yield make("SEC-006", sev, summary, evidence=ev, fix=fix)
+
+
+@rule("SEC-007", "Blue Iris banned an address on this PC or the local network", CAT)
+def local_ban(ctx: Context):
+    """Blue Iris bans addresses that make bad requests. When it bans this PC, a proxy or a
+    device on the local network, remote access and UI3 stop while recording goes on, and
+    only a restart of Blue Iris clears the ban. The wording ("Banning [address]: reason")
+    is from user reports; it has not been seen on the test PC."""
+    if not ctx.logs:
+        return
+    bans = [b for b in recent_items(ctx, ctx.logs.bans) if b.where in ("this PC", "local network")]
+    for where in ("this PC", "local network"):
+        mine = [b for b in bans if b.where == where]
+        if not mine:
+            continue
+        reasons = {}
+        for b in mine:
+            reasons[b.reason] = reasons.get(b.reason, 0) + 1
+        last = mine[-1].time
+        yield make(
+            "SEC-007",
+            Severity.HIGH,
+            f"Blue Iris banned an address on {where} {plural(len(mine), 'time')} in the last 30 "
+            f"days, the last on {last:%Y-%m-%d}. While it is banned, remote access, UI3 and "
+            "apps going through it stop working, although recording goes on.",
+            evidence=[f"{r}: {n}" for r, n in sorted(reasons.items(), key=lambda x: -x[1])][:5]
+            + ["The address itself is not kept (it is personal data)"],
+            fix=[
+                "In Blue Iris, Settings > Web server > Advanced > Limit access by IP address: "
+                "add your local network's address range (or the proxy's address) with a '+' in "
+                "front, so it is never banned.",
+                "If you use a reverse proxy, have it send X-Forwarded-For and set Blue Iris "
+                "to use it; otherwise every client looks like the proxy.",
+                "Restart Blue Iris to clear the current ban list.",
+            ],
+            subject=where,
+        )

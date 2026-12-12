@@ -133,18 +133,18 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 
 ## ✅ What it checks
 
-**37 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
+**43 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
 | Area | Checks |
 |---|---|
 | 📷 **Camera setup** | Main and sub streams, watchdog timeout for the active profile, duplicate cameras |
 | 🌐 **Network** | Dropouts per camera, dropouts that cluster at certain times of day, latency and packet loss, unreachable devices, a lower limit for wired cameras; a summary line when the losses are on the Wi-Fi links or every camera dropped at once |
 | 💥 **Stability** | Blue Iris crashes and whether they repeat at the same place, crashes that follow a camera's stream dropping, decoder and recording errors, hardware errors and graphics driver resets, unexpected shutdowns, low memory, crash dumps |
-| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors |
-| 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris |
+| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors, days until a drive is full, folders that keep less than their age limit |
+| 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris, a local address banned by Blue Iris |
 | 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI |
-| 🖥️ **System** | Location, sleep, antivirus exclusions, log saving |
-| 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses |
+| 🖥️ **System** | Location, sleep, antivirus exclusions, log saving, Blue Iris 5 leftovers, Blue Iris not running as a service, the bi-doctor monitor not recording |
+| 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses, the web server stopping while Blue Iris runs |
 
 After a Blue Iris update, the crash checks judge the new version on its own, so you
 can see within days whether the update helped.

@@ -175,7 +175,24 @@ Try-Section 'timezone' {
 }
 Try-Section 'service' {
     $s = Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'BlueIris\.exe' } | Select-Object -First 1
-    if ($s) { [ordered]@{ name = $s.Name; state = $s.State; start = $s.StartMode; account = $s.StartName } } else { $null }
+    if ($s) {
+        # Recovery actions: whether Windows restarts the service after it fails.
+        $failure = (& sc.exe qfailure $s.Name 2>$null) -join ' '
+        [ordered]@{ name = $s.Name; state = $s.State; start = $s.StartMode; account = $s.StartName; restarts = ($failure -match 'RESTART') }
+    } else { $null }
+}
+# What is left of Blue Iris 5 after an upgrade to 6: folders, services, firewall rules,
+# scheduled tasks and startup entries pointing into a 'Blue Iris 5' folder (paths only).
+Try-Section 'bi5_leftovers' {
+    $folders = @("$env:ProgramFiles\Blue Iris 5", "${env:ProgramFiles(x86)}\Blue Iris 5") | Where-Object { Test-Path -LiteralPath $_ }
+    $services = @(Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'Blue Iris 5\\' } | ForEach-Object { [ordered]@{ name = $_.Name; state = $_.State; start = $_.StartMode } })
+    $firewall = @(Get-NetFirewallApplicationFilter | Where-Object { $_.Program -match 'Blue Iris 5\\' }).Count
+    $tasks = @(Get-ScheduledTask | Where-Object { (@($_.Actions | ForEach-Object { $_.Execute }) -join ' ') -match 'Blue Iris 5\\' }).Count
+    $startup = 0
+    foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') {
+        if (Test-Path $k) { $startup += @((Get-ItemProperty $k).PSObject.Properties | Where-Object { "$($_.Value)" -match 'Blue Iris 5\\' }).Count }
+    }
+    [ordered]@{ folders = @($folders); services = $services; firewall_rules = $firewall; tasks = $tasks; startup = $startup }
 }
 Try-Section 'local_dumps' {
     $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BlueIris.exe'

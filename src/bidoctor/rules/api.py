@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from bidoctor.monitor.summary import percentile
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import per_day, recent_losses, window_days
+from bidoctor.rules.helpers import per_day, plural, recent_losses, window_days
 from bidoctor.rules.network import poor_link
 
 CAT = "Live status"
@@ -292,3 +292,67 @@ def api_unavailable(ctx: Context):
                 "Check that the user still exists in Blue Iris (Settings > Users).",
             ],
         )
+
+
+@rule("API-005", "Blue Iris's web server stopped answering", CAT, thresholds={"min_minutes": 5})
+def web_server_outages(ctx: Context):
+    """The monitor could not reach Blue Iris's web server for minutes at a time while Blue
+    Iris was running: remote viewing, UI3 and apps stop, although recording may go on."""
+    store = ctx.store
+    if store is None:
+        return
+    now = int(ctx.current_time().timestamp())
+    since = now - 7 * 86400
+    marks = sorted(
+        [(e.ts, "down") for e in store.events("web_unreachable", since=since, until=now + 60)]
+        + [(e.ts, "up") for e in store.events("web_back", since=since, until=now + 60)]
+    )
+    running = {
+        s.ts // 60 * 60
+        for s in store.samples("cpu_pct", "process:blueiris", since, now + 60, source="perf")
+    }
+    stretches, start = [], None
+    for ts, what in marks:
+        if what == "down" and start is None:
+            start = ts
+        elif what == "up" and start is not None:
+            stretches.append((start, ts))
+            start = None
+    ongoing = start
+    if ongoing is not None:
+        stretches.append((ongoing, now))
+
+    def bi_ran(a: int, b: int) -> bool:
+        minutes = range(a // 60 * 60, b, 60)
+        return sum(1 for m in minutes if m in running) >= 0.5 * max(len(minutes), 1)
+
+    min_s = ctx.threshold("API-005", "min_minutes") * 60
+    real = [(a, b) for a, b in stretches if b - a >= min_s and bi_ran(a, b)]
+    if not real:
+        return
+    from datetime import datetime
+
+    from bidoctor.core import timefmt
+
+    longest = max(b - a for a, b in real)
+    now_down = ongoing is not None and real[-1][0] == ongoing
+    yield make(
+        "API-005",
+        Severity.HIGH if now_down and now - ongoing >= 1800 else Severity.MEDIUM,
+        f"Blue Iris's web server stopped answering {plural(len(real), 'time')} in the last 7 "
+        "days while Blue Iris kept running"
+        + (", and it is not answering now." if now_down else ".")
+        + " Remote viewing, UI3 and apps stop while it is down.",
+        evidence=[
+            f"Longest: {longest / 60:.0f} minutes; in total {sum(b - a for a, b in real) / 60:.0f}",
+            "Last: " + timefmt.stamp(datetime.fromtimestamp(real[-1][0])),
+            "From the monitor, which asks Blue Iris every 15 seconds",
+        ],
+        fix=[
+            "Check Blue Iris's log for the web server (Status > Log) and whether it banned "
+            "an address (SEC-007).",
+            "Note the times and compare them with the dashboard's timeline: an update, a "
+            "restart or high memory at the same moment points at the cause.",
+            "If it keeps happening on one Blue Iris version, tell Blue Iris support.",
+        ],
+    )

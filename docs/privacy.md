@@ -13,7 +13,9 @@ service. Nothing it reads or writes is sent anywhere.
   warnings.
 * **Windows settings**: power plan, page file, disks, firewall rules for Blue Iris,
   listening ports, network adapters, the kind of network the PC is on (Public,
-  Private or Domain; not its name), Defender exclusions, time zone.
+  Private or Domain; not its name), Defender exclusions, time zone, the Blue Iris
+  service's start and recovery settings, and what is left of a Blue Iris 5 install
+  (folders, services, firewall rules, tasks).
 * **The network**: it pings each camera, the router and one internet address
   (`1.1.1.1` by default; change `internet_target` in `config.json`), and checks
   that each camera's stream port accepts a connection.
@@ -24,7 +26,7 @@ service. Nothing it reads or writes is sent anywhere.
   new Windows events every minute, and Windows' performance counters for the Blue Iris
   process (CPU, memory, handles, GPU use). Web logins are counted per minute by where
   they came from (this PC, the local network, outside); the address and user name are
-  not kept.
+  not kept. The same goes for addresses Blue Iris banned.
 * **Camera stream paths** are kept without credentials: user names, passwords and
   tokens in them are replaced with `<redacted>` before anything is stored or shown.
 

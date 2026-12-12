@@ -5,6 +5,20 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- SEC-007: Blue Iris banned an address on this PC or the local network (remote access
+  and UI3 stop until Blue Iris restarts). From "Banning [...]" log lines; the address
+  is never kept. The wording is from user reports, not yet seen on the test PC.
+- SYS-005: Blue Iris 5 still installed next to Blue Iris 6 (folder, services, firewall
+  rules, scheduled tasks, startup entries); medium when its service starts with Windows.
+- SYS-006: Blue Iris not running as a Windows service, or the service not set to start
+  automatically or (after crashes) to restart.
+- SYS-007: the bi-doctor monitor not recording (nothing for 30 minutes) or one of its
+  sources failing for an hour or more.
+- API-005: Blue Iris's web server stopped answering while Blue Iris kept running (from
+  the monitor; `web_unreachable` and `web_back` events, also on the dashboard timeline).
+- STO-005: a drive that will fill before Blue Iris's folder limits are reached, with the
+  days left at the last week's rate, and folders that keep less than their age limit.
 ### Changed
 - NET-001 has a lower limit for cameras tagged as wired (1 stream loss a day,
   `wired_losses_per_day`), with advice about the cable, switch port and power over

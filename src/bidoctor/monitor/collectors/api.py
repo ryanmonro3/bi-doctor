@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from bidoctor.api.client import ApiError
+from bidoctor.api.client import ApiError, Unreachable
 from bidoctor.api.snapshot import (
     STATUS_KEYS,
     ApiSnapshot,
@@ -102,6 +102,7 @@ class ApiCollector(Collector):
         # like the scan's recheck, so a normal reconnect is not reported.
         self.snapshot: ApiSnapshot | None = None
         self.snapshot_ts = 0.0
+        self.web_down_since: float | None = None  # the web server stopped answering
 
     def collect(self, now: float) -> list[Record]:
         """Both commands, each on its own: a failed status keeps the camera data, and the
@@ -113,6 +114,7 @@ class ApiCollector(Collector):
         mono = self.clock()
         # Status first: it tells whether Blue Iris restarted, which resets its counters.
         login_failed = False
+        unreachable = False
         try:
             status = parse_status(self.api.call("status"))
             self._check_restart(status)
@@ -121,6 +123,7 @@ class ApiCollector(Collector):
         except ApiError as exc:
             commands["status"] = str(exc)
             login_failed = is_login_failure(exc)
+            unreachable = isinstance(exc, Unreachable)
         try:
             raws = self.api.call("camlist")
             parse_camlist(raws)  # shape check: a list
@@ -136,13 +139,21 @@ class ApiCollector(Collector):
         except ApiError as exc:
             commands["camlist"] = str(exc)
             login_failed = login_failed or is_login_failure(exc)
+            unreachable = unreachable and isinstance(exc, Unreachable)
         if all(v != "ok" for v in commands.values()):
+            if unreachable and self.web_down_since is None:
+                self.web_down_since = now
+                out.append(Event(int(now), "api", "web_unreachable", "", {}))
             err = commands.get("camlist") or "no answer"
             self.snapshot = ApiSnapshot(
                 ok=False, error=err, commands=commands, login_failed=login_failed
             )
             self.snapshot_ts = now
             raise ApiError(err)
+        if self.web_down_since is not None:  # answering again
+            down = round(now - self.web_down_since)
+            out.append(Event(int(now), "api", "web_back", "", {"down_s": down}))
+            self.web_down_since = None
         self.snapshot = self._snapshot(shown, status, commands, now)
         self.snapshot_ts = now
         return out

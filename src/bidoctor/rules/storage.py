@@ -171,3 +171,90 @@ def database_errors(ctx: Context):
             "If the errors continue, send these log lines to Blue Iris support.",
         ],
     )
+
+
+@rule("STO-005", "Storage will run out, or keeps less than intended", CAT,
+      thresholds={"warn_days": 30, "urgent_days": 7})  # fmt: skip
+def storage_forecast(ctx: Context):
+    """From the monitor's record of Blue Iris's own storage figures: a drive that will be
+    full before Blue Iris's folder limits are reached (it then cannot delete in time), how
+    many days that leaves at the recent rate, and folders whose size limit deletes
+    recordings sooner than their age limit says."""
+    store = ctx.store
+    if store is None:
+        return
+    now = int(ctx.current_time().timestamp())
+    since = now - 7 * 86400
+
+    def series(metric, key, hourly=False):
+        rows = store.samples(metric, key, since, now + 60, hourly=hourly, source="api")
+        return [(s.ts, s.value) for s in rows if s.value is not None]
+
+    drives = sorted({s.subject_key for s in store.series_list()
+                     if s.subject_key.startswith("drive:") and s.metric == "over_mb"})  # fmt: skip
+    for key in drives:
+        over = series("over_mb", key)
+        free = series("free_mb", key, hourly=True) or series("free_mb", key)
+        if not over or over[-1][1] >= 0:
+            continue
+        short_gb = -over[-1][1] / 1024
+        days_left = None
+        if len(free) >= 2 and free[-1][0] - free[0][0] >= 86400:
+            rate = (free[0][1] - free[-1][1]) / ((free[-1][0] - free[0][0]) / 86400)
+            if rate > 0:
+                days_left = free[-1][1] / rate
+        urgent = days_left is not None and days_left < ctx.threshold("STO-005", "urgent_days")
+        soon = days_left is None or days_left < ctx.threshold("STO-005", "warn_days")
+        drive = key.split(":", 1)[1].upper()
+        yield make(
+            "STO-005",
+            Severity.HIGH if urgent else Severity.MEDIUM if soon else Severity.LOW,
+            f"Drive {drive} will be full before Blue Iris's folder limits are reached: the "
+            f"limits need {short_gb:,.1f} GB more than the drive has free. Blue Iris then "
+            "cannot record until it deletes, and other programs on the drive can fail."
+            + (
+                f" At the last week's rate that is about {days_left:.0f} days away."
+                if days_left is not None
+                else ""
+            ),  # fmt: skip
+            evidence=[
+                f"Free now: {free[-1][1] / 1024:,.1f} GB" if free else "Free: unknown",
+                f"Blue Iris's own figure: {short_gb:,.1f} GB short",
+            ],  # fmt: skip
+            fix=[
+                "Lower the folder size limits in Settings > Storage so they fit the drive, "
+                "or free space on it."
+            ],  # fmt: skip
+            subject=drive,
+        )
+    if not ctx.bi:
+        return
+    for f in ctx.bi.storage:
+        if not (f.limit_by_size and f.size_limit_gb and f.limit_by_age and f.age_limit_hours):
+            continue
+        key = f"folder:{f.name.lower()}"
+        used, age = series("used_mb", key), series("age_h", key)
+        if not used or not age:
+            continue
+        full = used[-1][1] / 1024 >= 0.95 * f.size_limit_gb
+        kept = age[-1][1]
+        if full and kept < 0.8 * f.age_limit_hours:
+            yield make(
+                "STO-005",
+                Severity.LOW,
+                f"The {f.name} folder keeps about {kept / 24:.1f} days of recordings, but its "
+                f"age limit is {f.age_limit_hours / 24:.0f} days: the size limit "
+                f"({f.size_limit_gb:g} GB) is reached first, so recordings go sooner than "
+                "intended.",
+                evidence=[
+                    f"Used {used[-1][1] / 1024:,.0f} of {f.size_limit_gb:g} GB",
+                    f"Oldest recording: {kept:.0f} hours",
+                ],  # fmt: skip
+                fix=[
+                    "Raise the size limit (if the drive has room), lower the bitrate or "
+                    "the cameras recording to it, or accept the shorter time and set the "
+                    "age limit to match."
+                ],  # fmt: skip
+                subject=f.name,
+                title="A storage folder keeps less than its age limit",
+            )

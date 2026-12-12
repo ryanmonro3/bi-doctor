@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from bidoctor.rules.engine import Context, Severity, make, rule
-from bidoctor.rules.helpers import sysinfo_section
+from bidoctor.rules.helpers import plural, sysinfo_section
 
 CAT = "System"
 
@@ -131,4 +133,167 @@ def log_not_saved(ctx: Context):
             "at camera dropouts and restarts.",
             evidence=["Status > Log: 'Save to file' is off"],
             fix=["In Blue Iris, open Status > Log and tick 'Save to file'."],
+        )
+
+
+@rule("SYS-005", "Blue Iris 5 is still installed next to Blue Iris 6", CAT)
+def bi5_leftovers(ctx: Context):
+    """An old Blue Iris 5 service still set to start can stop Blue Iris 6 from starting;
+    its folder, firewall rules and tasks cause path mix-ups."""
+    if not ctx.bi or not str(ctx.bi.version or "").startswith("6"):
+        return
+    left = sysinfo_section(ctx, "bi5_leftovers")
+    if not isinstance(left, dict):
+        return
+    services = [s for s in left.get("services") or [] if isinstance(s, dict)]
+    active = [
+        s for s in services if str(s.get("start")) == "Auto" or str(s.get("state")) == "Running"
+    ]
+    items = []
+    if left.get("folders"):
+        items += [f"Folder: {f}" for f in left["folders"]]
+    items += [
+        f"Service {s.get('name')}: {s.get('state')}, start {s.get('start')}" for s in services
+    ]
+    for key, label in (("firewall_rules", "firewall rule"), ("tasks", "scheduled task"),
+                       ("startup", "startup entry")):  # fmt: skip
+        n = int(left.get(key) or 0)
+        if n:
+            items.append(f"{plural(n, label)} pointing into Blue Iris 5")
+    if not items:
+        return
+    yield make(
+        "SYS-005",
+        Severity.MEDIUM if active else Severity.LOW,
+        "Parts of Blue Iris 5 are still on this PC next to Blue Iris 6"
+        + (
+            ", including a service that starts with Windows: it can stop Blue Iris 6 from starting."
+            if active
+            else "."
+        ),  # fmt: skip
+        evidence=items,
+        fix=[
+            "Export Blue Iris 6's settings first (Settings > About > Export).",
+            "Uninstall Blue Iris 5 from Settings > Apps if it is listed; otherwise stop and "
+            "disable its service, delete its firewall rules and tasks, and then its folder.",
+        ],
+    )
+
+
+@rule("SYS-006", "Blue Iris does not run as a Windows service", CAT)
+def not_a_service(ctx: Context):
+    """As a service Blue Iris starts with Windows, before anyone signs in, and Windows can
+    restart it after a crash."""
+    if not ctx.bi:
+        return
+    svc = sysinfo_section(ctx, "service")
+    if not isinstance(svc, dict) and ctx.bi.runs_as_service is None:
+        return  # cannot tell
+    from bidoctor.rules.stability import _recent_crashes
+
+    crashes = len(_recent_crashes(ctx))
+    crashed = f"Blue Iris crashed {plural(crashes, 'time')} in the last 30 days." if crashes else ""
+    if not isinstance(svc, dict) or ctx.bi.runs_as_service is False:
+        yield make(
+            "SYS-006",
+            Severity.MEDIUM if crashes else Severity.LOW,
+            "Blue Iris runs as a program, not a Windows service: it does not start until "
+            "someone signs in, stops when they sign out, and nothing restarts it after a "
+            f"crash. {crashed}".strip(),
+            evidence=["Blue Iris setting: run as a service is off"]
+            + ([crashed] if crashed else []),
+            fix=[
+                "In Blue Iris, Settings > Startup: tick 'Run as a Windows service'. Give the "
+                "service a named Windows account (not LocalSystem) if Blue Iris records to a "
+                "network share.",
+                "Then in services.msc > Blue Iris > Recovery, set 'Restart the Service' for "
+                "the first and second failures.",
+            ],
+        )
+        return
+    problems = []
+    if str(svc.get("start")) not in ("Auto", "Automatic"):
+        problems.append(f"The service starts {str(svc.get('start')).lower()}, not automatically")
+    if crashes and svc.get("restarts") is False:
+        problems.append("Windows is not set to restart the service after a failure")
+    if not problems:
+        return
+    yield make(
+        "SYS-006",
+        Severity.MEDIUM if crashes else Severity.LOW,
+        "The Blue Iris service is not set up to keep running: "
+        + "; ".join(problems).lower()
+        + (f". {crashed}" if crashed else "."),
+        evidence=problems + [f"Service state: {svc.get('state')}"],
+        fix=[
+            "In services.msc > Blue Iris: Startup type Automatic; on the Recovery tab, "
+            "'Restart the Service' for the first and second failures.",
+        ],
+        subject="service settings",
+        title="The Blue Iris service is not set to start or restart by itself",
+    )
+
+
+@rule(
+    "SYS-007",
+    "The bi-doctor monitor is not recording",
+    CAT,
+    thresholds={"silent_minutes": 30, "failing_hours": 1},
+)
+def monitor_not_recording(ctx: Context):
+    """The monitor watching itself: nothing recorded for a while, or a source (pings, the
+    web API, the log...) failing for an hour or more. Without it the dashboard and the
+    checks that use its history go stale without saying so."""
+    import time
+
+    from bidoctor.monitor.runtime import read_heartbeat
+
+    store = ctx.store
+    if store is None:
+        return
+    now = ctx.current_time().timestamp()
+    latest = store.latest_sample_ts()
+    if latest and now - latest >= ctx.threshold("SYS-007", "silent_minutes") * 60:
+        from datetime import datetime
+
+        from bidoctor.core import timefmt
+
+        yield make(
+            "SYS-007",
+            Severity.HIGH,
+            "The bi-doctor monitor has recorded nothing since "
+            f"{timefmt.stamp(datetime.fromtimestamp(latest))}: the dashboard and the "
+            "checks that use its history are out of date.",
+            evidence=[f"Newest data: {(now - latest) / 3600:.1f} hours old"],
+            fix=[
+                "Check the monitor: bidoctor monitor status (an administrator window).",
+                "Restart Windows, or run 'bidoctor monitor uninstall' then 'bidoctor monitor "
+                "install'. The recorded data is kept.",
+            ],
+            subject="recording",
+            title="The bi-doctor monitor stopped recording",
+        )
+        return
+    hb = read_heartbeat(getattr(store, "path", Path(".")).parent) or {}
+    hours = ctx.threshold("SYS-007", "failing_hours")
+    for name, st in sorted((hb.get("collectors") or {}).items()):
+        if not isinstance(st, dict) or int(st.get("failures_in_a_row") or 0) < 3:
+            continue
+        since = float(st.get("last_ok") or hb.get("started") or time.time())
+        if now - since < hours * 3600:
+            continue
+        yield make(
+            "SYS-007",
+            Severity.MEDIUM,
+            f"The monitor's {name} source has been failing for {(now - since) / 3600:.0f} "
+            "hours, so what it measures is missing from the dashboard and the checks.",
+            evidence=[
+                f"Last error: {str(st.get('last_error') or '?')[:200]}",
+                f"Failures in a row: {st.get('failures_in_a_row')}",
+            ],  # fmt: skip
+            fix=[
+                "bidoctor monitor status shows each source. For the web API: check the Blue "
+                "Iris user with Set Blue Iris user; for pings: check the camera addresses.",
+            ],
+            subject=f"source {name}",
         )

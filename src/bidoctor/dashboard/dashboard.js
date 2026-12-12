@@ -369,7 +369,8 @@
   var SEV_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
   function lanes() { return [
     { name: "Blue Iris", kinds: { crash: [C.red, "Crash"], bi_started: [C.blue, "Started"],
-      bi_stopped: [C.gray, "Stopped"] } },
+      bi_stopped: [C.gray, "Stopped"],
+      web_unreachable: [C.amber, "Web server stopped answering"], web_back: [C.teal, "Web server answering again"] } },
     { name: "Changes and notes", kinds: { settings: [C.slate, "Settings changed"],
       note: [C.purple, "Note"] } },
     { name: "Findings", kinds: { finding_opened: [C.amber, "Finding opened"],

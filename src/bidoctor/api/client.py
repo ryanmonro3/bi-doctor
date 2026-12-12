@@ -40,6 +40,10 @@ class ApiError(Exception):
     pass
 
 
+class Unreachable(ApiError):
+    """The Blue Iris web server did not answer (off, another port, or stuck)."""
+
+
 class LoginRefused(ApiError):
     """Blue Iris rejected the user name or password."""
 
@@ -224,7 +228,7 @@ class BlueIrisApi:
             raise ApiError(f"Blue Iris web server answered HTTP {exc.code}.") from None
         except (urllib.error.URLError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
-            raise ApiError(
+            raise Unreachable(
                 f"Could not reach the Blue Iris web server at {self.url}: {reason}"
             ) from None
         try:

@@ -98,6 +98,18 @@ def classify_address(text: str) -> str:
     return "outside"
 
 
+@dataclass(frozen=True, slots=True)
+class Ban:
+    """Blue Iris banned a web client ("Banning [address]: reason")."""
+
+    time: datetime
+    where: str  # "this PC", "local network", "outside" or "unknown"
+    reason: str  # Blue Iris's reason, without the address
+
+
+_BAN = re.compile(r"^Banning\s+\[?([0-9A-Fa-f.:]+)\]?\s*:?\s*(.*)$")
+
+
 @dataclass
 class FolderUsage:
     name: str
@@ -129,6 +141,7 @@ class LogSummary:
     decoder_issues: list[LogIssue] = field(default_factory=list)
     db_issues: list[LogIssue] = field(default_factory=list)
     logins: list[Login] = field(default_factory=list)
+    bans: list[Ban] = field(default_factory=list)
     # Lines per log object (camera short name, App, AI...), and how many of them start
     # like a known camera line (KNOWN_CAMERA_LINES).
     lines_by_object: dict[str, int] = field(default_factory=dict)
@@ -191,6 +204,11 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
             if m:
                 s.versions_seen.add(m.group(1))
                 _first_start(s, m.group(1), e.time)
+        elif msg.startswith("Banning"):
+            m = _BAN.match(msg)
+            if m:
+                reason = re.sub(r"\d+", "#", m.group(2)).strip(" .")[:60] or "no reason given"
+                s.bans.append(Ban(e.time, classify_address(m.group(1)), reason))
         elif msg.startswith("[") and ("]: Login" in msg or "]: AuthFailed" in msg):
             m = _ADDR.match(msg)
             where = classify_address(m.group(1)) if m else "unknown"

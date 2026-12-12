@@ -49,6 +49,7 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [STO-002](STO-002.md) | Recordings are on the Windows drive |
 | [STO-003](STO-003.md) | A disk reports a health problem |
 | [STO-004](STO-004.md) | Recording drive is almost full with no size limit |
+| [STO-005](STO-005.md) | Storage will run out, or keeps less than intended |
 
 ## 🔒 Security
 
@@ -60,6 +61,7 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [SEC-004](SEC-004.md) | A newer Blue Iris version is available |
 | [SEC-005](SEC-005.md) | Web server does not require a login |
 | [SEC-006](SEC-006.md) | Failed logins to the Blue Iris web server |
+| [SEC-007](SEC-007.md) | Blue Iris banned an address on this PC or the local network |
 
 ## 🤖 AI
 
@@ -76,6 +78,9 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [SYS-002](SYS-002.md) | Windows is allowed to go to sleep |
 | [SYS-003](SYS-003.md) | Antivirus scans Blue Iris folders |
 | [SYS-004](SYS-004.md) | Blue Iris is not saving its log to a file |
+| [SYS-005](SYS-005.md) | Blue Iris 5 is still installed next to Blue Iris 6 |
+| [SYS-006](SYS-006.md) | Blue Iris does not run as a Windows service |
+| [SYS-007](SYS-007.md) | The bi-doctor monitor is not recording |
 
 ## 📡 Live status
 
@@ -85,3 +90,4 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [API-002](API-002.md) | Camera is losing frames |
 | [API-003](API-003.md) | bi-doctor is using a Blue Iris administrator account |
 | [API-004](API-004.md) | Blue Iris refuses the saved login |
+| [API-005](API-005.md) | Blue Iris's web server stopped answering |
