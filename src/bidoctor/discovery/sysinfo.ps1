@@ -147,6 +147,11 @@ Try-Section 'firewall_rules' {
 Try-Section 'firewall_profiles' {
     @(Get-NetFirewallProfile | ForEach-Object { [ordered]@{ name = $_.Name; enabled = [bool]$_.Enabled } })
 }
+# The kind of network the PC is on now (Public, Private, DomainAuthenticated); not its
+# name, which can be personal (a Wi-Fi name).
+Try-Section 'network_profiles' {
+    @(Get-NetConnectionProfile | ForEach-Object { [ordered]@{ category = "$($_.NetworkCategory)"; interface = $_.InterfaceAlias } })
+}
 Try-Section 'listening' {
     @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalAddress -in @('0.0.0.0', '::') } |
         Sort-Object LocalPort -Unique | ForEach-Object {

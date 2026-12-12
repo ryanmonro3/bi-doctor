@@ -478,3 +478,37 @@ def test_logsummary_folders_and_versions():
     )
     assert s.versions_seen == {"6.0.9.17"}
     assert LogSummary().days == 0.0
+
+
+def _fw(profile, category):
+    rules = [{"name": "Blue Iris", "action": "Allow", "profile": profile, "local_port": "81"}]
+    nets = [{"category": category, "interface": "Ethernet"}] if category else None
+    return Context(sysinfo={"firewall_rules": rules, "network_profiles": nets})
+
+
+def test_sec002_is_judged_on_the_network_the_pc_is_on():
+    (f,) = run(_fw("Any", "Public"), "SEC-002")
+    assert (
+        f.severity.label == "medium" and "treats the network this PC is on as Public" in f.summary
+    )
+    assert run(_fw("Any", "Private"), "SEC-002") == []
+    (unknown,) = run(_fw("Public", None), "SEC-002")
+    assert unknown.severity.label == "low"
+    (blocked,) = run(_fw("Private", "Public"), "SEC-002")
+    assert "may not reach Blue Iris" in blocked.summary and blocked.key != f.key
+
+
+def test_sec003_remote_desktop_is_info_and_amt_medium():
+    ctx = Context(sysinfo={"listening": [{"port": 3389, "process": "svchost"},
+                                         {"port": 16992, "process": "LMS"}]})  # fmt: skip
+    sev = {f.subject: f.severity.label for f in run(ctx, "SEC-003")}
+    assert sev == {"Remote Desktop": "info", "Intel AMT": "medium"}
+
+
+def test_sto002_is_info_unless_the_windows_drive_fills_up():
+    on_c = bi_with(folders=folders(("New", "C:\\BI\\New", 100)))
+    roomy = {"system_drive": "C:", "volumes": [{"drive": "C:", "size_gb": 500, "free_gb": 300}]}
+    full = {"system_drive": "C:", "volumes": [{"drive": "C:", "size_gb": 500, "free_gb": 40}]}
+    assert run(Context(bi=on_c, sysinfo=roomy), "STO-002")[0].severity.label == "info"
+    (f,) = run(Context(bi=on_c, sysinfo=full), "STO-002")
+    assert f.severity.label == "low" and "92% full" in f.summary

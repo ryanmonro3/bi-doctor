@@ -67,7 +67,15 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
         "api": bool(snap is not None and snap.ok),
         "api_cameras": bool(snap is not None and snap.ok and snap.cameras_ok),
     }
-    return {name: INPUT_REASON[name] for name, ok in have.items() if not ok}
+    reasons = {name: INPUT_REASON[name] for name, ok in have.items() if not ok}
+    if snap is not None and not snap.ok and snap.error:
+        # The live checks say why: the web server did not answer, or the login (with the
+        # next try's time after refusals).
+        why = f"bi-doctor could not use the Blue Iris web API: {snap.error}"
+        for name in ("api", "api_cameras"):
+            if name in reasons:
+                reasons[name] = why
+    return reasons
 
 
 # The format test needs enough camera lines to judge, and almost none recognised.

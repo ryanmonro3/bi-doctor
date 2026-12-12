@@ -12,7 +12,8 @@ service. Nothing it reads or writes is sent anywhere.
 * **Windows event logs**, for Blue Iris crashes, unexpected shutdowns and memory
   warnings.
 * **Windows settings**: power plan, page file, disks, firewall rules for Blue Iris,
-  listening ports, network adapters, Defender exclusions, time zone.
+  listening ports, network adapters, the kind of network the PC is on (Public,
+  Private or Domain; not its name), Defender exclusions, time zone.
 * **The network**: it pings each camera, the router and one internet address
   (`1.1.1.1` by default; change `internet_target` in `config.json`), and checks
   that each camera's stream port accepts a connection.

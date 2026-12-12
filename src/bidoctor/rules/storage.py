@@ -66,20 +66,29 @@ def caps_exceed_drive(ctx: Context):
         )
 
 
-@rule("STO-002", "Recordings are on the Windows drive", CAT)
+@rule("STO-002", "Recordings are on the Windows drive", CAT, thresholds={"full_pct": 85})
 def on_system_drive(ctx: Context):
     if not ctx.bi:
         return
     system = str(ctx.sysinfo.get("system_drive") or "C:").upper()
+    vol = _volumes(ctx).get(system) or {}
+    size, free = vol.get("size_gb"), vol.get("free_gb")
+    full = (1 - free / size) * 100 if size and free is not None else None
+    limit = ctx.threshold("STO-002", "full_pct")
     for f in ctx.bi.storage:
         if f.index == 0 and drive_of(f.path) == system:
+            # Info since 0.5: a common, workable setup. Low once the drive fills up.
+            busy = full is not None and full >= limit
             yield make(
                 "STO-002",
-                Severity.LOW,
+                Severity.LOW if busy else Severity.INFO,
                 f"New recordings are written to {f.path}, on the same drive as Windows. "
                 "Constant video writing wears the system drive and a full drive can stop "
-                "Windows and Blue Iris.",
-                evidence=[f"Folder {f.name}: {f.path}"],
+                "Windows and Blue Iris." + (f" The drive is {full:.0f}% full." if busy else ""),
+                evidence=[f"Folder {f.name}: {f.path}"]
+                + (
+                    [f"Drive {system}: {free:g} GB free of {size:g} GB"] if full is not None else []
+                ),
                 fix=[
                     "Move the New folder to a separate drive (ideally a surveillance-rated "
                     "hard disk) in Settings > Storage."

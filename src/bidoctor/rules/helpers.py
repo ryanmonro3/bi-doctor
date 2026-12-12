@@ -80,6 +80,7 @@ def drive_of(path: str | None) -> str | None:
 
 LIST_SECTIONS = {
     "firewall_rules",
+    "network_profiles",
     "listening",
     "volumes",
     "physical_disks",

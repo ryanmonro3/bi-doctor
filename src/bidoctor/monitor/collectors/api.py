@@ -19,6 +19,7 @@ from bidoctor.api.snapshot import (
     ApiSnapshot,
     CameraState,
     is_group,
+    is_login_failure,
     parse_camlist,
     parse_status,
 )
@@ -111,6 +112,7 @@ class ApiCollector(Collector):
         status: dict = {}
         mono = self.clock()
         # Status first: it tells whether Blue Iris restarted, which resets its counters.
+        login_failed = False
         try:
             status = parse_status(self.api.call("status"))
             self._check_restart(status)
@@ -118,6 +120,7 @@ class ApiCollector(Collector):
             commands["status"] = "ok"
         except ApiError as exc:
             commands["status"] = str(exc)
+            login_failed = is_login_failure(exc)
         try:
             raws = self.api.call("camlist")
             parse_camlist(raws)  # shape check: a list
@@ -132,9 +135,12 @@ class ApiCollector(Collector):
             commands["camlist"] = "ok"
         except ApiError as exc:
             commands["camlist"] = str(exc)
+            login_failed = login_failed or is_login_failure(exc)
         if all(v != "ok" for v in commands.values()):
             err = commands.get("camlist") or "no answer"
-            self.snapshot = ApiSnapshot(ok=False, error=err, commands=commands)
+            self.snapshot = ApiSnapshot(
+                ok=False, error=err, commands=commands, login_failed=login_failed
+            )
             self.snapshot_ts = now
             raise ApiError(err)
         self.snapshot = self._snapshot(shown, status, commands, now)

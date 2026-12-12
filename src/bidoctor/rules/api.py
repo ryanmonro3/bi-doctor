@@ -273,17 +273,22 @@ def admin_account(ctx: Context):
         )
 
 
-@rule("API-004", "bi-doctor could not use the Blue Iris web API", CAT)
+@rule("API-004", "Blue Iris refuses the saved login", CAT)
 def api_unavailable(ctx: Context):
+    # Only a saved login that Blue Iris refuses: a setting to fix. A web server that did not
+    # answer is the "Not checked" reason on the live checks instead (since 0.5).
     snap = ctx.api
-    if snap and not snap.ok:
+    if snap and not snap.ok and snap.login_failed:
         yield make(
             "API-004",
             Severity.LOW,
-            "The live checks were skipped because bi-doctor could not log in to Blue Iris.",
-            evidence=[snap.error or "unknown error"],
+            "Blue Iris refuses the saved login, so the live checks (no signal, frame "
+            "rates) are not run.",
+            evidence=[snap.error or "login refused"],
             fix=[
-                "Check that the Blue Iris web server is on (Settings > Web server).",
-                "Run 'bidoctor set-credentials' to enter the user name and password again.",
+                "Run 'bidoctor set-credentials' (Start menu > bi-doctor > Set Blue Iris user) "
+                "and enter the limited Blue Iris user's name and password again. That also "
+                "allows a new try at once.",
+                "Check that the user still exists in Blue Iris (Settings > Users).",
             ],
         )

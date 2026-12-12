@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from bidoctor.api.client import ApiError, BlueIrisApi
+from bidoctor.api.client import ApiError, BlueIrisApi, LoginPaused, LoginRefused
 
 
 def _num(v: Any) -> float | None:
@@ -82,6 +82,9 @@ class ApiSnapshot:
     status: dict[str, Any] = field(default_factory=dict)
     commands: dict[str, str] = field(default_factory=dict)  # cmd -> "ok" or error text
     error: str | None = None
+    # The saved user name or password was refused, or bi-doctor is waiting after refusals
+    # (not: the web server could not be reached).
+    login_failed: bool = False
     # Cameras that had no signal at the first look but came back on a recheck:
     # display name -> seconds until they were seen again.
     recovered: dict[str, float] = field(default_factory=dict)
@@ -171,6 +174,11 @@ def _recheck(
                 down.discard(name)
 
 
+def is_login_failure(exc: BaseException) -> bool:
+    """Blue Iris refused the saved login, or bi-doctor waits after refusals."""
+    return isinstance(exc, LoginRefused | LoginPaused)
+
+
 def take_snapshot(
     api: BlueIrisApi,
     *,
@@ -182,7 +190,7 @@ def take_snapshot(
     try:
         session = api.login()
     except ApiError as exc:
-        return ApiSnapshot(ok=False, error=str(exc))
+        return ApiSnapshot(ok=False, error=str(exc), login_failed=is_login_failure(exc))
     snap = ApiSnapshot(
         ok=True,
         admin=session.admin,

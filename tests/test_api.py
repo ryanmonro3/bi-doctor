@@ -168,7 +168,8 @@ def ids(ctx):
 
 def test_api_rules():
     assert ids(Context()) == []
-    assert ids(Context(api=ApiSnapshot(ok=False, error="x"))) == ["API-004"]
+    assert ids(Context(api=ApiSnapshot(ok=False, error="x"))) == []  # not a login problem
+    assert ids(Context(api=ApiSnapshot(ok=False, error="x", login_failed=True))) == ["API-004"]
     snap = ApiSnapshot(
         ok=True, admin=True, commands={"camlist": "ok"}, cameras=[cam_state("a", no_signal=True)]
     )
@@ -501,3 +502,16 @@ def test_waits_grow_with_each_failure_and_end_at_a_day(tmp_path):
     assert round(guard.next_try() - clock[0]) == 3600
     guard.reset()  # bidoctor set-credentials
     guard.check()
+
+
+def test_why_the_live_checks_did_not_run_is_their_not_checked_reason():
+    from bidoctor.api.client import LoginPaused
+    from bidoctor.api.snapshot import is_login_failure
+    from bidoctor.rules.coverage import unevaluated
+
+    down = Context(api=ApiSnapshot(ok=False, error="Could not reach the Blue Iris web server"))
+    why = unevaluated(down)
+    assert why["API-001"] == why["API-002"]
+    assert "could not use the Blue Iris web API: Could not reach" in why["API-001"]
+    assert is_login_failure(LoginPaused("waits until 2026-12-12 3:00 PM"))
+    assert not is_login_failure(OSError("refused"))

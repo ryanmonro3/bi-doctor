@@ -84,4 +84,4 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [API-001](API-001.md) | Camera has no signal right now |
 | [API-002](API-002.md) | Camera is losing frames |
 | [API-003](API-003.md) | bi-doctor is using a Blue Iris administrator account |
-| [API-004](API-004.md) | bi-doctor could not use the Blue Iris web API |
+| [API-004](API-004.md) | Blue Iris refuses the saved login |

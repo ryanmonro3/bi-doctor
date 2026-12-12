@@ -14,6 +14,16 @@ All notable changes to this project are documented here. The format follows
   line at the top of the scan report (`summary` in `findings.json`). The scan and daily
   reports also say when every camera lost its stream at the same moment, which points at
   the PC or its own network connection (`same_moment_losses` in `daily.json`).
+- API-004 is now "Blue Iris refuses the saved login": only a saved user name or
+  password that Blue Iris refuses. A web server that did not answer is the reason shown
+  under Not checked for the live checks (API-001, API-002) instead of a finding.
+- SEC-002 is judged on the network the PC is on now: medium when Windows treats it as
+  Public and a rule lets Blue Iris in, nothing on a Private network, and a new case when
+  the network is Public and no rule lets Blue Iris in (phones and UI3 may not reach it).
+  The scan reads the network's type (Public, Private, Domain), never its name.
+- SEC-003: Remote Desktop listening is info (Intel AMT stays medium).
+- STO-002 (recordings on the Windows drive) is info, and low when that drive is 85%
+  full or more (`full_pct`).
 ## [0.4.1] - 2026-12-12
 ### Fixed
 - The monitor's timing (when each source is read, when data is written, the status

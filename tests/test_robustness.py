@@ -16,7 +16,8 @@ from bidoctor.discovery import events, model
 from bidoctor.rules.engine import Context, iter_rules, run_rules
 
 SECTIONS = [
-    "os", "power", "defender", "firewall_rules", "firewall_profiles", "listening",
+    "os", "power", "defender", "firewall_rules", "firewall_profiles", "network_profiles",
+    "listening",
     "adapters", "gateway", "timezone", "pagefile", "local_dumps", "volumes",
     "physical_disks", "gpus", "system_drive",
 ]  # fmt: skip

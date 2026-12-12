@@ -38,39 +38,72 @@ def http_external(ctx: Context):
 
 @rule("SEC-002", "Firewall allows Blue Iris on public networks", CAT)
 def firewall_public(ctx: Context):
+    """Judged on the network the PC is on now (0.5): a rule that allows Blue Iris on Public
+    networks matters when Windows treats this network as Public; and on a Public network,
+    no rule letting Blue Iris in is the problem users actually meet (phones, UI3)."""
     rules = sysinfo_section(ctx, "firewall_rules") or []
-    public = [
-        r
-        for r in rules
-        if str(r.get("action")).lower() == "allow"
-        and any(p in str(r.get("profile", "")) for p in ("Public", "Any"))
-    ]
-    if public:
+    allow = [r for r in rules if str(r.get("action")).lower() == "allow"]
+    public = [r for r in allow if any(p in str(r.get("profile", "")) for p in ("Public", "Any"))]
+    profiles = sysinfo_section(ctx, "network_profiles")
+    known = isinstance(profiles, list) and bool(profiles)
+    on_public = known and any(str(p.get("category")) == "Public" for p in profiles)
+    evidence = list(
+        dict.fromkeys(
+            f"{r.get('name')}: {r.get('profile')}, "
+            + (f"{r['protocol']} " if r.get("protocol") else "")
+            + f"port {r.get('local_port')}"
+            for r in public
+        )
+    )
+    if public and (on_public or not known):
         yield make(
             "SEC-002",
-            Severity.MEDIUM,
-            "Windows Firewall lets other devices reach Blue Iris even when the PC is on a "
-            "network marked Public.",
-            evidence=list(
-                dict.fromkeys(
-                    f"{r.get('name')}: {r.get('profile')}, "
-                    + (f"{r['protocol']} " if r.get("protocol") else "")
-                    + f"port {r.get('local_port')}"
-                    for r in public
-                )
+            Severity.MEDIUM if on_public else Severity.LOW,
+            (
+                "Windows treats the network this PC is on as Public, and the firewall lets "
+                "other devices on it reach Blue Iris."
+            )
+            if on_public
+            else (
+                "Windows Firewall lets other devices reach Blue Iris even when the PC is on "
+                "a network marked Public (bi-doctor could not see which kind of network it "
+                "is on now)."
             ),
+            evidence=evidence,
             fix=[
+                "If this is your home network, set it to Private (Settings > Network & "
+                "internet > the connection > Network profile type).",
                 "In Windows Defender Firewall > Advanced settings > Inbound Rules, limit the "
-                "Blue Iris rules to the Private profile and make sure your home network is "
-                "set to Private.",
+                "Blue Iris rules to the Private profile.",
             ],
+        )
+    elif on_public and rules is not None and not public:
+        yield make(
+            "SEC-002",
+            Severity.LOW,
+            "Windows treats the network this PC is on as Public, and no firewall rule lets "
+            "Blue Iris in on Public networks: phones, other PCs and UI3 on this network may "
+            "not reach Blue Iris.",
+            evidence=["Network profile: Public"]
+            + (
+                [f"Blue Iris rules: {len(allow)} for other profiles only"]
+                if allow
+                else ["No inbound rule for Blue Iris"]
+            ),  # fmt: skip
+            fix=[
+                "If this is your home network, set it to Private (Settings > Network & "
+                "internet > the connection > Network profile type) rather than opening Blue "
+                "Iris on Public networks.",
+            ],
+            subject="blocked on a Public network",
+            title="Blue Iris is blocked on the Public network this PC is on",
         )
 
 
 REMOTE_PORTS = {
-    3389: (
+    3389: (  # info since 0.5: usually deliberate, and bi-doctor cannot see a forward
         "Remote Desktop",
-        Severity.LOW,
+        Severity.INFO,
         "Make sure Remote Desktop is not forwarded on your router; turn it off if unused.",
     ),
     623: (

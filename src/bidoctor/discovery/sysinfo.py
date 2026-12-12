@@ -35,6 +35,7 @@ LIST_SECTIONS = (
     "volumes",
     "firewall_rules",
     "firewall_profiles",
+    "network_profiles",
     "listening",
     "adapters",
     "system_events",
