@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.4.1] - 2026-12-12
 ### Fixed
 - The monitor's timing (when each source is read, when data is written, the status
   file) follows a steady clock, so Windows setting the clock back no longer stalls

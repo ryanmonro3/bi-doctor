@@ -53,7 +53,7 @@
 - Start menu: bi-doctor, Set Blue Iris user and Uninstall; the older shortcuts with
   `install.ps1 -ClassicShortcuts`. A first install asks the setup questions in the
   installer's window
-## 🧪 v0.4.1 — Reliability
+## ✅ v0.4.1 — Reliability
 - The monitor's timing follows a steady clock: Windows setting the time back no longer
   stalls collection; clock changes show on the timeline
 - The minutes before a crash, shutdown or hardware error are saved at once
