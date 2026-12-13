@@ -108,6 +108,22 @@ class ApiSnapshot:
 
 # Fields of the 'status' answer, as documented in UI3 (ui3.js) for Blue Iris 5/6.
 STATUS_KEYS = ("signal", "cxns", "cpu", "gpu", "mem", "memphys", "memload", "uptime", "profile")
+# The storage lists in it, with the fields kept (names, sizes, ages): DB-003 compares a
+# folder's "used" with the files on disk.
+STORAGE_FIELDS = {
+    "folders": ("name", "used", "age", "size"),
+    "disks": ("disk", "free", "allocated", "used", "total"),
+}
+
+
+def keep_status(status: dict[str, Any]) -> dict[str, Any]:
+    """The parts of a status answer bi-doctor keeps."""
+    out = {k: status[k] for k in STATUS_KEYS if k in status}
+    for key, fields in STORAGE_FIELDS.items():
+        items = status.get(key)
+        if isinstance(items, list):
+            out[key] = [{f: d[f] for f in fields if f in d} for d in items if isinstance(d, dict)]
+    return out
 
 
 def _down(c: CameraState) -> bool:
@@ -200,7 +216,7 @@ def take_snapshot(
     # Each command stands alone: a failed status keeps the camera list, and the reverse.
     try:
         status = parse_status(api.call("status"))
-        snap.status = {k: status[k] for k in STATUS_KEYS if k in status}
+        snap.status = keep_status(status)
         snap.commands["status"] = "ok"
         snap.observed["status"] = time.time()
     except ApiError as exc:

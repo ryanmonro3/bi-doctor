@@ -25,6 +25,7 @@ INTERVAL = 900.0
 FIRST_DELAY = 300.0  # five minutes of fresh pings before the first evaluation
 WINDOW = 900  # seconds of pings that make up the network results
 API_MAX_AGE = 120.0  # an older api poll is not used (the api is failing)
+LISTING_EVERY = 6 * 3600.0  # the recording folders' listing (STO-006, DB-003) is reused
 
 
 def probes_from_store(
@@ -90,6 +91,7 @@ class FindingsCollector(Collector):
         self.api = api  # the ApiCollector, for its latest poll
         self._scan = scan  # tests pass a fake run_scan
         self.last: dict[str, Any] = {}
+        self.recordings: Any = None  # the last listing of the recording folders
 
     @property
     def store_path(self) -> Path:
@@ -105,13 +107,17 @@ class FindingsCollector(Collector):
         api = None
         if self.api is not None and now - getattr(self.api, "snapshot_ts", 0.0) <= API_MAX_AGE:
             api = self.api.snapshot
+        recs = self.recordings
+        if recs is not None and not 0 <= now - recs.listed_at < LISTING_EVERY:
+            recs = None  # the scan lists the folders again
         with Store(self.store_path, readonly=True) as st:
             probes = probes_from_store(st, self.devices, self.names, int(now) - WINDOW, int(now))
             result = scan(
-                ScanInputs(probes=probes, api=api, use_api=False, store=st),
+                ScanInputs(probes=probes, api=api, use_api=False, store=st, recordings=recs),
                 paths=self.paths,
                 write_report=False,
             )
+        self.recordings = getattr(getattr(result, "context", None), "recordings", None) or recs
         self.last = {
             "ts": now,
             "seconds": round(time.monotonic() - started, 1),

@@ -15,11 +15,11 @@ from typing import Any
 
 from bidoctor.api.client import ApiError, Unreachable
 from bidoctor.api.snapshot import (
-    STATUS_KEYS,
     ApiSnapshot,
     CameraState,
     is_group,
     is_login_failure,
+    keep_status,
     parse_camlist,
     parse_status,
 )
@@ -201,7 +201,7 @@ class ApiCollector(Collector):
             admin=getattr(session, "admin", None),
             server_version=str(data.get("version") or "") or None,
             cameras=cams,
-            status={k: status[k] for k in STATUS_KEYS if k in status},
+            status=keep_status(status),
             commands=dict(commands),
             observed={k: now for k, v in commands.items() if v == "ok"},
         )

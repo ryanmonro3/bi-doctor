@@ -18,13 +18,13 @@ def test_sec007_reports_local_bans_and_never_the_address():
     logs = logs_with("a", messages=[
         ("Banning [fd00::20]: bad URL match 3", T0 + timedelta(days=5)),
         ("Banning [127.0.0.1]: invalid protocol", T0 + timedelta(days=6)),
-        ("Banning [203.0.113.9]: bad URL match", T0 + timedelta(days=7)),  # outside: fine
+        ("Banning [1.1.1.1]: bad URL match", T0 + timedelta(days=7)),  # outside: fine
     ])  # fmt: skip
     found = {f.subject: f for f in run(Context(logs=logs), "SEC-007")}
     assert set(found) == {"this PC", "local network"}
     text = json.dumps([f.to_dict() for f in found.values()])
     assert "fd00::20" not in text and "127.0.0.1" not in text  # (the fix text has an example)
-    assert "bad URL match #: 1" in found["local network"].evidence
+    assert "bad URL match: 1" in found["local network"].evidence  # known reasons only
 
 
 # --- SYS-005: Blue Iris 5 leftovers ---------------------------------------------------

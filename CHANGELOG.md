@@ -20,7 +20,8 @@ All notable changes to this project are documented here. The format follows
 - STO-005: a drive that will fill before Blue Iris's folder limits are reached, with the
   days left at the last week's rate, and folders that keep less than their age limit.
 - AI-003: Blue Iris's AI lost the graphics processor and fell back to the processor
-  (log lines "GPU lost" and "unavailable, using CPU"); medium until Blue Iris restarts.
+  (log lines "GPU lost" and "unavailable, using CPU"; a "GPU lost" line is needed);
+  medium until Blue Iris restarts.
 - DB-002: the nightly database compaction took a minute or more, or never finished
   (log `DBCompact: started` and `DBCompact: OK`; `max_seconds`, `high_seconds`).
 - AI-004: Blue Iris's AI server did not respond (log `AI: not responding`), naming the
@@ -29,17 +30,22 @@ All notable changes to this project are documented here. The format follows
 - STO-006: gaps in a camera's recording where Blue Iris cuts it at its size limit
   ("Combine or cut video each"), measured from the recording files over 7 days
   (`gap_seconds`, `min_gaps`). Cuts without a gap, as on the test PC, are not reported.
+  Folders whose listing stopped early are left out.
 - DB-003: a storage folder holding more recordings than Blue Iris counts for it (files
   not in its database), from the folder listing against Blue Iris's own figure
   (`min_gb`, `min_pct`).
 - The scan lists the recording files in Blue Iris's storage folders (names, sizes and
-  times; no file is opened) for STO-006 and DB-003. See [privacy](docs/privacy.md).
+  times; no file is opened) for STO-006 and DB-003, at most 300,000 files a folder and 2
+  minutes in all; the monitor every 6 hours. See [privacy](docs/privacy.md).
+- `findings.json`: the live `api.status` also has Blue Iris's `folders` and `disks`
+  figures (names, sizes, ages), which DB-003 uses.
 ### Changed
 - AI-002 no longer counts `AI: not responding`; that is AI-004's.
 - NET-001 has a lower limit for cameras tagged as wired (1 stream loss a day,
   `wired_losses_per_day`), with advice about the cable, switch port and power over
   Ethernet. It takes over NET-005, which is retired: a mute for one camera's NET-005
-  finding moves to that camera's NET-001 finding.
+  finding moves to that camera's NET-001 finding (`"moved_from": "NET-005"`) and still
+  covers only the old case, so a camera that starts dropping heavily shows again.
 - NET-006 (Wi-Fi cameras drop far more than wired ones) is retired and becomes a summary
   line at the top of the scan report (`summary` in `findings.json`). The scan and daily
   reports also say when every camera lost its stream at the same moment, which points at
@@ -50,18 +56,28 @@ All notable changes to this project are documented here. The format follows
 - SEC-002 is judged on the network the PC is on now: medium when Windows treats it as
   Public and a rule lets Blue Iris in, nothing on a Private network, and a new case when
   the network is Public and no rule lets Blue Iris in (phones and UI3 may not reach it).
-  The scan reads the network's type (Public, Private, Domain), never its name.
+  The scan reads the network's type (Public, Private, Domain), never its name. Only
+  the PC's own network cards count (not a VPN or virtual adapter); the blocked case
+  needs readable firewall rules and the firewall on for Public networks.
 - SEC-003: Remote Desktop listening is info (Intel AMT stays medium).
 - STO-002 (recordings on the Windows drive) is info, and low when that drive is 85%
   full or more (`full_pct`).
 - NET-003 (latency and packet loss) is judged on the monitor's last 7 days of pings
   when there are any: a device is reported when it was poor for at least 7 of the last
-  168 hours (`poor_hours_per_week`), with its worst hour and whether the last 3 days
+  168 hours (`poor_hours_per_week`; scaled down for less history, at least 3), with
+  its worst hour and whether the last 3 days
   were better or worse. One bad minute in the scan's test no longer decides it; without
   the monitor the test is used as before.
 - SYS-001 also reports when Blue Iris's location is more than 50 km (`max_km`) from the
   location given in `bidoctor setup`.
 ### Fixed
+- From the review of 0.5 (fixed before release): API-005 no longer joins two outages
+  into one after a monitor restart (an outage ends when Blue Iris answers again);
+  API-005 and STO-005 are "Not checked" without the monitor's Blue Iris data; SYS-006
+  does not call Blue Iris a program when the service could not be read, and does not
+  judge recovery actions it could not read; SEC-007 keeps only known ban reasons; the
+  "every camera at the same moment" line leaves out the minutes around a Blue Iris
+  start.
 - `bidoctor scan` said API-005, STO-005 and SYS-007 were not checked ("the monitor is not
   installed") on a PC with the monitor, and `scan --json` reported them as not evaluated.
   The checks themselves ran; the summary was printed after the monitor's data was closed.

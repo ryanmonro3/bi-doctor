@@ -23,6 +23,7 @@ from bidoctor.rules.storage import bi_folder_used_mb
 #   api_attempt a live API result, even a failed one
 #   api         a successful Blue Iris login
 #   api_cameras a valid camera list from Blue Iris
+#   monitor_api the monitor's data from Blue Iris's web API (needs a saved Blue Iris user)
 #   recordings  a listing of the recording folders
 #   storage_used Blue Iris's own "used" figure per folder (live status, or the monitor)
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
@@ -37,7 +38,7 @@ RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "SEC-002": ("sysinfo",), "SEC-003": ("sysinfo",), "STO-002": ("sysinfo",),
     "STO-003": ("sysinfo",), "SYS-001": ("sysinfo",), "SYS-002": ("sysinfo",),
     "SYS-003": ("sysinfo",), "SYS-005": ("sysinfo",), "SYS-006": ("sysinfo",),
-    "API-005": ("monitor",), "STO-005": ("monitor",), "SYS-007": ("monitor",),
+    "API-005": ("monitor_api",), "STO-005": ("monitor_api",), "SYS-007": ("monitor",),
     "STO-006": ("recordings",), "DB-003": ("recordings", "storage_used"),
     "NET-003": ("ping_data",), "NET-004": ("probes",),
     "API-001": ("api_cameras",), "API-002": ("api_cameras",), "API-003": ("api",),
@@ -56,6 +57,8 @@ INPUT_REASON = {
     "probes": "there are no network results",
     "ping_data": "there are no network results and no ping history from the monitor",
     "monitor": "the monitor is not installed, or has not recorded anything yet",
+    "monitor_api": "the monitor has no data from Blue Iris's web API in the last day (no "
+    "saved Blue Iris user, or the monitor is not installed)",
     "recordings": "the recording folders could not be listed",
     "storage_used": "there is no storage figure from Blue Iris (no saved user, and no monitor)",
     "api_attempt": "there is no live data from Blue Iris (no saved user, or no recent poll)",
@@ -67,6 +70,15 @@ INPUT_REASON = {
 def _has_history(ctx: Context) -> bool:
     try:
         return ctx.store is not None and bool(ctx.store.latest_sample_ts())
+    except Exception:  # noqa: BLE001 - a store that cannot be read has no history
+        return False
+
+
+def _has_api_history(ctx: Context) -> bool:
+    """An api sample within a day of the store's newest sample."""
+    try:
+        latest = ctx.store.latest_sample_ts() if ctx.store is not None else None
+        return bool(latest) and ctx.store.has_source_since("api", latest - 86400)
     except Exception:  # noqa: BLE001 - a store that cannot be read has no history
         return False
 
@@ -83,6 +95,7 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
         "probes": bool(ctx.probes),
         "ping_data": bool(ctx.probes) or _has_history(ctx),
         "monitor": _has_history(ctx),
+        "monitor_api": _has_api_history(ctx),
         "recordings": bool(ctx.recordings and any(f.complete for f in ctx.recordings.folders)),
         "storage_used": bool(bi_folder_used_mb(ctx)),
         "api_attempt": snap is not None,

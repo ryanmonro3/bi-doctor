@@ -123,7 +123,7 @@ def ai_lost_gpu(ctx: Context):
     items = recent_items(ctx, ctx.logs.ai_gpu)
     lost = [i for i in items if i.kind == "gpu_lost"]
     fallback = [i for i in items if i.kind == "cpu_fallback"]
-    if not lost and not fallback:
+    if not lost:
         return
     last = items[-1]
     starts_after = [t for t in ctx.logs.starts if t > last.time]
@@ -134,8 +134,7 @@ def ai_lost_gpu(ctx: Context):
         Severity.MEDIUM if on_cpu else Severity.LOW,
         "Blue Iris's AI lost the graphics processor"
         + (f" ({gpu})" if gpu else "")
-        + f" {plural(len(lost), 'time') if lost else ''} in the last 30 days and fell back to the "
-        "processor"
+        + f" {plural(len(lost), 'time')} in the last 30 days and fell back to the processor"
         + (
             ", and it has not started again since: AI checks are slower and the processor "
             "busier until Blue Iris restarts."

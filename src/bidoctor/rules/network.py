@@ -68,7 +68,7 @@ def frequent_loss(ctx: Context):
                 "should almost never drop, so this points at the cable, the switch port or "
                 "power over Ethernet."
             )
-        yield make(
+        f = make(
             "NET-001",
             sev,
             text,
@@ -80,6 +80,9 @@ def frequent_loss(ctx: Context):
             fix=WIRED_FIX if link == "wired" else WIFI_FIX,
             subject=name,
         )
+        if link == "wired" and rate < low:
+            f.scope = "NET-005"  # what NET-005 reported; a moved NET-005 mute covers it
+        yield f
 
 
 @dataclass
@@ -313,6 +316,7 @@ PING_THRESHOLDS = {
 }  # fmt: skip
 HISTORY_DAYS = 7
 HISTORY_MIN_HOURS = 24  # hours of ping history needed before it is used
+MIN_POOR_HOURS = 3  # with less than a week of history, the limit scales down to this
 RECENT_DAYS = 3  # trend: the last 3 days against the days before
 
 
@@ -413,7 +417,7 @@ def ping_quality(ctx: Context):
         hist = ping_history(ctx, key) if key else None
         if hist is not None:
             scaled = need * hist.hours / (HISTORY_DAYS * 24)
-            if len(hist.poor) < max(scaled, 1):
+            if len(hist.poor) < max(scaled, MIN_POOR_HOURS):
                 continue
             when, loss, p95 = hist.worst
             sev = Severity.HIGH if _high(ctx, loss, p95) else Severity.MEDIUM
@@ -421,7 +425,7 @@ def ping_quality(ctx: Context):
 
             from bidoctor.core import timefmt
 
-            at = datetime.fromtimestamp(when)
+            at = datetime.fromtimestamp(when, ctx.tz)
             yield make(
                 "NET-003",
                 sev,
@@ -520,6 +524,8 @@ def summary(ctx: Context) -> list[str]:
         times[c.short_name] = [t.timestamp() for t in losses]
     lines = [
         triage.link_line(rates),
-        triage.same_moment_line(triage.same_moments(times, len(cameras))),
+        triage.same_moment_line(
+            triage.same_moments(times, len(cameras), [t.timestamp() for t in ctx.logs.starts])
+        ),
     ]
     return [x for x in lines if x]

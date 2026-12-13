@@ -104,10 +104,26 @@ class Ban:
 
     time: datetime
     where: str  # "this PC", "local network", "outside" or "unknown"
-    reason: str  # Blue Iris's reason, without the address
+    reason: str  # one of a few known reasons (_ban_reason); never Blue Iris's own text
 
 
 _BAN = re.compile(r"^Banning\s+\[?([0-9A-Fa-f.:]+)\]?\s*:?\s*(.*)$")
+# Ban reasons kept (from users' reports); anything else is "another reason", so that
+# nothing Blue Iris adds to the line (a user name, a URL) is kept.
+_BAN_REASONS = (
+    ("bad url", "bad URL match"),
+    ("invalid protocol", "invalid protocol"),
+    ("login", "failed logins"),
+    ("auth", "failed logins"),
+    ("password", "failed logins"),
+)
+
+
+def _ban_reason(text: str) -> str:
+    low = text.lower()
+    if not low.strip(" ."):
+        return "no reason given"
+    return next((label for word, label in _BAN_REASONS if word in low), "another reason")
 
 
 @dataclass
@@ -224,8 +240,7 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
         elif msg.startswith("Banning"):
             m = _BAN.match(msg)
             if m:
-                reason = re.sub(r"\d+", "#", m.group(2)).strip(" .")[:60] or "no reason given"
-                s.bans.append(Ban(e.time, classify_address(m.group(1)), reason))
+                s.bans.append(Ban(e.time, classify_address(m.group(1)), _ban_reason(m.group(2))))
         elif msg.startswith("[") and ("]: Login" in msg or "]: AuthFailed" in msg):
             m = _ADDR.match(msg)
             where = classify_address(m.group(1)) if m else "unknown"

@@ -41,12 +41,23 @@ def firewall_public(ctx: Context):
     """Judged on the network the PC is on now (0.5): a rule that allows Blue Iris on Public
     networks matters when Windows treats this network as Public; and on a Public network,
     no rule letting Blue Iris in is the problem users actually meet (phones, UI3)."""
-    rules = sysinfo_section(ctx, "firewall_rules") or []
+    section = sysinfo_section(ctx, "firewall_rules")  # None: could not be read
+    rules = section or []
     allow = [r for r in rules if str(r.get("action")).lower() == "allow"]
     public = [r for r in allow if any(p in str(r.get("profile", "")) for p in ("Public", "Any"))]
     profiles = sysinfo_section(ctx, "network_profiles")
-    known = isinstance(profiles, list) and bool(profiles)
-    on_public = known and any(str(p.get("category")) == "Public" for p in profiles)
+    # Only the PC's own network cards: a VPN or virtual adapter marked Public is not the
+    # network the cameras and phones are on. Without the adapter list, every profile.
+    physical = {str(a.get("name")) for a in sysinfo_section(ctx, "adapters") or []}
+    profiles = [p for p in profiles or [] if not physical or str(p.get("interface")) in physical]
+    known = bool(profiles)
+    public_nets = [p for p in profiles if str(p.get("category")) == "Public"]
+    on_public = bool(public_nets)
+    fw = {
+        str(p.get("name")): p.get("enabled")
+        for p in sysinfo_section(ctx, "firewall_profiles") or []
+    }
+    public_fw_off = fw.get("Public") is False
     evidence = list(
         dict.fromkeys(
             f"{r.get('name')}: {r.get('profile')}, "
@@ -77,14 +88,17 @@ def firewall_public(ctx: Context):
                 "Blue Iris rules to the Private profile.",
             ],
         )
-    elif on_public and rules is not None and not public:
+    elif on_public and section is not None and not public and not public_fw_off:
+        nets = ", ".join(
+            sorted({str(p.get("interface")) for p in public_nets if p.get("interface")})
+        )
         yield make(
             "SEC-002",
             Severity.LOW,
             "Windows treats the network this PC is on as Public, and no firewall rule lets "
             "Blue Iris in on Public networks: phones, other PCs and UI3 on this network may "
             "not reach Blue Iris.",
-            evidence=["Network profile: Public"]
+            evidence=["Network profile: Public" + (f" ({nets})" if nets else "")]
             + (
                 [f"Blue Iris rules: {len(allow)} for other profiles only"]
                 if allow

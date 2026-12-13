@@ -50,6 +50,9 @@ class Finding:
     muted: bool = False
     muted_until: date | None = None
     mute_reason: str = ""
+    # Which case of its check this is, for mutes moved from a retired check (a NET-005
+    # mute covers only NET-001's "wired camera, a few losses a day"). Not in reports.
+    scope: str = ""
 
     @property
     def docs(self) -> str:
@@ -66,6 +69,7 @@ class Finding:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        d.pop("scope")
         d["key"] = self.key
         d["severity"] = self.severity.label
         d["muted_until"] = self.muted_until.isoformat() if self.muted_until else None
@@ -268,6 +272,9 @@ def _apply_mute(f: Finding, rules_cfg: dict, today: date) -> None:
         s = rules_cfg.get(key)
         if s is None or s.muted is None:
             continue
+        moved = s.extra.get("moved_from")
+        if moved and f.scope != moved:
+            continue  # the retired check's mute covers only its own case
         if s.is_muted(today):
             f.muted, f.muted_until, f.mute_reason = True, s.muted_until, s.reason
             return

@@ -162,7 +162,9 @@ def _rules_from(data: Any) -> dict[str, RuleSetting]:
         new = _moved(key)
         setting = out.pop(key)
         if new not in out:  # an entry already made for the new check wins
-            out[new] = RuleSetting.from_dict(new, setting.to_dict())
+            moved = RuleSetting.from_dict(new, setting.to_dict())
+            moved.extra["moved_from"] = key.partition("@")[0]
+            out[new] = moved
     return out
 
 

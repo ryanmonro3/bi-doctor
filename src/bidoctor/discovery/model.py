@@ -241,11 +241,11 @@ def _clip_cut(t: Tree) -> tuple[float | None, float | None]:
     numbered = sorted(
         (n, sub) for key, sub in clips["keys"].items() if (n := _int(key)) is not None
     )
-    for src in [clips] + [sub for _, sub in numbered]:
-        gb, secs = _int(value(src, "groupgb")), _int(value(src, "breaktime"))
-        if gb or secs:
-            return (gb / 10 if gb else None), (secs / 3600 if secs else None)
-    return None, None
+    gb = secs = None
+    for src in [clips] + [sub for _, sub in numbered]:  # each value from the first that has it
+        gb = gb or _int(value(src, "groupgb"))
+        secs = secs or _int(value(src, "breaktime"))
+    return (gb / 10 if gb else None), (secs / 3600 if secs else None)
 
 
 def camera_from_tree(name: str, t: Tree) -> Camera:

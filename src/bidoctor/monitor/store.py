@@ -662,6 +662,15 @@ class Store:
     def latest_sample_ts(self) -> int | None:
         return self.db.execute("SELECT MAX(ts) FROM samples").fetchone()[0]
 
+    def has_source_since(self, source: str, since: int) -> bool:
+        """Whether ``source`` (ping, api, perf...) has a sample at or after ``since``."""
+        row = self.db.execute(
+            "SELECT 1 FROM samples x JOIN series s ON s.id = x.series_id "
+            "WHERE s.source = ? AND x.ts >= ? LIMIT 1",
+            (source, since),
+        ).fetchone()
+        return row is not None
+
     def series_list(self) -> list[Series]:
         """Every series the store knows, by source, subject and metric."""
         rows = self.db.execute(

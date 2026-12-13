@@ -208,6 +208,7 @@ def build_daily(
                 for c in cameras
             },
             len(cameras),
+            [e.ts for k in ("bi_started", "bi_restarted_after_crash") for e in by_kind.get(k, [])],
         ),  # fmt: skip
         "devices": devices,
         "crashes": crashes,

@@ -187,20 +187,28 @@ def not_a_service(ctx: Context):
     if not ctx.bi:
         return
     svc = sysinfo_section(ctx, "service")
-    if not isinstance(svc, dict) and ctx.bi.runs_as_service is None:
+    # The section ran and found no service for BlueIris.exe (None), or it is missing or
+    # failed (absent, or an error object): only the first says anything.
+    no_service = "service" in ctx.sysinfo and ctx.sysinfo["service"] is None
+    program = ctx.bi.runs_as_service is False or (no_service and ctx.bi.runs_as_service is not True)
+    if not program and not isinstance(svc, dict):
         return  # cannot tell
     from bidoctor.rules.stability import _recent_crashes
 
     crashes = len(_recent_crashes(ctx))
     crashed = f"Blue Iris crashed {plural(crashes, 'time')} in the last 30 days." if crashes else ""
-    if not isinstance(svc, dict) or ctx.bi.runs_as_service is False:
+    if program:
         yield make(
             "SYS-006",
             Severity.MEDIUM if crashes else Severity.LOW,
             "Blue Iris runs as a program, not a Windows service: it does not start until "
             "someone signs in, stops when they sign out, and nothing restarts it after a "
             f"crash. {crashed}".strip(),
-            evidence=["Blue Iris setting: run as a service is off"]
+            evidence=[
+                "Blue Iris setting: run as a service is off"
+                if ctx.bi.runs_as_service is False
+                else "No Windows service runs BlueIris.exe"
+            ]
             + ([crashed] if crashed else []),
             fix=[
                 "In Blue Iris, Settings > Startup: tick 'Run as a Windows service'. Give the "

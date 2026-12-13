@@ -32,7 +32,7 @@ Written next to `findings.html` in every scan folder.
 | `findings[]` | See below |
 | `rule_errors[]` | `rule_id`, `error` for any check that crashed |
 | `probes[]` | Network test per device (address, loss, latency percentiles, port checks) |
-| `api` | Live Blue Iris status, or `null` when no Blue Iris user is saved |
+| `api` | Live Blue Iris status, or `null` when no Blue Iris user is saved. Its `status` has the status fields bi-doctor reads and, since 0.5, `folders` (`name`, `used`, `age`, `size`) and `disks` (`disk`, `free`, `allocated`, `used`, `total`) |
 | `log` | Log files read and the time span covered |
 | `notes[]` | Things the scan could not do, in plain words |
 
@@ -174,7 +174,7 @@ possible.
 | `retention_days` | Monitor: days of per-minute data to keep, 7–365 (default 30). Hourly summaries are kept for a year |
 | `clock` | How times are shown in reports, findings and the dashboard: `24h` (14:05, the default) or `12h` (2:05 PM). Files meant for programs (JSON, folder names, logs) always use 24 hours |
 | `setup_done` | `true` after `bidoctor setup` has run |
-| `rules` | Per check ID or finding key: `enabled`, `muted`, `muted_until` (date), `reason`, `thresholds`. See [settings.md](settings.md). Missing means no changes |
+| `rules` | Per check ID or finding key: `enabled`, `muted`, `muted_until` (date), `reason`, `thresholds`; `moved_from` on a mute moved from a retired check (it covers only that check's case). See [settings.md](settings.md). Missing means no changes |
 
 Number settings outside their range are clamped to the nearest limit. Unreadable
 values use the default.

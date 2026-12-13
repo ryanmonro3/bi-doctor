@@ -177,8 +177,10 @@ Try-Section 'service' {
     $s = Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'BlueIris\.exe' } | Select-Object -First 1
     if ($s) {
         # Recovery actions: whether Windows restarts the service after it fails.
+        # Unknown ($null) when sc.exe could not read them (no administrator rights).
         $failure = (& sc.exe qfailure $s.Name 2>$null) -join ' '
-        [ordered]@{ name = $s.Name; state = $s.State; start = $s.StartMode; account = $s.StartName; restarts = ($failure -match 'RESTART') }
+        $restarts = if ($LASTEXITCODE -eq 0 -and $failure) { $failure -match 'RESTART' } else { $null }
+        [ordered]@{ name = $s.Name; state = $s.State; start = $s.StartMode; account = $s.StartName; restarts = $restarts }
     } else { $null }
 }
 # What is left of Blue Iris 5 after an upgrade to 6: folders, services, firewall rules,

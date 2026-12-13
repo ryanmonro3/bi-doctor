@@ -365,7 +365,7 @@ def size_cut_gaps(ctx: Context):
     if recs is None or not ctx.bi:
         return
     gap_min = ctx.threshold("STO-006", "gap_seconds")
-    files = recs.by_camera()
+    files = recs.by_camera(complete_only=True)
     since = recs.listed_at - 7 * 86400
     for cam in ctx.bi.cameras:
         if not cam.cut_gb:
@@ -387,7 +387,9 @@ def size_cut_gaps(ctx: Context):
         secs = [g for _, g in gaps]
         last = datetime.fromtimestamp(gaps[-1][0], ctx.tz)
         time_limit = f"{cam.cut_hours:g} hours" if cam.cut_hours else "the time limit"
-        suggest = rate * (cam.cut_hours or 1) * 1.25
+        raise_to = (
+            f" to about {rate * cam.cut_hours * 1.25:.0f} GB" if cam.cut_hours else ""
+        )  # fmt: skip
         yield make(
             "STO-006",
             Severity.MEDIUM if len(gaps) >= 7 else Severity.LOW,
@@ -405,7 +407,7 @@ def size_cut_gaps(ctx: Context):
             ],
             fix=[
                 f"Raise the size in the camera's Record settings (\"Combine or cut video "
-                f'each") to about {suggest:.0f} GB, so the time limit cuts first.',
+                f'each"){raise_to}, so the time limit cuts first.',
                 "Or lower the time limit so each cut comes at a set hour.",
             ],
             subject=cam.name,

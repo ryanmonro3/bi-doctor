@@ -18,7 +18,8 @@ service. Nothing it reads or writes is sent anywhere.
   (folders, services, firewall rules, tasks).
 * **The recording folders' file list**: the names, sizes and times of the recording
   files in Blue Iris's storage folders, to find gaps where recordings are cut and files
-  Blue Iris no longer counts. No recording is opened.
+  Blue Iris no longer counts. No recording is opened. The monitor lists them every 6
+  hours.
 * **The network**: it pings each camera, the router and one internet address
   (`1.1.1.1` by default; change `internet_target` in `config.json`), and checks
   that each camera's stream port accepts a connection.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from bidoctor.monitor.summary import percentile
@@ -311,16 +312,32 @@ def web_server_outages(ctx: Context):
         s.ts // 60 * 60
         for s in store.samples("cpu_pct", "process:blueiris", since, now + 60, source="perf")
     }
-    stretches, start = [], None
+    # Minutes in which Blue Iris answered the monitor. An outage ends at the first of them
+    # after it started, even when its "back" event is missing (the monitor restarted
+    # during the outage and forgot it); a later outage then starts on its own.
+    answered = store.sample_minutes(since, now + 60, source="api")
+
+    def first_answer(after: int) -> int | None:
+        i = bisect_right(answered, after // 60 * 60)
+        return answered[i] if i < len(answered) else None
+
+    stretches, start, ongoing = [], None, None
     for ts, what in marks:
+        if start is not None:
+            ans = first_answer(start)
+            if ans is not None and ans <= ts:
+                stretches.append((start, ans))
+                start = None
+            elif what == "up":
+                stretches.append((start, ts))
+                start = None
+                continue
         if what == "down" and start is None:
             start = ts
-        elif what == "up" and start is not None:
-            stretches.append((start, ts))
-            start = None
-    ongoing = start
-    if ongoing is not None:
-        stretches.append((ongoing, now))
+    if start is not None:
+        ans = first_answer(start)
+        stretches.append((start, ans if ans is not None else now))
+        ongoing = start if ans is None else None
 
     def bi_ran(a: int, b: int) -> bool:
         minutes = range(a // 60 * 60, b, 60)
@@ -345,8 +362,8 @@ def web_server_outages(ctx: Context):
         + " Remote viewing, UI3 and apps stop while it is down.",
         evidence=[
             f"Longest: {longest / 60:.0f} minutes; in total {sum(b - a for a, b in real) / 60:.0f}",
-            "Last: " + timefmt.stamp(datetime.fromtimestamp(real[-1][0])),
-            "From the monitor, which asks Blue Iris every 15 seconds",
+            "Last: " + timefmt.stamp(datetime.fromtimestamp(real[-1][0], ctx.tz)),
+            "From the monitor's polls of Blue Iris's web server",
         ],
         fix=[
             "Check Blue Iris's log for the web server (Status > Log) and whether it banned "

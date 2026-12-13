@@ -20,7 +20,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 VIDEO = (".bvr", ".mp4", ".mkv", ".avi")
-MAX_FILES = 300_000  # per scan; a folder cut short is marked incomplete
+MAX_FILES = 300_000  # per folder; a folder cut short is marked incomplete
+MAX_SECONDS = 120.0  # for the whole listing (a slow network share); the rest is incomplete
 KEEP_DAYS = 8  # files kept with their times (older ones are only counted)
 _NAME = re.compile(r"^(?P<cam>.+?)\.(?P<ts>\d{8}_\d{6})(?P<z>Z?)\.", re.IGNORECASE)
 
@@ -40,7 +41,7 @@ class FolderListing:
     path: str
     files: int = 0  # recording files
     bytes: int = 0
-    complete: bool = True  # False when the listing failed or stopped at MAX_FILES
+    complete: bool = True  # False when the listing failed or stopped (MAX_FILES, MAX_SECONDS)
     recent: list[RecFile] = field(default_factory=list)
 
 
@@ -49,11 +50,14 @@ class Recordings:
     folders: list[FolderListing]
     listed_at: float
 
-    def by_camera(self) -> dict[str, list[RecFile]]:
+    def by_camera(self, complete_only: bool = False) -> dict[str, list[RecFile]]:
         """Recent files per camera short name (lower case), oldest first; a file seen in
-        two folders (moved while listing) once."""
+        two folders (moved while listing) once. ``complete_only``: leave out folders whose
+        listing stopped early (a missing file would look like a gap)."""
         out: dict[str, dict[str, RecFile]] = {}
         for f in self.folders:
+            if complete_only and not f.complete:
+                continue
             for r in f.recent:
                 out.setdefault(r.camera.lower(), {})[r.name.lower()] = r
         return {k: sorted(v.values(), key=lambda r: r.start) for k, v in out.items()}
@@ -75,39 +79,56 @@ def parse_name(name: str) -> tuple[str, float] | None:
     return m.group("cam"), start
 
 
-def _walk(path: str) -> Iterable[os.DirEntry]:
+def _norm(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _walk(path: str, skip: set[str]) -> Iterable[os.DirEntry]:
+    """Files under ``path``, not going into the folders in ``skip`` (other storage
+    folders inside this one, listed on their own)."""
     stack = [path]
     while stack:
         with os.scandir(stack.pop()) as it:
             for e in it:
                 if e.is_dir(follow_symlinks=False):
-                    stack.append(e.path)
+                    if _norm(e.path) not in skip:
+                        stack.append(e.path)
                 elif e.is_file(follow_symlinks=False):
                     yield e
 
 
-def list_folders(storage, now: float | None = None, max_files: int = MAX_FILES) -> Recordings:
+def list_folders(
+    storage,
+    now: float | None = None,
+    max_files: int = MAX_FILES,
+    max_seconds: float = MAX_SECONDS,
+    clock=time.monotonic,
+) -> Recordings:
     """List the recording files in each storage folder that has an absolute path on this
-    PC. A path shared by two folders is listed once."""
+    PC. A path shared by two folders is listed once; a folder inside another one is
+    listed only as itself."""
     now = time.time() if now is None else now
     keep_after = now - KEEP_DAYS * 86400
+    paths = [f.path for f in storage if f.path and os.path.isabs(f.path)]
+    roots = {_norm(p) for p in paths}
     seen_paths: set[str] = set()
-    budget = max_files
+    deadline = clock() + max_seconds
     out = []
     for f in storage:
         path = f.path
         if not path or not os.path.isabs(path) or not os.path.isdir(path):
             continue
-        norm = os.path.normcase(os.path.abspath(path))
+        norm = _norm(path)
         if norm in seen_paths:
             continue
         seen_paths.add(norm)
         listing = FolderListing(f.name, path)
+        budget = max_files
         try:
-            for e in _walk(path):
+            for e in _walk(path, roots - {norm}):
                 if not e.name.lower().endswith(VIDEO):
                     continue
-                if budget <= 0:
+                if budget <= 0 or clock() > deadline:
                     listing.complete = False
                     break
                 budget -= 1
