@@ -45,6 +45,7 @@ anything. Nothing here needs a camera login.
 | Blue Iris 5 leftovers | No old Blue Iris services, scheduled tasks or folders after an upgrade | Windows services, tasks, folders | Measured | Verified |
 | AI model and GPU | AI checks finish quickly; the model suits the GPU | Registry `AI\primarymodel`, `AI\gpuname`; log AI times | Measured | Built in 0.2 (AI-001) for speed; model advice needs evidence |
 | AI keeps the GPU | The AI does not lose the GPU and fall back to the processor | Log `GPU lost during analysis`, `unavailable, using CPU` (seen in November 2026) | Measured | Built (AI-003) |
+| External AI server | A separate AI server (such as CodeProject.AI) answers Blue Iris | Log `AI: not responding` from cameras; `CodeProject.AI: is online` (both seen in July 2026). The registry's `deepstack_*` values stay set after a move to the built-in AI, so they do not tell which is in use | Measured | Built (AI-004), from the log only |
 
 ## Storage and database
 
@@ -57,6 +58,9 @@ anything. Nothing here needs a camera login.
 | Retention | Recordings are kept as long as the folder limits intend | API `status.folders` age; log `Delete: over quota` | Measured | Verified |
 | Database health | Blue Iris can add clips to its database | Log `AddToBIDB failed`, `live.sem stuck`, `could not obtain exclusive DB access` | Measured | Built in 0.2 (DB-001) |
 | Nightly compaction | Compaction (2 am by default) finishes quickly; recording pauses while it runs | Log `DBCompact: started` and `DBCompact: OK` (about 0.6 s a night on the test PC) | Guide, measured | Built (DB-002) |
+| Clip cutting | No gap in the recording where Blue Iris cuts it at the size limit | Registry `Clips\groupgb` (tenths of a GB: 40 = 4.0 GB; files stop at 3.91 GiB) and `breaktime` (seconds), also in the profile subkeys `Clips\1`–`7`; the recording files' names (start) and last write times (end) | Forum reports, measured (no gap on the test PC: the next file starts 0.5 s before the last ends) | Built (STO-006) |
+| Files Blue Iris counts | Every recording file in a folder is in Blue Iris's database | Folder listing (sizes only) against API `status.folders` `used` (899.7 GB of files, 899.4 GB counted on the test PC) | Measured | Built (DB-003) |
+| Schedule and pause | No schedule, profile or pause turns recording off unnoticed | Registry `Options\use_schedule` (0 on the test PC), `Options\schedules`, per-camera `active`, `pausebits`; no profile, schedule or pause lines in five months of logs | Forum reports | Needs evidence (the test PC uses no schedule) |
 
 ## Web server and security
 

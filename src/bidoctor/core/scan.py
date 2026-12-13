@@ -15,7 +15,7 @@ from bidoctor.build import build_info
 from bidoctor.core import config as config_mod
 from bidoctor.core.paths import Paths
 from bidoctor.core.probe import ProbeResult, Target, probe
-from bidoctor.discovery import bilog, events, model, registry, sysinfo, winver
+from bidoctor.discovery import bilog, events, model, recordings, registry, sysinfo, winver
 from bidoctor.rules.coverage import coverage
 from bidoctor.rules.engine import Context, Finding, RuleError, Severity, run_rules
 
@@ -40,6 +40,7 @@ class ScanInputs:
     use_api: bool = True
     probes: list[ProbeResult] | None = None  # the monitor's ping data, instead of a test
     store: Any = None  # the monitor's store, read-only
+    recordings: Any = None  # a Recordings listing (tests); live scans list the folders
 
 
 @dataclass
@@ -176,6 +177,14 @@ def run_scan(
         except OSError as exc:
             notes.append(f"Network test unavailable: {exc}")
 
+    recs = inputs.recordings
+    if recs is None and inputs.tree is None:
+        say("Listing recording files")
+        try:
+            recs = recordings.list_folders(bi.storage)
+        except OSError as exc:
+            notes.append(f"Recording folders could not be listed: {exc}")
+
     api = inputs.api
     if api is None and inputs.use_api and inputs.tree is None:
         api = _live_api(bi, paths, say, notes)
@@ -191,6 +200,7 @@ def run_scan(
         tz=inputs.tz,
         api=api,
         store=inputs.store,
+        recordings=recs,
     )
     say("Checking for problems")
     notes.extend(rule_config_notes(cfg))

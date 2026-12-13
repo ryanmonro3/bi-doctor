@@ -133,16 +133,16 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 
 ## ✅ What it checks
 
-**45 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
+**48 checks in eight areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
 | Area | Checks |
 |---|---|
 | 📷 **Camera setup** | Main and sub streams, watchdog timeout for the active profile, duplicate cameras |
 | 🌐 **Network** | Dropouts per camera, dropouts that cluster at certain times of day, latency and packet loss, unreachable devices, a lower limit for wired cameras; a summary line when the losses are on the Wi-Fi links or every camera dropped at once |
 | 💥 **Stability** | Blue Iris crashes and whether they repeat at the same place, crashes that follow a camera's stream dropping, decoder and recording errors, hardware errors and graphics driver resets, unexpected shutdowns, low memory, crash dumps |
-| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors, days until a drive is full, folders that keep less than their age limit, slow nightly database compaction |
+| 💾 **Storage** | Storage limits versus drive size, recordings on the Windows drive, disk health, database write errors, days until a drive is full, folders that keep less than their age limit, slow nightly database compaction, gaps in the recording where clips are cut by size, recording files Blue Iris no longer counts |
 | 🔒 **Security** | Web server exposure and HTTPS, failed web logins, firewall profiles, remote administration, out-of-date Blue Iris, a local address banned by Blue Iris |
-| 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI, the AI losing the graphics processor |
+| 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI, the AI losing the graphics processor, an AI server (such as CodeProject.AI) that does not respond |
 | 🖥️ **System** | Location, sleep, antivirus exclusions, log saving, Blue Iris 5 leftovers, Blue Iris not running as a service, the bi-doctor monitor not recording |
 | 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses, the web server stopping while Blue Iris runs |
 

@@ -16,6 +16,9 @@ service. Nothing it reads or writes is sent anywhere.
   Private or Domain; not its name), Defender exclusions, time zone, the Blue Iris
   service's start and recovery settings, and what is left of a Blue Iris 5 install
   (folders, services, firewall rules, tasks).
+* **The recording folders' file list**: the names, sizes and times of the recording
+  files in Blue Iris's storage folders, to find gaps where recordings are cut and files
+  Blue Iris no longer counts. No recording is opened.
 * **The network**: it pings each camera, the router and one internet address
   (`1.1.1.1` by default; change `internet_target` in `config.json`), and checks
   that each camera's stream port accepts a connection.

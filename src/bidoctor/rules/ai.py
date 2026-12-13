@@ -1,7 +1,9 @@
-"""Rules about Blue Iris's built-in AI, from the Blue Iris log.
+"""Rules about Blue Iris's AI, from the Blue Iris log.
 
-Only the local AI is covered. The registry's ``AI\\deepstack_*`` values belong to an
-old remote AI server setting and are never used or shown.
+AI-001 to AI-003 read the AI's own lines; AI-004 the lines about an AI server that does
+not respond (a separate server such as CodeProject.AI). The registry's
+``AI\\deepstack_*`` values stay set after a move to the built-in AI (seen on the test PC),
+so they do not tell which one is in use; they are never used or shown.
 """
 
 from __future__ import annotations
@@ -91,7 +93,8 @@ def slow_ai(ctx: Context):
 def ai_errors(ctx: Context):
     if not ctx.logs or not ctx.logs.last:
         return
-    items = recent_items(ctx, ctx.logs.ai_errors)
+    # An AI that did not respond is AI-004's.
+    items = [i for i in recent_items(ctx, ctx.logs.ai_errors) if i.kind != "not_responding"]
     if not items:
         return
     ongoing = ctx.logs.last - items[-1].time <= timedelta(days=1)
@@ -151,4 +154,42 @@ def ai_lost_gpu(ctx: Context):
             "If it keeps happening, compare AI times on the dashboard (AI section) and see AI-001.",
         ],
         subject=gpu or None,
+    )
+
+
+@rule("AI-004", "Blue Iris's AI server did not respond", CAT)
+def ai_server_not_responding(ctx: Context):
+    """Blue Iris logs "AI: not responding" on a camera when its AI did not answer, which
+    usually means a separate AI server (CodeProject.AI) is stopped, restarting or
+    overloaded. Seen on the test PC in July 2026, with CodeProject.AI."""
+    if not ctx.logs or not ctx.logs.last:
+        return
+    items = [i for i in recent_items(ctx, ctx.logs.ai_errors) if i.kind == "not_responding"]
+    if not items:
+        return
+    start = ctx.logs.last - timedelta(days=30)
+    online = [(t, n) for t, n in ctx.logs.ai_servers if t >= start]
+    name = (online or ctx.logs.ai_servers or [(None, "")])[-1][1]
+    ongoing = ctx.logs.last - items[-1].time <= timedelta(days=1)
+    cams = sorted({(c.name if (c := ctx.camera_for_log_name(i.obj)) else i.obj) for i in items})
+    ev = [span_line(items), "Cameras: " + ", ".join(cams)]
+    if online:
+        ev.append(f"{name} came online {plural(len(online), 'time')} in the last 30 days "
+                  "(each start or restart of the server)")  # fmt: skip
+    yield make(
+        "AI-004",
+        Severity.MEDIUM if ongoing else Severity.LOW,
+        f"Blue Iris's AI{f' server ({name})' if name else ''} did not respond "
+        f"{plural(len(items), 'time')} in the last 30 days"
+        + (", the latest within the last day" if ongoing else "")
+        + ". Alerts from those moments were not checked by AI.",
+        evidence=ev,
+        fix=[
+            "If Blue Iris uses a separate AI server (such as CodeProject.AI), check that it "
+            "is running, and look at its own log for errors; restart it.",
+            "Check the AI server's address and port in Blue Iris's AI settings.",
+            "If AI checks are also slow (AI-001), the server may be overloaded: use a "
+            "smaller model, or AI on fewer cameras.",
+        ],
+        subject=name or None,
     )

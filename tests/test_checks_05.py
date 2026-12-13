@@ -1,4 +1,5 @@
-"""The checks added in 0.5: SEC-007, SYS-005, SYS-006, SYS-007, API-005, STO-005."""
+"""The checks added in 0.5: SEC-007, SYS-005, SYS-006, SYS-007, API-005, STO-005, AI-003,
+DB-002, AI-004, STO-006 and DB-003."""
 
 import json
 from datetime import timedelta
@@ -234,3 +235,134 @@ def test_db002_slow_or_unfinished_compaction():
     assert f.severity.label == "low" and "longest 2.0 minutes" in f.summary
     (g,) = run(Context(logs=compactions(0.6, None, 0.7)), "DB-002")
     assert g.severity.label == "medium" and "never finished" in g.summary
+
+
+# --- AI-004: the AI server did not respond -----------------------------------------------
+
+
+def test_ai004_ai_server_not_responding_names_the_server():
+    online = ("AI", "CodeProject.AI: is online")
+    lines = [
+        (*online, 60),
+        (*online, 600),
+        ("camA", "AI: not responding", 700),
+        ("camB", "AI: not responding", 28790),
+    ]
+    (f,) = run(Context(logs=log(*lines)), "AI-004")
+    assert f.subject == "CodeProject.AI" and f.severity.label == "medium"
+    assert "did not respond 2 times" in f.summary
+    assert "CodeProject.AI came online 2 times in the last 30 days" in " ".join(f.evidence)
+    assert "Cameras: camA, camB" in f.evidence
+    assert run(Context(logs=log(*lines)), "AI-002") == []  # not counted twice
+    (g,) = run(Context(logs=log(("camA", "AI: not responding", 700))), "AI-004")
+    assert g.subject is None and g.severity.label == "low" and "AI did not respond" in g.summary
+    assert run(Context(logs=log()), "AI-004") == []
+
+
+# --- STO-006 and DB-003: the recording folders ---------------------------------------------
+
+GIB = 2**30
+
+
+def cam_with_cut(short="Deck", clips=None, profile=None):
+    clip_key = {"values": clips or {}, "keys": {"1": {"values": profile or {}, "keys": {}}}}
+    return short, {"values": {"shortname": short, "enabled": 1}, "keys": {"Clips": clip_key}}
+
+
+def test_clip_cut_settings_from_the_camera_or_its_first_profile():
+    bi = bi_with(cam_with_cut("A", clips={"groupgb": 40, "breaktime": 28800}),
+                 cam_with_cut("B", profile={"groupgb": 60, "breaktime": 3600}),
+                 cam_with_cut("C"))  # fmt: skip
+    cut = {c.short_name: (c.cut_gb, c.cut_hours) for c in bi.cameras}
+    assert cut == {"A": (4.0, 8.0), "B": (6.0, 1.0), "C": (None, None)}
+
+
+def listing(files, name="New", total=None, complete=True):
+    from bidoctor.discovery.recordings import FolderListing, Recordings
+
+    f = FolderListing(name, "E:\\New", files=len(files), complete=complete,
+                      bytes=total if total is not None else sum(r.size for r in files),
+                      recent=files)  # fmt: skip
+    return Recordings([f], float(NOW))
+
+
+def deck_files(gap, n=12, hours=2.3, size=int(3.91 * GIB)):
+    from bidoctor.discovery.recordings import RecFile
+
+    out, t = [], NOW - n * hours * 3600 - 3600
+    for i in range(n):
+        end = t + hours * 3600
+        out.append(RecFile("Deck", t, end, size, f"Deck.{i:04d}Z.bvr"))
+        t = end + gap
+    return out
+
+
+def test_sto006_reports_gaps_after_size_cuts_only():
+    bi = bi_with(cam_with_cut("Deck", clips={"groupgb": 40, "breaktime": 28800}))
+    assert run(Context(bi=bi, recordings=listing(deck_files(-0.5))), "STO-006") == []  # test PC
+    (f,) = run(Context(bi=bi, recordings=listing(deck_files(12))), "STO-006")
+    assert f.subject == "Deck" and f.severity.label == "medium"
+    assert "11 gaps in the last 7 days, 12 seconds each" in f.summary
+    assert "fills 4 GB in about 2.3 hours, before 8 hours" in f.summary
+    assert "to about 17 GB" in f.fix[0]
+    small = deck_files(12, size=int(1.5 * GIB))  # cut by time, not size: not this check
+    assert run(Context(bi=bi, recordings=listing(small)), "STO-006") == []
+    assert run(Context(bi=bi, recordings=listing(deck_files(12, n=3))), "STO-006") == []
+
+
+def test_db003_files_blue_iris_does_not_count(store):
+    from bidoctor.api.snapshot import ApiSnapshot
+
+    bi = bi_with(folders=folders(("New", "E:\\New", 900)))
+    recs = listing([], total=int(950 * GIB))
+    api = ApiSnapshot(ok=True, status={"folders": [{"name": "New", "used": 899.4 * 1024}]})
+    (f,) = run(Context(bi=bi, recordings=recs, api=api), "DB-003")
+    assert f.subject == "New" and "about 51 GB of files it does not track" in f.summary
+    same = listing([], total=int(899.7 * GIB))  # the test PC: they agree
+    assert run(Context(bi=bi, recordings=same, api=api), "DB-003") == []
+    assert run(Context(bi=bi, recordings=listing([], total=int(950 * GIB), complete=False),
+                       api=api), "DB-003") == []  # fmt: skip
+    # Without a live answer, the monitor's record of the last hour.
+    s = Series("api", "folder:new", "used_mb", "MB")
+    store.write([Sample(s, NOW - 600, 1, 899.4 * 1024, None, None, None)], [])
+    (g,) = run(ctx_at(store, bi=bi, recordings=recs), "DB-003")
+    assert g.subject == "New"
+
+
+def test_db003_and_sto006_coverage():
+    from bidoctor.rules.coverage import unevaluated
+
+    bi = bi_with(folders=folders(("New", "E:\\New", 900)))
+    missing = unevaluated(Context(bi=bi, recordings=listing([])))
+    assert "DB-003" in missing and "STO-006" not in missing
+    assert "no storage figure" in missing["DB-003"]
+    assert "STO-006" in unevaluated(Context(bi=bi))
+
+
+def test_list_folders_reads_names_sizes_and_times_only(tmp_path):
+    import os
+    from types import SimpleNamespace
+
+    from bidoctor.discovery.recordings import list_folders, parse_name
+
+    new = tmp_path / "New"
+    (new / "sub").mkdir(parents=True)
+    a = new / "Deck.20261210_165437Z.bvr"
+    a.write_bytes(b"x" * 1000)
+    b = new / "sub" / "Gate.20261210_120000.mp4"  # local time, in a subfolder
+    b.write_bytes(b"x" * 500)
+    (new / "Deck.dat").write_bytes(b"x" * 99)  # not a recording
+    old = new / "Deck.20201010_000000Z.bvr"
+    old.write_bytes(b"x" * 10)
+    os.utime(old, (1_600_000_000, 1_600_000_000))
+    now = a.stat().st_mtime + 60
+    storage = [SimpleNamespace(name="New", path=str(new)),
+               SimpleNamespace(name="Same", path=str(new)),  # same path: listed once
+               SimpleNamespace(name="Aux", path=None)]  # fmt: skip
+    recs = list_folders(storage, now=now)
+    (f,) = recs.folders
+    assert (f.name, f.files, f.bytes, f.complete) == ("New", 3, 1510, True)
+    assert sorted(r.name for r in f.recent) == [a.name, b.name]  # old: counted, not kept
+    assert parse_name(a.name) == ("Deck", 1_796_921_677.0)  # 2026-12-10 16:54:37 UTC
+    cut = list_folders(storage, now=now, max_files=2)
+    assert cut.folders[0].complete is False

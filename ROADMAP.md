@@ -72,10 +72,11 @@
 - The monitor watching itself: a finding when it stopped recording or a source failed
   for long
 - From the Blue Iris log: the AI losing the graphics processor (AI-003); a slow
-  nightly database compaction (DB-002)
-- Research on a real PC for: recording turned off by a schedule or pause, clips cut by
-  size, recordings missing from the clip list, external AI
-  servers (CodeProject.AI)
+  nightly database compaction (DB-002); an AI server that does not respond (AI-004)
+- From the recording files: gaps where clips are cut by size (STO-006); files Blue Iris
+  no longer counts (DB-003)
+- Recording turned off by a schedule or pause stays *Needs evidence*: the test PC uses
+  no schedule
 ## 🗓 v0.6 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses, daylight and load effects

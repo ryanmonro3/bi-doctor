@@ -145,6 +145,8 @@ class LogSummary:
     # The built-in AI losing its graphics processor: gpu_lost, cpu_fallback (it now runs
     # on the processor) or other_adapter (another graphics processor); obj: the GPU name.
     ai_gpu: list[LogIssue] = field(default_factory=list)
+    # A separate AI server coming online: (time, name), e.g. "CodeProject.AI".
+    ai_servers: list[tuple[datetime, str]] = field(default_factory=list)
     # Nightly database compaction: (start, seconds), seconds None when it never finished.
     compactions: list[tuple[datetime, float | None]] = field(default_factory=list)
     # Lines per log object (camera short name, App, AI...), and how many of them start
@@ -193,6 +195,8 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
                 s.decoder_issues.append(LogIssue(e.time, e.obj, "out_of_memory"))
         elif msg.startswith(("AI:", "Trigger: Alert canceled")):
             _ai_line(s, ai_seen, e)
+        elif e.obj == "AI" and (m := _AI_SERVER_ONLINE.match(msg)):
+            s.ai_servers.append((e.time, m.group(1)))
         elif e.obj == "AI" and (kind := _gpu_kind(msg)) is not None:
             s.ai_gpu.append(LogIssue(e.time, _gpu_name(msg), kind))
         elif e.obj == "DB" and msg.startswith("DBCompact: started"):
@@ -251,6 +255,9 @@ def summarize(entries: Iterable[LogEntry]) -> LogSummary:
                 )
     return s
 
+
+# "CodeProject.AI: is online" (the test PC, July 2026, when it used CodeProject.AI).
+_AI_SERVER_ONLINE = re.compile(r"^([A-Za-z][\w .-]{1,40}?): is online")
 
 _GPU_NAME = re.compile(
     r"(?:using DirectML: |GPU lost during analysis: |DirectML: )"

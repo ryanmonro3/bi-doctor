@@ -46,11 +46,13 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 |---|---|
 | [DB-001](DB-001.md) | Blue Iris could not write to its database |
 | [DB-002](DB-002.md) | Blue Iris's nightly database compaction is slow |
+| [DB-003](DB-003.md) | Recording files that Blue Iris no longer counts |
 | [STO-001](STO-001.md) | Storage limits are larger than the drive |
 | [STO-002](STO-002.md) | Recordings are on the Windows drive |
 | [STO-003](STO-003.md) | A disk reports a health problem |
 | [STO-004](STO-004.md) | Recording drive is almost full with no size limit |
 | [STO-005](STO-005.md) | Storage will run out, or keeps less than intended |
+| [STO-006](STO-006.md) | Recording gaps where clips are cut by size |
 
 ## 🔒 Security
 
@@ -71,6 +73,7 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [AI-001](AI-001.md) | AI is slow to check alerts |
 | [AI-002](AI-002.md) | Blue Iris's AI reported errors |
 | [AI-003](AI-003.md) | Blue Iris's AI lost the graphics processor |
+| [AI-004](AI-004.md) | Blue Iris's AI server did not respond |
 
 ## 🖥️ System
 

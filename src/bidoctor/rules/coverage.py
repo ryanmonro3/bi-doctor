@@ -11,6 +11,7 @@ from typing import Any
 
 from bidoctor.rules.engine import Context
 from bidoctor.rules.helpers import recent_items
+from bidoctor.rules.storage import bi_folder_used_mb
 
 # Inputs each check needs. A check with any input missing is "not evaluated".
 #   logs        the Blue Iris log files
@@ -22,10 +23,12 @@ from bidoctor.rules.helpers import recent_items
 #   api_attempt a live API result, even a failed one
 #   api         a successful Blue Iris login
 #   api_cameras a valid camera list from Blue Iris
+#   recordings  a listing of the recording folders
+#   storage_used Blue Iris's own "used" figure per folder (live status, or the monitor)
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "AI-001": ("logs", "camera_log", "ai_log"), "AI-002": ("logs", "ai_log"),
     "CAM-003": ("logs", "camera_log"), "DB-001": ("logs",), "DB-002": ("logs",),
-    "AI-003": ("logs",), "LOG-001": ("logs",),
+    "AI-003": ("logs",), "AI-004": ("logs",), "LOG-001": ("logs",),
     "NET-001": ("logs", "camera_log"), "NET-007": ("logs", "camera_log"),
     "SEC-004": ("logs",), "SEC-006": ("logs",), "SEC-007": ("logs",),
     "STB-001": ("history",), "STB-002": ("history",), "STB-003": ("history",),
@@ -35,6 +38,7 @@ RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "STO-003": ("sysinfo",), "SYS-001": ("sysinfo",), "SYS-002": ("sysinfo",),
     "SYS-003": ("sysinfo",), "SYS-005": ("sysinfo",), "SYS-006": ("sysinfo",),
     "API-005": ("monitor",), "STO-005": ("monitor",), "SYS-007": ("monitor",),
+    "STO-006": ("recordings",), "DB-003": ("recordings", "storage_used"),
     "NET-003": ("ping_data",), "NET-004": ("probes",),
     "API-001": ("api_cameras",), "API-002": ("api_cameras",), "API-003": ("api",),
     "API-004": ("api_attempt",),
@@ -45,12 +49,15 @@ INPUT_REASON = {
     "camera_log": "the camera lines in the Blue Iris log are in a format bi-doctor does not "
     "recognise, so finding no stream losses in them proves nothing",
     "ai_log": "the Blue Iris log shows no AI activity in the last 30 days: AI is off, or "
-    "Blue Iris uses a separate AI server, which bi-doctor does not watch yet",
+    "Blue Iris uses a separate AI server, which bi-doctor watches only for not responding "
+    "(AI-004)",
     "history": "the Windows event history could not be read",
     "sysinfo": "the Windows settings could not be read",
     "probes": "there are no network results",
     "ping_data": "there are no network results and no ping history from the monitor",
     "monitor": "the monitor is not installed, or has not recorded anything yet",
+    "recordings": "the recording folders could not be listed",
+    "storage_used": "there is no storage figure from Blue Iris (no saved user, and no monitor)",
     "api_attempt": "there is no live data from Blue Iris (no saved user, or no recent poll)",
     "api": "bi-doctor could not log in to Blue Iris",
     "api_cameras": "Blue Iris did not return a valid camera list",
@@ -76,6 +83,8 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
         "probes": bool(ctx.probes),
         "ping_data": bool(ctx.probes) or _has_history(ctx),
         "monitor": _has_history(ctx),
+        "recordings": bool(ctx.recordings and any(f.complete for f in ctx.recordings.folders)),
+        "storage_used": bool(bi_folder_used_mb(ctx)),
         "api_attempt": snap is not None,
         "api": bool(snap is not None and snap.ok),
         "api_cameras": bool(snap is not None and snap.ok and snap.cameras_ok),

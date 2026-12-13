@@ -23,7 +23,19 @@ All notable changes to this project are documented here. The format follows
   (log lines "GPU lost" and "unavailable, using CPU"); medium until Blue Iris restarts.
 - DB-002: the nightly database compaction took a minute or more, or never finished
   (log `DBCompact: started` and `DBCompact: OK`; `max_seconds`, `high_seconds`).
+- AI-004: Blue Iris's AI server did not respond (log `AI: not responding`), naming the
+  server and how often it came online when the log has lines like `CodeProject.AI: is
+  online`.
+- STO-006: gaps in a camera's recording where Blue Iris cuts it at its size limit
+  ("Combine or cut video each"), measured from the recording files over 7 days
+  (`gap_seconds`, `min_gaps`). Cuts without a gap, as on the test PC, are not reported.
+- DB-003: a storage folder holding more recordings than Blue Iris counts for it (files
+  not in its database), from the folder listing against Blue Iris's own figure
+  (`min_gb`, `min_pct`).
+- The scan lists the recording files in Blue Iris's storage folders (names, sizes and
+  times; no file is opened) for STO-006 and DB-003. See [privacy](docs/privacy.md).
 ### Changed
+- AI-002 no longer counts `AI: not responding`; that is AI-004's.
 - NET-001 has a lower limit for cameras tagged as wired (1 stream loss a day,
   `wired_losses_per_day`), with advice about the cable, switch port and power over
   Ethernet. It takes over NET-005, which is retired: a mute for one camera's NET-005

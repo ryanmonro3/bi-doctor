@@ -378,6 +378,7 @@ def test_ai002_errors():
 
     (f,) = run(Context(logs=logs(2)), "AI-002")
     assert f.severity.label == "medium"
-    assert "The AI did not respond: 1" in f.evidence and "A model failed to load: 1" in f.evidence
+    assert f.evidence[0] == "A model failed to load: 1"
+    assert not any("did not respond" in e for e in f.evidence)  # AI-004's
     (f,) = run(Context(logs=logs(48)), "AI-002")
     assert f.severity.label == "low"

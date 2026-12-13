@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
+from statistics import median
 
+from bidoctor.core import timefmt
 from bidoctor.rules.engine import Context, Severity, make, rule
 from bidoctor.rules.helpers import (
     count_by,
@@ -309,3 +311,146 @@ def slow_compaction(ctx: Context):
             "Use Blue Iris's database repair at a quiet time if it keeps growing.",
         ],
     )
+
+
+GIB = 2**30  # Blue Iris's GB (its folder limits and "used" figures count 1024 MB)
+
+
+def _num(v) -> float | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int | float):
+        return float(v)
+    try:
+        return float(str(v).strip())
+    except ValueError:
+        return None
+
+
+def bi_folder_used_mb(ctx: Context) -> dict[str, float]:
+    """Blue Iris's own "used" figure per storage folder (MB, lower-case folder name): from
+    the scan's live status answer, else the monitor's record from the hour before the
+    folder listing."""
+    out: dict[str, float] = {}
+    snap = ctx.api
+    if snap is not None and getattr(snap, "ok", False):
+        for f in (snap.status or {}).get("folders") or []:
+            if isinstance(f, dict) and f.get("name") and _num(f.get("used")) is not None:
+                out[str(f["name"]).lower()] = _num(f.get("used"))
+    if out or ctx.store is None or not ctx.bi:
+        return out
+    ref = int(ctx.recordings.listed_at) if ctx.recordings else int(ctx.current_time().timestamp())
+    try:
+        for f in ctx.bi.storage:
+            rows = ctx.store.samples(
+                "used_mb", f"folder:{f.name.lower()}", ref - 3600, ref + 60, source="api"
+            )
+            vals = [s.value for s in rows if s.value is not None]
+            if vals:
+                out[f.name.lower()] = vals[-1]
+    except Exception:  # noqa: BLE001 - a store that cannot be read gives no figure
+        return {}
+    return out
+
+
+@rule("STO-006", "Recording gaps where clips are cut by size", CAT,
+      thresholds={"gap_seconds": 5, "min_gaps": 3})  # fmt: skip
+def size_cut_gaps(ctx: Context):
+    """Blue Iris starts a new file at the camera's "Combine or cut video each" size or
+    time. Users have reported a gap of 6 to 30 seconds at each cut by size (IPCamTalk,
+    hourly gaps on high-bitrate cameras). On the test PC the cuts are seamless (the next
+    file starts about half a second before the last one ends), so only measured gaps are
+    reported: from the files' names (start) and last write times (end), last 7 days."""
+    recs = ctx.recordings
+    if recs is None or not ctx.bi:
+        return
+    gap_min = ctx.threshold("STO-006", "gap_seconds")
+    files = recs.by_camera()
+    since = recs.listed_at - 7 * 86400
+    for cam in ctx.bi.cameras:
+        if not cam.cut_gb:
+            continue
+        mine = [r for r in files.get(cam.short_name.lower(), []) if r.start >= since]
+        limit = cam.cut_gb * GIB
+        cut, gaps = [], []
+        for a, b in zip(mine, mine[1:], strict=False):
+            if a.size < 0.95 * limit:
+                continue
+            cut.append(a)
+            gap = b.start - a.end
+            if gap_min <= gap <= 600:  # longer: recording stopped for another reason
+                gaps.append((a.end, gap))
+        if len(gaps) < ctx.threshold("STO-006", "min_gaps"):
+            continue
+        hours = median((a.end - a.start) / 3600 for a in cut)
+        rate = median(a.size / GIB / max(1.0, (a.end - a.start) / 3600) for a in cut)
+        secs = [g for _, g in gaps]
+        last = datetime.fromtimestamp(gaps[-1][0], ctx.tz)
+        time_limit = f"{cam.cut_hours:g} hours" if cam.cut_hours else "the time limit"
+        suggest = rate * (cam.cut_hours or 1) * 1.25
+        yield make(
+            "STO-006",
+            Severity.MEDIUM if len(gaps) >= 7 else Severity.LOW,
+            f"{cam.name}'s recording has a gap each time Blue Iris cuts it at its size "
+            f"limit ({cam.cut_gb:g} GB): {plural(len(gaps), 'gap')} in the last 7 days, "
+            f"{median(secs):.0f} seconds each (median). The camera fills {cam.cut_gb:g} GB "
+            f"in about {hours:.1f} hours, before {time_limit}, so these cuts come at odd "
+            "times through the day.",
+            evidence=[
+                f"Cut by size {plural(len(cut), 'time')} in 7 days; a gap of {gap_min:g} s "
+                f"or more after {len(gaps)}",
+                f"Longest gap {max(secs):.0f} s, last {timefmt.stamp(last)}",
+                f"About {rate:.2f} GB an hour (from the recording files)",
+                "From the recording files' names (start) and last write times (end)",
+            ],
+            fix=[
+                f"Raise the size in the camera's Record settings (\"Combine or cut video "
+                f'each") to about {suggest:.0f} GB, so the time limit cuts first.',
+                "Or lower the time limit so each cut comes at a set hour.",
+            ],
+            subject=cam.name,
+        )
+
+
+@rule("DB-003", "Recording files that Blue Iris no longer counts", CAT,
+      thresholds={"min_gb": 10, "min_pct": 5})  # fmt: skip
+def untracked_recordings(ctx: Context):
+    """A storage folder holding more recordings than Blue Iris's own "used" figure for
+    it: files that are not in its database (after a database problem, or copied there).
+    They are not in the clip list, and the folder limits do not count them. On the test
+    PC the two agree within 0.1% (899.7 GB of files, 899.4 GB counted)."""
+    recs = ctx.recordings
+    if recs is None:
+        return
+    used = bi_folder_used_mb(ctx)
+    for f in recs.folders:
+        counted_mb = used.get(f.name.lower())
+        if not f.complete or counted_mb is None:
+            continue
+        on_disk, counted = f.bytes / GIB, counted_mb / 1024
+        extra = on_disk - counted
+        floor = max(ctx.threshold("DB-003", "min_gb"),
+                    ctx.threshold("DB-003", "min_pct") / 100 * counted)  # fmt: skip
+        if extra < floor:
+            continue
+        yield make(
+            "DB-003",
+            Severity.MEDIUM,
+            f"The {f.name} folder holds {on_disk:,.0f} GB of recordings, but Blue Iris "
+            f"counts {counted:,.0f} GB: about {extra:,.0f} GB of files it does not track. "
+            "They are not in the clip list or on the timeline, and the folder's size limit "
+            "does not count them, so the drive can fill up although Blue Iris thinks there "
+            "is room.",
+            evidence=[
+                f"{f.files:,} recording files, {on_disk:,.1f} GB (folder listing)",
+                f"Blue Iris's own figure: {counted:,.1f} GB used",
+            ],
+            fix=[
+                "Look for database errors first (DB-001).",
+                "Use Blue Iris's database repair (Settings > Clips and archiving) at a "
+                "quiet time: it adds the files on disk back to the clip list.",
+                "Files copied into the folder by hand (exports, old recordings) count here "
+                "too: move them to another folder.",
+            ],
+            subject=f.name,
+        )

@@ -13,6 +13,11 @@ Field mapping notes (verified on Blue Iris 6.0.9.17, compatible with 5.x):
     per-profile values, which win over the top-level ones for that profile
     (verified on Blue Iris 6: top level 10, profiles 30, the UI shows 30). Use
     ``Camera.watchdog_for(profile)``.
+  * ``Clips\\groupgb`` and ``Clips\\breaktime`` are "Combine or cut video each": the size in
+    tenths of a GB (40 = 4.0 GB; recordings stop at 3.91 GiB on 6.1.6) and the time in
+    seconds (28800 = 8 hours). Some cameras keep them only in the numbered profile
+    subkeys (``Clips\\1`` ... ``\\7``); ``Camera.cut_gb`` and ``cut_hours`` take the top
+    level, else the lowest-numbered profile that has them.
 """
 
 from __future__ import annotations
@@ -116,6 +121,9 @@ class Camera:
     connection: str | None = None  # "wifi", "wired" or None (from bi-doctor config)
     # Blue Iris profile number -> that profile's watchdog values (Watchdog\1 ... \7).
     watchdog_profiles: dict[int, Watchdog] = field(default_factory=dict)
+    # "Combine or cut video each": size (GB) and time (hours); see the module notes.
+    cut_gb: float | None = None
+    cut_hours: float | None = None
 
     def watchdog_for(self, profile: int | None) -> Watchdog | None:
         """The watchdog settings Blue Iris uses in ``profile``.
@@ -227,6 +235,19 @@ def _watchdog(t: Tree) -> Watchdog | None:
     )
 
 
+def _clip_cut(t: Tree) -> tuple[float | None, float | None]:
+    """(size GB, time hours) of "Combine or cut video each", from Clips or a profile."""
+    clips = subtree(t, "Clips")
+    numbered = sorted(
+        (n, sub) for key, sub in clips["keys"].items() if (n := _int(key)) is not None
+    )
+    for src in [clips] + [sub for _, sub in numbered]:
+        gb, secs = _int(value(src, "groupgb")), _int(value(src, "breaktime"))
+        if gb or secs:
+            return (gb / 10 if gb else None), (secs / 3600 if secs else None)
+    return None, None
+
+
 def camera_from_tree(name: str, t: Tree) -> Camera:
     wd_tree = subtree(t, "Watchdog")
     watchdog = _watchdog(wd_tree)
@@ -237,6 +258,7 @@ def camera_from_tree(name: str, t: Tree) -> Camera:
         if number is not None and wd is not None:
             profiles[number] = wd
     sub_path = scrub_url(_str(value(t, "ip_subpath")))  # stream paths can carry credentials
+    cut_gb, cut_hours = _clip_cut(t)
     main = _res(value(t, "mainxres"), value(t, "mainyres")) or _res(
         value(t, "xres"), value(t, "yres")
     )
@@ -263,6 +285,8 @@ def camera_from_tree(name: str, t: Tree) -> Camera:
         last_error=_str(value(t, "err_text")),
         watchdog=watchdog,
         watchdog_profiles=profiles,
+        cut_gb=cut_gb,
+        cut_hours=cut_hours,
     )
 
 
