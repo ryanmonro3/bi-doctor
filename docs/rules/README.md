@@ -96,3 +96,13 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [API-003](API-003.md) | bi-doctor is using a Blue Iris administrator account |
 | [API-004](API-004.md) | Blue Iris refuses the saved login |
 | [API-005](API-005.md) | Blue Iris's web server stopped answering |
+
+## 📈 Trends
+
+| ID | Check |
+|---|---|
+| [TRD-001](TRD-001.md) | Blue Iris's memory keeps climbing |
+| [TRD-002](TRD-002.md) | A link is getting worse |
+| [TRD-003](TRD-003.md) | A camera's stream losses are rising |
+| [TRD-004](TRD-004.md) | A camera sends fewer frames than it used to |
+| [TRD-005](TRD-005.md) | AI checks are getting slower |

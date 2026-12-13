@@ -662,6 +662,10 @@ class Store:
     def latest_sample_ts(self) -> int | None:
         return self.db.execute("SELECT MAX(ts) FROM samples").fetchone()[0]
 
+    def first_hourly_ts(self) -> int | None:
+        """The oldest hourly summary: how far back the monitor's history goes."""
+        return self.db.execute("SELECT MIN(ts) FROM hourly").fetchone()[0]
+
     def has_source_since(self, source: str, since: int) -> bool:
         """Whether ``source`` (ping, api, perf...) has a sample at or after ``since``."""
         row = self.db.execute(

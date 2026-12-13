@@ -17,9 +17,10 @@ from bidoctor.rules.engine import iter_rules  # noqa: E402
 
 INDEX = ROOT / "docs" / "rules" / "README.md"
 ORDER = ["Camera setup", "Network", "Stability", "Storage", "Security", "AI", "System",
-         "Live status"]  # fmt: skip
+         "Live status", "Trends"]  # fmt: skip
 ICON = {"Camera setup": "📷", "Network": "🌐", "Stability": "💥", "Storage": "💾",
-        "Security": "🔒", "AI": "🤖", "System": "🖥️", "Live status": "📡"}  # fmt: skip
+        "Security": "🔒", "AI": "🤖", "System": "🖥️", "Live status": "📡",
+        "Trends": "📈"}  # fmt: skip
 
 
 def render() -> str:

@@ -24,6 +24,7 @@ from bidoctor.rules.storage import bi_folder_used_mb
 #   api         a successful Blue Iris login
 #   api_cameras a valid camera list from Blue Iris
 #   monitor_api the monitor's data from Blue Iris's web API (needs a saved Blue Iris user)
+#   trend_data  at least 10 days of the monitor's hourly history (the TRD- checks)
 #   recordings  a listing of the recording folders
 #   storage_used Blue Iris's own "used" figure per folder (live status, or the monitor)
 RULE_INPUTS: dict[str, tuple[str, ...]] = {
@@ -40,6 +41,8 @@ RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "SYS-003": ("sysinfo",), "SYS-005": ("sysinfo",), "SYS-006": ("sysinfo",),
     "API-005": ("monitor_api",), "STO-005": ("monitor_api",), "SYS-007": ("monitor",),
     "STO-006": ("recordings",), "DB-003": ("recordings", "storage_used"),
+    "TRD-001": ("monitor",), "TRD-002": ("trend_data",), "TRD-003": ("trend_data",),
+    "TRD-004": ("trend_data",), "TRD-005": ("trend_data",),
     "NET-003": ("ping_data",), "NET-004": ("probes",),
     "API-001": ("api_cameras",), "API-002": ("api_cameras",), "API-003": ("api",),
     "API-004": ("api_attempt",),
@@ -59,6 +62,7 @@ INPUT_REASON = {
     "monitor": "the monitor is not installed, or has not recorded anything yet",
     "monitor_api": "the monitor has no data from Blue Iris's web API in the last day (no "
     "saved Blue Iris user, or the monitor is not installed)",
+    "trend_data": "the monitor has less than 10 days of history yet",
     "recordings": "the recording folders could not be listed",
     "storage_used": "there is no storage figure from Blue Iris (no saved user, and no monitor)",
     "api_attempt": "there is no live data from Blue Iris (no saved user, or no recent poll)",
@@ -70,6 +74,20 @@ INPUT_REASON = {
 def _has_history(ctx: Context) -> bool:
     try:
         return ctx.store is not None and bool(ctx.store.latest_sample_ts())
+    except Exception:  # noqa: BLE001 - a store that cannot be read has no history
+        return False
+
+
+TREND_DAYS = 10
+
+
+def _has_days(ctx: Context, days: int) -> bool:
+    """At least ``days`` between the oldest hourly summary and the newest sample."""
+    try:
+        if ctx.store is None:
+            return False
+        first, latest = ctx.store.first_hourly_ts(), ctx.store.latest_sample_ts()
+        return bool(first and latest) and latest - first >= days * 86400
     except Exception:  # noqa: BLE001 - a store that cannot be read has no history
         return False
 
@@ -96,6 +114,7 @@ def missing_inputs(ctx: Context) -> dict[str, str]:
         "ping_data": bool(ctx.probes) or _has_history(ctx),
         "monitor": _has_history(ctx),
         "monitor_api": _has_api_history(ctx),
+        "trend_data": _has_days(ctx, TREND_DAYS),
         "recordings": bool(ctx.recordings and any(f.complete for f in ctx.recordings.folders)),
         "storage_used": bool(bi_folder_used_mb(ctx)),
         "api_attempt": snap is not None,

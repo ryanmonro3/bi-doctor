@@ -9,4 +9,5 @@ from bidoctor.rules import (  # noqa: F401
     stability,
     storage,
     system,
+    trends,
 )

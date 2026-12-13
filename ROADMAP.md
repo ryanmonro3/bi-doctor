@@ -77,7 +77,7 @@
   no longer counts (DB-003)
 - Recording turned off by a schedule or pause stays *Needs evidence*: the test PC uses
   no schedule
-## 🗓 v0.6 — Analyzer
+## 🧪 v0.6 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses, daylight and load effects
 - Trend analysis: whether each camera, the network, memory and Blue Iris are
@@ -86,14 +86,9 @@
   memory that keeps climbing or ping times that rise week by week
 - Crashes against any kind of event, not only stream drops (STB-007 today): GPU
   and AI errors, high memory, profile changes, AI checks
-- Bring your own AI: an easy way to give an AI assistant bi-doctor's data for
-  deeper analysis and troubleshooting. bi-doctor itself sends nothing; you choose
-  what to share and with which AI:
-  - a self-describing export of a period or an incident (findings, timeline,
-    summaries, what each field means), with names and addresses removed by
-    default, ready to attach to an AI chat
-  - a local, read-only connection (an MCP server) so AI tools on this PC can
-    query the monitor's data and findings directly, with no network port opened
+- A health tile per camera (normal, warning, critical) on the dashboard and in the app;
+  how often each check is opened or muted; a "Was this finding wrong?" link on every
+  finding
 ## 🗓 v0.7 — Share-safe export and support bundle
 - An export with names and addresses removed, for forums and Blue Iris support (crash
   signature, dump location, timeline)
@@ -102,6 +97,14 @@
   summary
 
 ## 💡 Later
+- Bring your own AI (moved out of 0.6): an easy way to give an AI assistant bi-doctor's
+  data for deeper analysis and troubleshooting. bi-doctor itself sends nothing; you
+  choose what to share and with which AI:
+  - a self-describing export of a period or an incident (findings, timeline,
+    summaries, what each field means), with names and addresses removed by
+    default, ready to attach to an AI chat
+  - a local, read-only connection (an MCP server) so AI tools on this PC can
+    query the monitor's data and findings directly, with no network port opened
 - Copy the data to a second PC for analysis there
 - A Windows installer (.exe or .msi) instead of the zip
 - Prometheus metrics export; Home Assistant / MQTT integration

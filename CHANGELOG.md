@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Trends, a new area of checks from the monitor's history (`analysis/trends.py`):
+  TRD-001 Blue Iris's memory or handles climbing through a run, with the days until the
+  PC's commit limit at that rate; TRD-002 a link getting worse (ping time or loss);
+  TRD-003 a camera's stream losses rising; TRD-004 a camera sending fewer frames than
+  it used to; TRD-005 AI checks getting slower. TRD-002 to TRD-005 compare the last 7
+  days with the 14 before, on most days, and need 10 days of history.
 
 ## [0.5.0] - 2026-12-12
 ### Added
