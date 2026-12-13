@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-12
 ### Added
 - SEC-007: Blue Iris banned an address on this PC or the local network (remote access
   and UI3 stop until Blue Iris restarts). From "Banning [...]" log lines; the address

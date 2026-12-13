@@ -60,7 +60,7 @@
 - Opening the dashboard or the app no longer reads the whole database
 - A saved Blue Iris login that keeps failing waits longer each time (up to a day)
 - Pages allow only their own scripts (no inline scripts)
-## 🗓 v0.5 — Better checks
+## ✅ v0.5 — Better checks
 - Fewer, clearer findings (from an outside review): NET-005 folded into NET-001 with a
   lower limit for wired cameras; NET-006 becomes a summary line; API-004 becomes the
   reason the live checks were not run; Remote Desktop listening is info; the public
