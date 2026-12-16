@@ -7,6 +7,7 @@ no event history, or no admin rights): they simply yield nothing.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, tzinfo
@@ -20,6 +21,16 @@ from bidoctor.discovery.events import History
 from bidoctor.discovery.model import BlueIris, Camera
 
 DOCS_BASE = "https://github.com/ryanmonro3/bi-doctor/blob/main/docs/rules/"
+ISSUE_BASE = "https://github.com/ryanmonro3/bi-doctor/issues/new?template=wrong-finding.yml"
+RULE_ID_RE = re.compile(r"^[A-Z]{2,4}-\d{3}$")
+
+
+def wrong_finding_url(rule_id: str) -> str:
+    """The issue form for a finding that is wrong, with only the check ID in its title:
+    nothing from the finding (a camera name, an address) goes into the link."""
+    if not RULE_ID_RE.match(str(rule_id)):
+        return ISSUE_BASE
+    return f"{ISSUE_BASE}&title=Wrong+finding%3A+{rule_id}"
 
 
 class Severity(IntEnum):

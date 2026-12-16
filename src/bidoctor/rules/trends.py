@@ -476,9 +476,13 @@ def burst_precursors(ctx: Context):
         if not cam.enabled or len(bursts) < ctx.threshold("TRD-008", "min_bursts"):
             continue
         if shared is None:
-            shared = pre.event_candidates(ctx.store, since, end) + pre.condition_candidates(
-                ctx.store, since, end
-            )
+            # Other cameras' losses are their own candidate (with this camera left out).
+            shared = [
+                c
+                for c in pre.event_candidates(ctx.store, since, end)
+                + pre.condition_candidates(ctx.store, since, end)
+                if c.name != "stream_loss"
+            ]
         cands = [*shared, *pre.link_candidates(ctx.store, key, since, end)]
         others = pre.other_camera_losses(ctx.store, key, since, end)
         if others:

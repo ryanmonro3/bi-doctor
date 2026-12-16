@@ -5,6 +5,8 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+from bidoctor.rules.engine import wrong_finding_url
+
 COLORS = {"high": "#c0392b", "medium": "#d68910", "low": "#2e86c1", "info": "#7f8c8d"}
 
 CSS = """
@@ -135,7 +137,9 @@ def _finding(f: dict[str, Any]) -> list[str]:
     verb = "unmute" if f.get("muted") else "mute"
     parts.append(
         f"<div class='key'>Key <code>{key}</code> · to {verb}: "
-        f"<code>bidoctor {verb} {key}</code></div>"
+        f"<code>bidoctor {verb} {key}</code> · "
+        f"<a href='{escape(wrong_finding_url(str(f['rule_id'])))}'>Was this finding wrong?</a>"
+        "</div>"
     )
     parts.append("</div>")
     return parts

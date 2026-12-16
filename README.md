@@ -219,6 +219,9 @@ days (`bidoctor dashboard --days 90` for longer).
 - **Trends** (0.6): what got better or worse in the last 7 days against the 14 before,
   for every camera, link and Blue Iris itself, with an arrow and the change. The daily
   report has the same table.
+- **Camera health** (0.6): a tile per camera, normal, warning or critical, from its open
+  findings and its last 24 hours (a high finding is critical; a medium finding or 10 or
+  more stream losses in a day is a warning).
 - **What changed** (0.6): after each Blue Iris update, changed setting or note, what
   moved in the days since against the same number of days before. `bidoctor compare`
   prints it, and `bidoctor compare --at "2026-12-01 14:00"` does it for a time you pick.

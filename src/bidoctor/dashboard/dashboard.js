@@ -354,8 +354,28 @@
     }
     return s;
   }
+  var HEALTH_LOSSES_24H = 10; // stream losses in a day that make a camera a warning
+  /** A camera's health from its open findings (not muted) and its last 24 hours: critical
+   * with a high finding, warning with a medium one or HEALTH_LOSSES_24H stream losses,
+   * otherwise normal. Returns {state, reasons}. */
+  function cameraHealth(subject, findings, events, now) {
+    var open = (findings || []).filter(function (f) {
+      return !f.muted && String(f.key || "").slice(-("@" + subject).length) === "@" + subject &&
+        (f.spans || []).some(function (sp) { return sp[1] === null; });
+    });
+    var losses = (events || []).filter(function (e) {
+      return e.kind === "stream_loss" && e.subject === subject && e.ts >= now - 86400 && e.ts <= now;
+    }).length;
+    var high = open.filter(function (f) { return f.severity === "high" || f.severity === "critical"; }).length;
+    var medium = open.filter(function (f) { return f.severity === "medium"; }).length;
+    var reasons = [];
+    if (open.length) reasons.push(open.length + (open.length === 1 ? " open finding" : " open findings"));
+    if (losses) reasons.push(losses + (losses === 1 ? " stream loss" : " stream losses") + " in 24 hours");
+    var state = high ? "critical" : (medium || losses >= HEALTH_LOSSES_24H) ? "warning" : "normal";
+    return { state: state, reasons: reasons };
+  }
   var helpers = {
-    changeSummary: changeSummary, trendOrder: trendOrder, trendChange: trendChange,
+    cameraHealth: cameraHealth, changeSummary: changeSummary, trendOrder: trendOrder, trendChange: trendChange,
     extent: extent, segments: segments, niceTicks: niceTicks, niceMax: niceMax,
     timeTicks: timeTicks, fmtNum: fmtNum, fmtTick: fmtTick, display: display, scaled: scaled,
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
@@ -833,7 +853,7 @@
   function tiles(parent, list) {
     var row = el("div", { "class": "tiles" });
     list.forEach(function (t) {
-      var tile = el("div", { "class": "tile" + (t.bad ? " bad" : "") });
+      var tile = el("div", { "class": "tile" + (t.bad ? " bad" : "") + (t.warn ? " warn" : "") });
       tile.appendChild(el("div", { "class": "tval" }, t.value));
       tile.appendChild(el("div", { "class": "tlabel" }, t.label));
       if (t.sub) tile.appendChild(el("div", { "class": "tsub" }, t.sub));
@@ -908,6 +928,21 @@
         sub: high ? high + " high" : "" },
     ]);
     gauges(sec);
+    healthTiles(sec);
+  }
+  var HEALTH_TEXT = { normal: "Normal", warning: "Warning", critical: "Critical" };
+  function healthTiles(sec) {
+    var cams = cameras();
+    if (!cams.length) return;
+    var now = doc.newest_sample || doc.now;
+    sec.appendChild(el("h3", { "class": "subhead" }, "Camera health"));
+    sec.appendChild(el("p", { "class": "intro" }, "From each camera's open findings and its last 24 hours: " +
+      "a high finding is critical; a medium finding or " + HEALTH_LOSSES_24H + " or more stream losses is a warning."));
+    tiles(sec, cams.map(function (c) {
+      var h = cameraHealth(c, doc.findings, doc.events, now);
+      return { value: name(c), label: HEALTH_TEXT[h.state], sub: h.reasons.join(", "),
+        bad: h.state === "critical", warn: h.state === "warning" };
+    }));
   }
 
   // Gauge colours (not findings): amber from the first limit, red from the second.

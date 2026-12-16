@@ -86,3 +86,21 @@ test("only bi-doctor's own GitHub pages open from a report", () => {
     { external: "https://github.com/ryanmonro3/bi-doctor/blob/main/docs/rules/DB-001.md#how-to-fix" });
 });
 
+test("the wrong-finding link carries only a check ID, and is followed like the docs links", () => {
+  const base = "https://github.com/ryanmonro3/bi-doctor/issues/new?template=wrong-finding.yml";
+  assert.equal(h.wrongFindingUrl("NET-001"), base + "&title=Wrong+finding%3A+NET-001");
+  assert.equal(h.wrongFindingUrl("<script>"), base);
+  assert.equal(h.wrongFindingUrl("Pool Cam"), base);
+  assert.deepEqual(h.reportLink("scan-20261201-100000/findings.html", h.wrongFindingUrl("NET-001")),
+    { external: h.wrongFindingUrl("NET-001") });
+  assert.equal(h.reportLink("scan-20261201-100000/findings.html",
+    "https://github.com/ryanmonro3/bi-doctor/issues/new?template=other.yml"), null);
+});
+test("usage text", () => {
+  assert.equal(h.usageText({ rule_id: "NET-003", opened: 14, days_open: 62, muted_now: 4 }),
+    "NET-003: opened 14 times, 62 days open in all, 4 muted now");
+  assert.equal(h.usageText({ rule_id: "SEC-001", opened: 1, days_open: 0.5, muted_now: 0 }),
+    "SEC-001: opened once, 0.5 days open in all");
+  assert.equal(h.usageText({ rule_id: "SEC-002", opened: 2, days_open: 1, muted_now: 0 }),
+    "SEC-002: opened 2 times, 1 day open in all");
+});

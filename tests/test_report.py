@@ -54,7 +54,8 @@ def test_everything_from_the_data_is_escaped():
     assert "<script" not in html
     assert "onmouseover='" not in html  # quote escaped, so no new attribute
     assert "&lt;script&gt;" in html
-    assert html.count("<a ") == 1  # only the docs link
+    assert html.count("<a ") == 2  # the docs link and "Was this finding wrong?"
+    assert "issues/new?template=wrong-finding.yml&amp;title=Wrong+finding%3A+NET-001" in html
 
 
 def test_docs_link_must_be_https():
@@ -62,7 +63,7 @@ def test_docs_link_must_be_https():
     data["findings"][0]["docs"] = "javascript:alert(1)"
     html = render(data)
     assert "javascript:" not in html
-    assert "<a " not in html
+    assert html.count("<a ") == 1  # only "Was this finding wrong?"
     assert "NET-001" in html  # the rule ID is still shown, just not as a link
 
 

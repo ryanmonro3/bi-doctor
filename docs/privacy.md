@@ -74,6 +74,12 @@ Reports contain your camera names, addresses and Blue Iris details, because that
 what they are about. Treat them like your Blue Iris settings: do not post them
 publicly as they are.
 
+## Reporting a wrong finding
+Each finding in a report and in the app has a **Was this finding wrong?** link. It opens
+bi-doctor's issue form on GitHub in your browser, but only when you click it. The link
+carries nothing but the check's ID (for example NET-001) in the title; the camera
+names, addresses and evidence in the finding are not in it, and you decide what to
+write in the form (the form asks you not to paste names or addresses).
 ## Removing it
 
 `Uninstall bi-doctor` removes the program and keeps your data. To remove the data

@@ -67,7 +67,8 @@ h2{font-size:19px;margin:0 0 2px;color:var(--ink);font-weight:650}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;
 border-top:3px solid var(--edge)}
-.tile.bad{border-top-color:#dc2626}
+.tile.bad{border-top-color:#dc2626}.tile.warn{border-top-color:#d97706}
+.subhead{margin:16px 0 2px}
 .tval{font-size:24px;font-weight:650;color:var(--ink);line-height:1.2}
 .tlabel{font-size:13px;color:var(--text)}.tsub{font-size:12px;color:var(--muted)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px 6px;

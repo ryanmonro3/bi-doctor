@@ -227,3 +227,22 @@ test("change summary: counts, the window, crashes, and too soon", () => {
     "5 about the same (3 days each side); crashes: 1 before, 3 after");
   assert.equal(h.changeSummary({ window_days: 1, rows: [], same: 0 }), "Not enough days of data on both sides to say (2 are needed).");
 });
+
+test("camera health: findings and the last day's stream losses", () => {
+  const open = (key, severity, muted = false) => ({ key, severity, muted, spans: [[100, null]] });
+  const now = 1_000_000;
+  const loss = (n, subject = "camera:a", ts = now - 100) =>
+    Array.from({ length: n }, () => ({ kind: "stream_loss", subject, ts }));
+  assert.deepEqual(h.cameraHealth("camera:a", [], [], now), { state: "normal", reasons: [] });
+  assert.equal(h.cameraHealth("camera:a", [open("NET-001@camera:a", "high")], [], now).state, "critical");
+  assert.equal(h.cameraHealth("camera:a", [open("NET-003@camera:a", "medium")], [], now).state, "warning");
+  assert.equal(h.cameraHealth("camera:a", [open("NET-003@camera:a", "low")], [], now).state, "normal");
+  assert.equal(h.cameraHealth("camera:a", [open("NET-001@camera:a", "high", true)], [], now).state, "normal");
+  assert.equal(h.cameraHealth("camera:a", [open("NET-001@camera:b", "high")], [], now).state, "normal");
+  assert.equal(h.cameraHealth("camera:a", [], loss(9), now).state, "normal");
+  const w = h.cameraHealth("camera:a", [], loss(10), now);
+  assert.deepEqual(w, { state: "warning", reasons: ["10 stream losses in 24 hours"] });
+  assert.equal(h.cameraHealth("camera:a", [], loss(20, "camera:a", now - 90000), now).state, "normal");
+  const closed = { key: "NET-001@camera:a", severity: "high", muted: false, spans: [[100, 200]] };
+  assert.equal(h.cameraHealth("camera:a", [closed], [], now).state, "normal");
+});

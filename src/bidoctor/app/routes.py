@@ -210,6 +210,7 @@ def _recent_scans(app) -> list[tuple[str, dict[str, Any]]]:
 def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
     """The monitor's findings over time, with each one's text (what, evidence, fix)
     from the newest scan; without a monitor, the newest scan's findings."""
+    from bidoctor.analysis.usage import usage_counts
     from bidoctor.monitor.store import Store, StoreError, default_path
 
     scans = _recent_scans(app)
@@ -225,12 +226,14 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
                                           "title", "subject", "severity", "rule_id", "muted")
                 } | {"scan": folder, "finished": doc.get("finished")}  # fmt: skip
     out: list[dict[str, Any]] = []
+    usage: list[dict[str, Any]] = []
     source = "scan"
     db = default_path(app.paths)
     if db.exists():
         try:
             with Store(db, readonly=True) as st:
                 tracked = st.findings()
+                usage = usage_counts(st, int(time.time()))
             source = "monitor"
         except StoreError, OSError:
             tracked = []
@@ -258,7 +261,7 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
     if scan:
         scan_info = {"folder": scan[0], "finished": scan[1].get("finished"),
                      "path": f"{scan[0]}/findings.html"}  # fmt: skip
-    return 200, {"source": source, "scan": scan_info, "findings": out}
+    return 200, {"source": source, "scan": scan_info, "findings": out, "usage": usage}
 
 
 # ---- scans ------------------------------------------------------------------------

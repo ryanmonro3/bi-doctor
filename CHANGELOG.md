@@ -22,6 +22,14 @@ All notable changes to this project are documented here. The format follows
   and note, what moved in the days since against the same number of days before (at most
   7, at least 2). `bidoctor compare` prints it; `bidoctor compare --at "2026-12-01 14:00"`
   does it for a time you pick. `dashboard.json` has a `changes` field.
+- Camera health: a tile per camera on the dashboard (normal, warning or critical), from
+  its open findings and its last 24 hours.
+- How often each check opened: `bidoctor monitor status` lists the checks that opened
+  most in the last 30 days, with the days they were open and how many are muted now
+  (`usage` in `monitor status --json`), and the app's Findings page shows the same. A
+  check that keeps opening or is usually muted is the next to loosen or retire.
+- A "Was this finding wrong?" link on every finding in the reports and the app, to the
+  issue form; it carries only the check's ID.
 - TRD-007: Blue Iris crashes follow the same thing (3 or more unplanned crashes: an event
   or a condition such as a graphics driver reset, a busy GPU or high memory in the 30
   minutes before them, much more often than at other times). TRD-008: the same for a

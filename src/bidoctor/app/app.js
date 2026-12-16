@@ -63,12 +63,25 @@
   var REPORT_PATHS = [/^scan-\d{8}-\d{6}\/findings\.html$/, /^daily\/\d{4}-\d{2}-\d{2}\/daily\.html$/,
     /^crashes\/\d{8}-\d{6}\/crash\.html$/];
   var DOCS = /^https:\/\/github\.com\/ryanmonro3\/bi-doctor\/[\w.\-\/#]*$/; // bi-doctor's own pages
+  // The issue form for a wrong finding: only the check ID may be in the title.
+  var ISSUE_BASE = "https://github.com/ryanmonro3/bi-doctor/issues/new?template=wrong-finding.yml";
+  var ISSUE = /^https:\/\/github\.com\/ryanmonro3\/bi-doctor\/issues\/new\?template=wrong-finding\.yml(&title=[\w+%.\-]*)?$/;
+  function wrongFindingUrl(ruleId) {
+    return /^[A-Z]{2,4}-\d{3}$/.test(String(ruleId)) ? ISSUE_BASE + "&title=Wrong+finding%3A+" + ruleId : ISSUE_BASE;
+  }
+  /** "NET-003: opened 14 times, 62 days open in all, 4 muted now". */
+  function usageText(r) {
+    var parts = ["opened " + (r.opened === 1 ? "once" : r.opened + " times"),
+      r.days_open + (r.days_open === 1 ? " day" : " days") + " open in all"];
+    if (r.muted_now) parts.push(r.muted_now + " muted now");
+    return r.rule_id + ": " + parts.join(", ");
+  }
 
   /** Where a link inside a report goes: {path} for another report (relative to the one
    * shown), {external} for a check's page on GitHub, or null (not followed). */
   function reportLink(current, href) {
     href = String(href || "");
-    if (DOCS.test(href)) return { external: href };
+    if (DOCS.test(href) || ISSUE.test(href)) return { external: href };
     if (!href || /^[a-z][a-z0-9+.\-]*:/i.test(href) || href[0] === "/" || href[0] === "#" ||
         href.indexOf("\\") >= 0) return null;
     var parts = String(current || "").split("/");
@@ -109,7 +122,7 @@
 
   var helpers = { findingsText: findingsText, agoText: agoText, monitorText: monitorText,
     viewFromHash: viewFromHash, VIEWS: VIEWS, reportLink: reportLink, whenText: whenText,
-    sortFindings: sortFindings };
+    sortFindings: sortFindings, wrongFindingUrl: wrongFindingUrl, usageText: usageText };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers; // Node.js tests: no page
     return;
@@ -315,6 +328,14 @@
       });
       if (!shown.length) card(view, findingsFilter === "open" ? "Nothing open" : "Nothing here", "");
       shown.forEach(function (f) { view.appendChild(findingCard(f)); });
+      if (data.usage && data.usage.length) {
+        var more = el("details", { "class": "usage" });
+        more.appendChild(el("summary", {}, "How often each check opened (last 30 days)"));
+        var ul = el("ul");
+        data.usage.slice(0, 15).forEach(function (r) { ul.appendChild(el("li", {}, usageText(r))); });
+        more.appendChild(ul);
+        view.appendChild(more);
+      }
     }).catch(failed);
   }
 
@@ -353,11 +374,15 @@
       if (t.docs && DOCS.test(String(t.docs))) {
         body.appendChild(el("a", { href: String(t.docs), target: "_blank", rel: "noopener noreferrer" },
           "About this check (opens GitHub)"));
+        body.appendChild(document.createTextNode(" · "));
       }
     } else {
       body.appendChild(el("p", { "class": "intro" }, "Not in the latest scan, so there are no details yet. " +
         "A new scan describes it and says how to fix it."));
     }
+    // Only the check's ID goes into the link, nothing from the finding.
+    body.appendChild(el("a", { href: wrongFindingUrl(f.rule_id), target: "_blank", rel: "noopener noreferrer" },
+      "Was this finding wrong? (opens GitHub)"));
     box.appendChild(body);
     top.addEventListener("click", function () {
       var openNow = body.style.display === "none";

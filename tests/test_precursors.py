@@ -124,6 +124,7 @@ def test_trd008_other_cameras_losing_streams_at_the_same_time(st):  # noqa: F811
     burst_store(st, cause="others")
     (f,) = run(ctx(st, bi=bi_with(camera("gate"), camera("pool"))), "TRD-008")
     assert "other cameras losing their streams" in f.summary and "switch" in f.fix[0]
+    assert not any(e.startswith("stream losses:") for e in f.evidence)  # said once, not twice
 
 
 def test_trd008_needs_five_bursts_and_a_pattern(st):  # noqa: F811

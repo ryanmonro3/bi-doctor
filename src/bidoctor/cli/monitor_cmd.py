@@ -110,6 +110,7 @@ def _run(args: argparse.Namespace, paths, log) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
+    from bidoctor.analysis.usage import usage_counts
     from bidoctor.core.paths import Paths
     from bidoctor.monitor import task
     from bidoctor.monitor.runtime import is_alive, read_heartbeat
@@ -120,10 +121,12 @@ def cmd_status(args: argparse.Namespace) -> int:
     now = time.time()
     info = None
     tracked = []
+    usage = []
     try:
         with Store(default_path(paths), readonly=True) as st:
             info = st.info()
             tracked = st.findings()
+            usage = usage_counts(st, int(now))
     except StoreError as exc:
         info = {"error": str(exc)}
     if args.json:
@@ -133,6 +136,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             "heartbeat": hb,
             "store": info,
             "findings": [asdict(f) for f in tracked],
+            "usage": usage,
         }
         print(json.dumps(out, indent=2, default=str))
         return 0
@@ -183,9 +187,19 @@ def cmd_status(args: argparse.Namespace) -> int:
     elif info:
         print(f"\nStore: {info['error']}")
     _print_findings(tracked, now)
+    _print_usage(usage)
     for w in hb.get("warnings") or []:
         print(f"Warning: {w}")
     return 0 if alive else 1
+
+
+def _print_usage(usage: list[dict]) -> None:
+    from bidoctor.analysis.usage import usage_line
+
+    if usage:
+        print("\nChecks that opened most in the last 30 days:")
+        for r in usage[:8]:
+            print(f"  {usage_line(r)}")
 
 
 SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")

@@ -203,7 +203,7 @@ All of it is readable only by SYSTEM and Administrators.
 ## Commands
 
 `rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]`,
-`monitor status [--json]`, `monitor install [--yes]`, `monitor uninstall`, `note [text]`,
+`monitor status [--json]` (`--json` has `usage`: per check, `opened`, `findings`, `days_open`, `open_now`, `muted_now` over the last 30 days; added in 0.6), `monitor install [--yes]`, `monitor uninstall`, `note [text]`,
 `compare [--at TIME] [--days N] [--json]` (0.6)
 `report crash [--latest | --time TIME] [--no-open]` and
 `report daily [--date DATE] [--no-open]` are stable too.
