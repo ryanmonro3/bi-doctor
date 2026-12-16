@@ -9,16 +9,23 @@ at least 10 days of history (coverage input ``trend_data``).
 
 from __future__ import annotations
 
-from collections import Counter
-from datetime import date, datetime
+from datetime import datetime
 
-from bidoctor.analysis.trends import BASE_DAYS, RECENT_DAYS, Trend, by_day, climb, compare
+from bidoctor.analysis.trends import (
+    BASE_DAYS,
+    RECENT_DAYS,
+    SPAN,
+    Trend,
+    by_day,
+    climb,
+    compare,
+    stream_loss_days,
+)
 from bidoctor.core import timefmt
 from bidoctor.rules.engine import Context, Severity, make, rule
 
 CAT = "Trends"
 DAY = 86400
-SPAN = (RECENT_DAYS + BASE_DAYS + 1) * DAY  # the window the day-by-day checks read
 
 
 def _end(ctx: Context) -> int | None:
@@ -205,20 +212,12 @@ def losses_rising(ctx: Context):
     end = _end(ctx)
     if not end or not ctx.bi:
         return
-    since = end - SPAN
-    hours = ctx.store.sample_minutes(since, end + 60, source="ping", hourly=True)
-    covered = {datetime.fromtimestamp(t, ctx.tz).date() for t in hours}  # days it recorded
-    counts: dict[str, Counter[date]] = {}
-    for e in ctx.store.events("stream_loss", since=since, until=end + 60):
-        counts.setdefault(e.subject_key, Counter())[
-            datetime.fromtimestamp(e.ts, ctx.tz).date()
-        ] += 1
+    days = stream_loss_days(ctx.store, end - SPAN, end, ctx.tz)  # 0 on days it recorded
     for cam in ctx.bi.cameras:
-        if not cam.enabled:
-            continue
         key = f"camera:{cam.short_name.lower()}"
-        c = counts.get(key, Counter())
-        t = compare({d: float(c.get(d, 0)) for d in covered})
+        if not cam.enabled or key not in days:  # no stream loss logged at all
+            continue
+        t = compare(days[key])
         if (
             not t
             or t.recent < ctx.threshold("TRD-003", "ratio") * t.base

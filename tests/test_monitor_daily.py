@@ -169,3 +169,23 @@ def test_every_camera_dropping_at_once_is_in_the_headline(store):
     d = build_daily(store, DAY, {k: k[7:] for k in keys})
     assert d["same_moment_losses"] == 1
     assert any("at the same moment once" in line for line in headline(d))
+
+
+def test_daily_trends_only_what_moved_and_the_report_shows_it(store):
+    from bidoctor.report import daily_html
+
+    end = HI
+    rows = []
+    s = Series("api", "camera:gate", "fps", "fps")
+    for h in range(21 * 24, 0, -1):
+        t = end - h * 3600
+        v = 8.0 if h <= 7 * 24 else 15.0
+        rows.append(Sample(s, t, 60, v, v, v, v))
+    store.write(rows, [])
+    store.rollup(now=end + 3600)
+    d = daily.build_daily(store, DAY, NAMES, {})
+    (r,) = [r for r in d["trends"] if r["metric"] == "fps"]
+    assert r["name"] == "Front <Gate>" and r["verdict"] == "worse" and r["change_pct"] == -47
+    html = daily_html.render(d)
+    assert "<h2>Trends</h2>" in html and "&darr; -47%" in html
+    assert "Front <Gate>" not in html and "Front &lt;Gate&gt;" in html  # escaped

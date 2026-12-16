@@ -12,6 +12,11 @@ All notable changes to this project are documented here. The format follows
   TRD-003 a camera's stream losses rising; TRD-004 a camera sending fewer frames than
   it used to; TRD-005 AI checks getting slower. TRD-002 to TRD-005 compare the last 7
   days with the 14 before, on most days, and need 10 days of history.
+- Trends in the dashboard (a new section) and in the daily report: the last 7 days
+  against the 14 before for every series (ping time and loss, frame rate, bitrate, AI
+  time, stream losses a day, Blue Iris memory, handles and CPU, committed memory), with
+  an arrow and the change; worse ones first. Only changes that held on 5 of the last 7
+  days are shown. `dashboard.json` and `daily.json` have a `trends` field.
 
 ## [0.5.0] - 2026-12-12
 ### Added

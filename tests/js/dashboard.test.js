@@ -201,3 +201,21 @@ test("bursts: marks close together become one, with counts by label", () => {
   assert.deepEqual(b[1], { from: 2000, to: 2000, count: 1, labels: { a: 1 } });
   assert.deepEqual(h.bursts([], 600), []);
 });
+test("trend rows: only what moved, worse first, the biggest change first", () => {
+  const rows = [
+    { subject: "camera:a", verdict: "same", change_pct: 2, direction: "flat" },
+    { subject: "camera:b", verdict: "better", change_pct: -60, direction: "down" },
+    { subject: "camera:c", verdict: "worse", change_pct: 30, direction: "up" },
+    { subject: "camera:d", verdict: "worse", change_pct: null, direction: "up" },
+    { subject: "camera:e", verdict: "worse", change_pct: 120, direction: "up" },
+    { subject: "camera:f", verdict: "changed", change_pct: 10, direction: "up" },
+  ];
+  assert.deepEqual(h.trendOrder(rows).map((r) => r.subject),
+    ["camera:d", "camera:e", "camera:c", "camera:f", "camera:b"]);
+  assert.deepEqual(h.trendOrder(undefined), []);
+});
+test("trend change text: arrow and percent, or new", () => {
+  assert.equal(h.trendChange({ direction: "up", change_pct: 35 }), "↑ +35%");
+  assert.equal(h.trendChange({ direction: "down", change_pct: -20 }), "↓ -20%");
+  assert.equal(h.trendChange({ direction: "up", change_pct: null }), "↑ new");
+});

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bidoctor import __version__
+from bidoctor.analysis.trends import trend_rows
 from bidoctor.core import timefmt
 from bidoctor.monitor.summary import Sample, Series
 
@@ -113,6 +114,9 @@ def build(
         "settings_changes": _settings(store, now - longest, now),
         "findings": _findings(store, now - longest, now),
         "coverage": _coverage(store, now - longest, now),
+        # The last 7 days against the 14 before for every series; empty with under 10
+        # days of history (see analysis/trends.py).
+        "trends": trend_rows(store, now),
     }
 
 

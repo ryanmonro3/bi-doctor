@@ -321,7 +321,26 @@
       href.charAt(0) !== "/" && href.charAt(0) !== "\\";
   }
 
+  /** Trend rows that moved (not "same"), worse first, then changed, then better; within a
+   * group the biggest relative change first (a new value, with no earlier one, counts as
+   * the biggest). */
+  function trendOrder(rows) {
+    var rank = { worse: 0, changed: 1, better: 2 };
+    return (rows || []).filter(function (r) { return rank[r.verdict] !== undefined; })
+      .sort(function (a, b) {
+        var size = function (r) { return r.change_pct === null ? Infinity : Math.abs(r.change_pct); };
+        return (rank[a.verdict] - rank[b.verdict]) || (size(b) - size(a)) ||
+          (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0);
+      });
+  }
+  /** "+35%" or "new" (it was zero before), with the arrow. */
+  function trendChange(r) {
+    var arrow = r.direction === "up" ? "↑" : r.direction === "down" ? "↓" : "→";
+    var pct = r.change_pct === null ? "new" : (r.change_pct > 0 ? "+" : "") + r.change_pct + "%";
+    return arrow + " " + pct;
+  }
   var helpers = {
+    trendOrder: trendOrder, trendChange: trendChange,
     extent: extent, segments: segments, niceTicks: niceTicks, niceMax: niceMax,
     timeTicks: timeTicks, fmtNum: fmtNum, fmtTick: fmtTick, display: display, scaled: scaled,
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
@@ -1168,6 +1187,47 @@
     });
   }
 
+  var MAX_TREND_ROWS = 40;
+  function trendsSection() {
+    if (!doc.trends) return; // a document from an older bi-doctor
+    var rows = trendOrder(doc.trends);
+    var sec = section("📈 Trends", "The last 7 days against the 14 before, for every series. Only what " +
+      "moved is listed, and only a change that held on most of the last 7 days.");
+    if (!doc.trends.length) {
+      sec.appendChild(el("p", { "class": "intro" },
+        "Trends appear once the monitor has 10 days of history."));
+      return;
+    }
+    if (!rows.length) {
+      sec.appendChild(el("p", { "class": "intro" }, "Nothing changed: " + doc.trends.length +
+        " series are about the same as before."));
+      return;
+    }
+    var table = el("table", { "class": "trends" });
+    var head = el("tr");
+    ["Where", "What", "Change", "Before", "Last 7 days"].forEach(function (h) {
+      head.appendChild(el("th", {}, h));
+    });
+    table.appendChild(head);
+    rows.slice(0, MAX_TREND_ROWS).forEach(function (r) {
+      var tr = el("tr");
+      var unit = r.unit ? " " + r.unit : "";
+      var tone = r.verdict === "worse" ? "trw" : r.verdict === "better" ? "trb" : "";
+      tr.appendChild(el("td", {}, name(r.subject)));
+      tr.appendChild(el("td", {}, r.label));
+      tr.appendChild(el("td", { "class": "n " + tone },
+        trendChange(r) + (r.verdict === "worse" ? " worse" : r.verdict === "better" ? " better" : "")));
+      tr.appendChild(el("td", { "class": "n" }, fmtNum(r.base) + unit));
+      tr.appendChild(el("td", { "class": "n" }, fmtNum(r.recent) + unit));
+      table.appendChild(tr);
+    });
+    sec.appendChild(table);
+    if (rows.length > MAX_TREND_ROWS) {
+      sec.appendChild(el("p", { "class": "intro" }, "and " + (rows.length - MAX_TREND_ROWS) + " more."));
+    }
+    sec.appendChild(el("p", { "class": "intro" }, (doc.trends.length - rows.length) +
+      " other series are about the same. The Trends checks report the steady ones."));
+  }
   function findingsSection() {
     var sec = section("🔎 Findings", "Problems bi-doctor's checks saw in the period you choose: still " +
       "open, or seen and since resolved (not seen for 24 hours). The checks run every 15 minutes.");
@@ -1393,6 +1453,7 @@
     networkSection();
     blueIrisSection();
     aiSection();
+    trendsSection();
     findingsSection();
     hoursSection();
     linksSection();

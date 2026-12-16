@@ -4,7 +4,14 @@ from datetime import date, timedelta
 
 import pytest
 
-from bidoctor.analysis.trends import by_day, climb, compare, steadiness, theil_sen
+from bidoctor.analysis.trends import (
+    by_day,
+    climb,
+    compare,
+    steadiness,
+    theil_sen,
+    trend_rows,
+)
 from bidoctor.monitor.store import DAY, Event, Store
 from bidoctor.monitor.summary import Sample, Series
 from bidoctor.rules.coverage import unevaluated
@@ -21,16 +28,18 @@ def st(tmp_path):
         yield s
 
 
-def hourly(st, source, key, metric, value_at, days=21, p95=None):
+def hourly(st, source, key, metric, value_at, days=21, p95=None, roll=True):
     """One sample an hour for ``days`` up to NOW, value_at(hours_ago) -> value; rolled up
-    into the hourly table as the monitor does."""
+    into the hourly table as the monitor does (the roll-up is incremental: with several
+    series, roll once, after the last)."""
     s = Series(source, key, metric, "")
     rows = []
     for h in range(days * 24, 0, -1):
         v = value_at(h)
         rows.append(Sample(s, NOW - h * HOUR, 60, v, v, v, p95(h) if p95 else v))
     st.write(rows, [])
-    st.rollup(now=NOW + HOUR)
+    if roll:
+        st.rollup(now=NOW + HOUR)
 
 
 def ctx(st, **kw):
@@ -167,3 +176,47 @@ def test_trend_checks_need_ten_days_of_history(st):
     assert "TRD-002" in missing and "less than 10 days" in missing["TRD-002"]
     assert "TRD-001" not in missing  # only needs the current run
     assert "TRD-003" in unevaluated(Context())
+
+
+# --- the table for the dashboard and the daily report ------------------------------------
+
+
+def rows_by(st, **kw):
+    return {(r["subject"], r["metric"]): r for r in trend_rows(st, NOW, **kw)}
+
+
+def test_trend_rows_say_what_moved_and_whether_it_is_worse(st):
+    hourly(st, "api", "camera:gate", "fps", lambda h: 8.0 if h <= 7 * 24 else 15.0, roll=False)
+    hourly(st, "api", "camera:pool", "fps", lambda h: 15.0, roll=False)  # the same
+    hourly(st, "api", "camera:gate", "bps", lambda h: 1e6 if h <= 7 * 24 else 5e5, roll=False)
+    hourly(st, "bilog", "camera:gate", "ai_ms", lambda h: 500.0 if h <= 7 * 24 else 900.0)  # better
+    rows = rows_by(st)
+    fps = rows[("camera:gate", "fps")]
+    assert (fps["direction"], fps["verdict"], fps["change_pct"]) == ("down", "worse", -47)
+    assert fps["recent"] == 8.0 and fps["base"] == 15.0 and fps["label"] == "Frame rate"
+    assert rows[("camera:pool", "fps")]["verdict"] == "same"
+    bit = rows[("camera:gate", "bps")]  # no good or bad direction: "changed", in Mbit/s
+    assert bit["verdict"] == "changed" and bit["unit"] == "Mbit/s" and bit["recent"] == 8.0
+    assert rows[("camera:gate", "ai_ms")]["verdict"] == "better"
+
+
+def test_trend_rows_ignore_small_and_unsteady_changes(st):
+    hourly(st, "api", "camera:a", "fps", lambda h: 14.5 if h <= 7 * 24 else 15.0, roll=False)
+    hourly(st, "api", "camera:b", "fps", lambda h: 8.0 if 24 < h <= 3 * 24 else 15.0)  # 2 days
+    rows = rows_by(st)
+    assert rows[("camera:a", "fps")]["verdict"] == "same"
+    assert rows[("camera:b", "fps")]["verdict"] == "same"  # held on fewer than 5 of 7 days
+
+
+def test_trend_rows_stream_losses_a_day_and_new_losses(st):
+    hourly(st, "ping", "camera:gate", "loss_pct", lambda h: 0.0)
+    st.write([], [Event(NOW - d * DAY - i * 600, "bilog", "stream_loss", "camera:gate", {})
+                  for d in range(7) for i in range(11)])  # fmt: skip
+    r = rows_by(st)[("camera:gate", "stream_loss")]
+    assert (r["verdict"], r["direction"], r["recent"], r["base"]) == ("worse", "up", 11.0, 0.0)
+    assert r["change_pct"] is None  # it was zero: "new"
+
+
+def test_trend_rows_need_ten_days(st):
+    hourly(st, "api", "camera:gate", "fps", lambda h: 8.0 if h <= 3 * 24 else 15.0, days=6)
+    assert trend_rows(st, NOW) == []

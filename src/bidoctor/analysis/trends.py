@@ -16,7 +16,7 @@ Nothing here decides what is a problem; the TRD- checks do (rules/trends.py).
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
@@ -149,3 +149,123 @@ def climb(rows: list[tuple[float, float]], since: float, min_days: float = 3.0) 
         per_day=slope,
         steady=steadiness(pts, slope) if slope else 0.0,
     )
+
+
+# --- the same comparison for every series: the dashboard's and the daily report's table ---
+
+DAY = 86400
+SPAN = (RECENT_DAYS + BASE_DAYS + 1) * DAY  # the window the day-by-day comparisons read
+MIN_RATIO = 1.15  # a change under 15% is "the same", whatever its size
+MIN_DAYS_ON_SIDE = 5  # of the last 7 days on the same side of the earlier median
+
+
+def stream_loss_days(
+    store, since: int, until: int, tz: tzinfo | None = None
+) -> dict[str, dict[date, float]]:
+    """Stream losses per camera per local day, with 0 on the days the monitor recorded
+    (its pings) and no loss was logged: a day with no data is not a day without losses."""
+    hours = store.sample_minutes(since, until + 60, source="ping", hourly=True)
+    covered = {datetime.fromtimestamp(t, tz).date() for t in hours}
+    counts: dict[str, Counter[date]] = {}
+    for e in store.events("stream_loss", since=since, until=until + 60):
+        counts.setdefault(e.subject_key, Counter())[datetime.fromtimestamp(e.ts, tz).date()] += 1
+    return {
+        key: {d: float(c.get(d, 0)) for d in covered} for key, c in counts.items()
+    }  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Spec:
+    source: str
+    metric: str
+    prefix: str  # subject keys that start with this
+    label: str
+    unit: str
+    worse: str  # "up", "down", or "" when neither direction is bad
+    min_change: float  # in the unit: smaller changes are "the same"
+    scale: float = 1.0  # the unit shown, from the stored one
+    p95: bool = False  # the hourly 95th percentile instead of the mean
+    mean: bool = False  # the mean of the hours in a day instead of their median
+
+
+SPECS = (
+    Spec("ping", "rtt_ms", "camera:", "Ping time (95th percentile)", "ms", "up", 5, p95=True),
+    Spec("ping", "rtt_ms", "device:", "Ping time (95th percentile)", "ms", "up", 5, p95=True),
+    Spec("ping", "loss_pct", "camera:", "Packet loss", "%", "up", 1, mean=True),
+    Spec("ping", "loss_pct", "device:", "Packet loss", "%", "up", 1, mean=True),
+    Spec("api", "fps", "camera:", "Frame rate", "fps", "down", 1),
+    Spec("api", "bps", "camera:", "Main stream bitrate", "Mbit/s", "", 0.2, scale=8e-6),
+    Spec("bilog", "ai_ms", "camera:", "AI check time", "ms", "up", 100),
+    Spec("perf", "private_mb", "process:", "Blue Iris memory", "MB", "up", 100),
+    Spec("perf", "handles", "process:", "Blue Iris handles", "", "up", 100),
+    Spec("perf", "cpu_pct", "process:", "Blue Iris CPU", "%", "up", 3),
+    Spec("perf", "commit_pct", "system:", "Committed memory", "%", "up", 2),
+)
+LOSS_SPEC = Spec("events", "stream_loss", "camera:", "Stream losses a day", "", "up", 2)
+
+
+def _row(spec: Spec, subject: str, t: Trend) -> dict:
+    recent, base = t.recent * spec.scale, t.base * spec.scale
+    change = recent - base
+    big = abs(change) >= spec.min_change and (
+        (base == 0 and recent != 0) or (base != 0 and not 1 / MIN_RATIO < recent / base < MIN_RATIO)
+    )
+    held = t.above if change > 0 else t.below
+    direction = "up" if change > 0 else "down"
+    if not big or held < MIN_DAYS_ON_SIDE:
+        direction = "flat"
+    verdict = "same"
+    if direction != "flat":
+        verdict = (
+            "changed" if not spec.worse else ("worse" if direction == spec.worse else "better")
+        )
+    return {
+        "subject": subject,
+        "metric": spec.metric,
+        "label": spec.label,
+        "unit": spec.unit,
+        "recent": round(recent, 2),
+        "base": round(base, 2),
+        "change_pct": round(100 * change / base) if base else None,
+        "per_week": round(t.per_week * spec.scale, 2),
+        "direction": direction,
+        "verdict": verdict,
+        "days_held": held if direction != "flat" else 0,
+        "days": t.recent_n,
+    }
+
+
+def trend_rows(
+    store, end: int | None = None, tz: tzinfo | None = None, min_history_days: float = MIN_DAYS
+) -> list[dict]:
+    """Every series' last 7 days against the 14 before (one row each, ``direction`` up,
+    down or flat; ``verdict`` worse, better, changed or same), for the dashboard and the
+    daily report. Empty with less than ``min_history_days`` of history. Reads the store
+    only."""
+    latest = store.latest_sample_ts()
+    first = store.first_hourly_ts()
+    if not latest or not first:
+        return []
+    end = min(end, latest) if end else latest
+    if end - first < min_history_days * DAY:
+        return []
+    since = end - SPAN
+    last_day = datetime.fromtimestamp(end - 1, tz).date()
+    rows: list[dict] = []
+    for spec in SPECS:
+        found: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        for s in store.samples(spec.metric, None, since, end, hourly=True, source=spec.source):
+            if s.series.subject_key.startswith(spec.prefix) and s.value is not None:
+                v = s.p95 if spec.p95 and s.p95 is not None else s.value
+                found[s.series.subject_key].append((s.ts, v))
+        for subject, pts in sorted(found.items()):
+            agg = (lambda v: sum(v) / len(v)) if spec.mean else median
+            t = compare(by_day(pts, tz, agg), last_day)
+            if t is not None:
+                rows.append(_row(spec, subject, t))
+    for subject, days in sorted(stream_loss_days(store, since, end, tz).items()):
+        if subject.startswith(LOSS_SPEC.prefix):
+            t = compare(days, last_day)
+            if t is not None:
+                rows.append(_row(LOSS_SPEC, subject, t))
+    return rows

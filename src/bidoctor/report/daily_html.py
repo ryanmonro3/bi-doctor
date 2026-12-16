@@ -194,6 +194,26 @@ def render(d: dict[str, Any]) -> str:
                 rows,
             )  # fmt: skip
         )
+    trends = d.get("trends") or []
+    if trends:
+        parts.append(
+            "<h2>Trends</h2><p>What changed: the 7 days up to the end of this day against "
+            "the 14 days before. Only series that moved are listed.</p>"
+        )
+        order = {"worse": 0, "changed": 1, "better": 2}
+        rows = []
+        for r in sorted(trends, key=lambda r: (order.get(r["verdict"], 3), r["label"], r["name"])):
+            arrow = "&uarr;" if r["direction"] == "up" else "&darr;"
+            pct = f"{r['change_pct']:+d}%" if r.get("change_pct") is not None else "new"
+            unit = f" {r['unit']}" if r.get("unit") else ""
+            rows.append(
+                f"<tr><td>{escape(r['name'])}</td><td>{escape(r['label'])}</td>"
+                f"<td class='n{' bad' if r['verdict'] == 'worse' else ''}'>{arrow} {pct}</td>"
+                f"<td class='n'>{r['base']:g}{escape(unit)}</td>"
+                f"<td class='n'>{r['recent']:g}{escape(unit)}</td>"
+                f"<td>{escape(r['verdict'])}</td></tr>"
+            )
+        parts.append(_table(["Where", "What", "Change", "Before", "Last 7 days", ""], rows))
     f = d["findings"]
     parts.append(f"<h2>Findings</h2><p>{f['open_at_end']} open at the end of the day.</p>")
     for label, items in (("New", f["opened"]), ("Resolved", f["resolved"])):

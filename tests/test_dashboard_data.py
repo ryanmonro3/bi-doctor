@@ -207,3 +207,15 @@ def test_a_store_without_samples_ends_the_period_now(store):
     doc = build(store)  # as bidoctor dashboard calls it, just after the monitor started
     assert abs(doc["now"] - time.time()) < 120
     assert doc["timezone"]["offsets"] and doc["coverage"]["monitor_gaps"] == []
+
+
+def test_the_document_has_trends_and_they_are_empty_without_ten_days_of_history(tmp_path):
+    from bidoctor.monitor.store import Store
+    from bidoctor.monitor.summary import Sample, Series
+
+    with Store(tmp_path / "m.db", free_bytes=lambda: 10 << 30) as st:
+        s = Series("api", "camera:gate", "fps", "fps")
+        st.write(
+            [Sample(s, 1_800_000_000 - m * 60, 1, 15.0, 15.0, 15.0, 15.0) for m in range(60)], []
+        )
+        assert build(st, now=1_800_000_000)["trends"] == []

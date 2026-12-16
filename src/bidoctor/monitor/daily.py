@@ -16,6 +16,7 @@ from typing import Any
 
 from bidoctor import __version__
 from bidoctor.analysis import triage
+from bidoctor.analysis.trends import trend_rows
 from bidoctor.build import build_info
 from bidoctor.monitor.store import DAY, Event, Store
 from bidoctor.monitor.summary import Sample, percentile
@@ -211,6 +212,13 @@ def build_daily(
             [e.ts for k in ("bi_started", "bi_restarted_after_crash") for e in by_kind.get(k, [])],
         ),  # fmt: skip
         "devices": devices,
+        # The 7 days up to the end of this day against the 14 before, per series; only the
+        # ones that changed. Empty with under 10 days of history.
+        "trends": [
+            {**r, "name": _name(names, r["subject"])}
+            for r in trend_rows(store, hi)
+            if r["verdict"] != "same"
+        ],
         "crashes": crashes,
         "blue_iris_starts": len(by_kind.get("bi_started", []))
         + len(by_kind.get("bi_restarted_after_crash", [])),

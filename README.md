@@ -216,6 +216,9 @@ days (`bidoctor dashboard --days 90` for longer).
   shows one chart large.
 - **At a glance:** crashes, stream losses, outages and open findings for the period,
   and gauges for memory, CPU, the graphics processor and each recording drive.
+- **Trends** (0.6): what got better or worse in the last 7 days against the 14 before,
+  for every camera, link and Blue Iris itself, with an arrow and the change. The daily
+  report has the same table.
 - **Timeline:** crashes, Blue Iris starts and updates, settings changes, your notes,
   findings, Windows events and Blue Iris database errors.
 - **Per camera:** frame rate, bitrate, ping loss and ping time, with stream losses and

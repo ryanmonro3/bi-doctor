@@ -118,6 +118,7 @@ midnight to midnight. Kept for a year.
 | `date`, `from`, `to` | The day, and its start and end in UTC seconds |
 | `coverage_pct` | Share of the day with ping measurements (the monitor was running) |
 | `same_moment_losses` | How many times (nearly) every camera lost its stream within a minute (added in 0.5) |
+| `trends` | Added in 0.6: what moved in the 7 days up to the end of the day against the 14 days before, one entry per series (see `dashboard.json`'s `trends`; `name` is the display name). Only series that moved; empty with under 10 days of history |
 | `cameras` | Per camera: `stream_losses` (log), `no_signal_api` (API no-signal increases), `reconnects`, `offline`, `offline_minutes`, `fps`, `fps_lowest_minute`, `main_mbit`, `sub_mbit`, `link` (`pings`, `loss_pct`, `rtt_ms`, `rtt_p95_ms`, `port_ok_pct`), `ai_checks`, `ai_median_ms`, `ai_p95_ms` |
 | `devices` | Router and internet: `name`, `link` |
 | `crashes` | `ts`, `time`, `signature`, `during_shutdown`, `page` (crash page folder) |
@@ -150,6 +151,7 @@ data, so a gap is never drawn over.
 | `events` | `ts`, `kind`, `subject`, and `data` with only the fields listed for that kind (for example a crash's `signature`, `version` and `uptime_s`). Log lines, addresses and setting values are never included |
 | `notes` | `ts`, `text` |
 | `settings_changes` | `ts`, `kind`, `paths`: which settings changed, never their values |
+| `trends` | Added in 0.6: the last 7 days against the 14 before, for every series: `subject`, `metric`, `label`, `unit`, `recent` and `base` (the median of the daily values), `change_pct` (`null` when it was 0 before), `per_week` (the slope), `direction` (`up`, `down` or `flat`), `verdict` (`worse`, `better`, `changed` or `same`), `days_held` (of the last 7 days, how many were on that side of the earlier median) and `days`. A change counts when it is at least 15% and a set size, and held on 5 of the last 7 days. Empty with under 10 days of history |
 | `findings` | Per tracked finding: `key`, `rule_id`, `subject`, `title`, `severity`, `state`, `muted`, `held`, `first_seen` (when the current or last occurrence started), `last_seen`, `resolved_at`, `times_opened`, and `spans`: `[opened, resolved]` pairs in the period, `resolved` `null` while still open |
 | `timezone` | The Blue Iris PC's time zone: `name`, and `offsets`, `[from, UTC offset in seconds]` for each offset in force during the period, so the page shows that PC's local time wherever it is opened |
 | `clock` | `24h` or `12h`: the clock the page starts on (the `clock` setting); the page has a switch for it |
