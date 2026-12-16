@@ -341,7 +341,7 @@
   }
   /** "2 worse, 1 better, 20 about the same", or why there is nothing to say yet. */
   function changeSummary(c) {
-    if (!c.window_days || c.window_days < 2) return "Too soon to say: less than 2 days since.";
+    if (!c.window_days || c.window_days < 2) return "Not enough days of data on both sides to say (2 are needed).";
     var n = function (v) { return c.rows.filter(function (r) { return r.verdict === v; }).length; };
     var parts = [];
     if (n("worse")) parts.push(n("worse") + " worse");

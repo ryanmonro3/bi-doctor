@@ -107,3 +107,5 @@ Any check can be muted for a finding, turned off, or given other thresholds: see
 | [TRD-004](TRD-004.md) | A camera sends fewer frames than it used to |
 | [TRD-005](TRD-005.md) | AI checks are getting slower |
 | [TRD-006](TRD-006.md) | Things got worse after a Blue Iris update |
+| [TRD-007](TRD-007.md) | Blue Iris crashes follow the same thing |
+| [TRD-008](TRD-008.md) | A camera's stream-loss bursts follow the same thing |

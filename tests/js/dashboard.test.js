@@ -225,5 +225,5 @@ test("change summary: counts, the window, crashes, and too soon", () => {
     "2 worse, 1 better, 20 about the same (7 days each side)");
   assert.equal(h.changeSummary({ window_days: 3, rows: [], same: 5, crashes_before: 1, crashes_after: 3 }),
     "5 about the same (3 days each side); crashes: 1 before, 3 after");
-  assert.equal(h.changeSummary({ window_days: 1, rows: [], same: 0 }), "Too soon to say: less than 2 days since.");
+  assert.equal(h.changeSummary({ window_days: 1, rows: [], same: 0 }), "Not enough days of data on both sides to say (2 are needed).");
 });

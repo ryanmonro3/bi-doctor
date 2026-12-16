@@ -106,7 +106,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         when = timefmt.stamp(datetime.fromtimestamp(r["ts"]))
         print(f"\n{when}  {r['label']}")
         if r["window_days"] < 2:
-            print("  Too soon to say, or not enough data before it (needs 2 days each side).")
+            print("  Not enough days of data on both sides to say (2 are needed).")
             continue
         worse = sum(1 for x in r["rows"] if x["verdict"] == "worse")
         better = sum(1 for x in r["rows"] if x["verdict"] == "better")

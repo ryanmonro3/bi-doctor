@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from bidoctor.analysis import precursors as pre
 from bidoctor.analysis.changes import change_points, compare_at, describe
 from bidoctor.analysis.trends import (
     BASE_DAYS,
@@ -377,3 +378,138 @@ def worse_after_update(ctx: Context):
         subject=c.to_version or "update",
         subject_key=f"update:{(c.to_version or 'update').lower()}",
     )
+
+
+# --- TRD-007 and TRD-008: what comes before ---------------------------------------------
+
+LOOKBACK = 28 * DAY  # the per-minute data the monitor keeps (30 days by default)
+
+
+def _percent(x: float) -> str:
+    return f"{100 * x:.0f}%" if x >= 0.01 else "under 1%"
+
+
+def _precursor_lines(found: list[pre.Precursor], window: int) -> list[str]:
+    minutes = window // 60
+    return [
+        f"{p.label}: before {p.hits} of {p.targets}; any {minutes}-minute stretch has it "
+        f"{_percent(p.base_rate)} of the time"
+        for p in found
+    ]
+
+
+@rule("TRD-007", "Blue Iris crashes follow the same thing", CAT,
+      thresholds={"min_crashes": 3, "min_hits": 3, "min_ratio": 3})  # fmt: skip
+def crash_precursors(ctx: Context):
+    """With at least ``min_crashes`` unplanned crashes in the last 28 days: kinds of event
+    and conditions (Blue Iris's CPU, the graphics processor, memory, errors) seen in the 30
+    minutes before at least ``min_hits`` of them and ``min_ratio`` times more often than a
+    30-minute stretch holds them. STB-007 does the same for a camera's stream drops, to
+    the second."""
+    end = _end(ctx)
+    if not end:
+        return
+    since = end - LOOKBACK
+    crashes = pre.unplanned_crashes(ctx.store, since, end)
+    if len(crashes) < ctx.threshold("TRD-007", "min_crashes"):
+        return
+    cands = pre.event_candidates(ctx.store, since, end) + pre.condition_candidates(
+        ctx.store, since, end
+    )
+    found = [
+        p
+        for p in pre.compare(crashes, cands, pre.CRASH_WINDOW, since, end)
+        if p.hits >= ctx.threshold("TRD-007", "min_hits")
+        and p.ratio >= ctx.threshold("TRD-007", "min_ratio")
+    ][:3]
+    if not found:
+        return
+    best = found[0]
+    yield make(
+        "TRD-007",
+        Severity.LOW,
+        f"{best.hits} of the last {best.targets} Blue Iris crashes came within 30 minutes "
+        f"after {best.label}, which a 30-minute stretch has only {_percent(best.base_rate)} "
+        "of the time. This is timing, not proof of cause.",
+        evidence=_precursor_lines(found, pre.CRASH_WINDOW)
+        + [f"{len(crashes)} unplanned crashes in the last {LOOKBACK // DAY} days"],
+        fix=[
+            "Look at what that is: the dashboard's timeline shows it next to each crash, "
+            "and the crash pages show the half hour before.",
+            "STB-001 and STB-002 say how often it crashes and whether at the same place.",
+        ],
+        subject="before crashes",
+    )
+
+
+BURST_ADVICE = {
+    "link_loss": "The camera's own link: check its cable, switch port or Wi-Fi signal "
+    "(NET-003, TRD-002).",
+    "port_down": "The camera itself stopped answering: check its power and its own web page.",
+    "other_cameras": "Several cameras drop together: look at the switch, the access point "
+    "or the PC's network connection they share, and NET-007 for the hours.",
+    "cpu_pct_high": "Blue Iris itself is busy: lower the load (frame rates, AI, decoding on "
+    "the GPU) or see the CPU graph on the dashboard.",
+}
+
+
+@rule("TRD-008", "A camera's stream-loss bursts follow the same thing", CAT,
+      thresholds={"min_bursts": 5, "min_hits": 4, "min_share_pct": 50, "min_ratio": 3})  # fmt: skip
+def burst_precursors(ctx: Context):
+    """A burst is 3 or more stream losses on one camera, each within 10 minutes of the one
+    before. For a camera with at least ``min_bursts`` in the last 28 days: what was seen
+    in the 10 minutes before them, from its own link (packet loss, its stream port),
+    other cameras losing their streams, errors, Blue Iris's CPU and the GPU. Reported when
+    it came before at least ``min_share_pct`` of the bursts and ``min_ratio`` times more
+    often than a 10-minute stretch holds it."""
+    end = _end(ctx)
+    if not end or not ctx.bi:
+        return
+    since = end - LOOKBACK
+    losses: dict[str, list[int]] = {}
+    for e in ctx.store.events("stream_loss", since=since, until=end + 1):
+        losses.setdefault(e.subject_key, []).append(e.ts)
+    shared: list[pre.Candidate] | None = None  # loaded once, for the first camera that needs it
+    for cam in ctx.bi.cameras:
+        key = f"camera:{cam.short_name.lower()}"
+        bursts = pre.burst_starts(losses.get(key, []))
+        if not cam.enabled or len(bursts) < ctx.threshold("TRD-008", "min_bursts"):
+            continue
+        if shared is None:
+            shared = pre.event_candidates(ctx.store, since, end) + pre.condition_candidates(
+                ctx.store, since, end
+            )
+        cands = [*shared, *pre.link_candidates(ctx.store, key, since, end)]
+        others = pre.other_camera_losses(ctx.store, key, since, end)
+        if others:
+            cands.append(others)
+        need = ctx.threshold("TRD-008", "min_share_pct") / 100
+        found = [
+            p
+            for p in pre.compare(bursts, cands, pre.BURST_WINDOW, since, end)
+            if p.hits >= ctx.threshold("TRD-008", "min_hits")
+            and p.before_rate >= need
+            and p.ratio >= ctx.threshold("TRD-008", "min_ratio")
+        ][:3]
+        if not found:
+            continue
+        best = found[0]
+        yield make(
+            "TRD-008",
+            Severity.LOW,
+            f"{cam.name}'s stream-loss bursts follow the same thing: {best.hits} of its "
+            f"{best.targets} bursts in the last {LOOKBACK // DAY} days came within 10 "
+            f"minutes after {best.label}, which a 10-minute stretch has only "
+            f"{_percent(best.base_rate)} of the time. This is timing, not proof of cause.",
+            evidence=_precursor_lines(found, pre.BURST_WINDOW)
+            + ["A burst is 3 or more stream losses, each within 10 minutes of the last"],
+            fix=[
+                BURST_ADVICE.get(
+                    best.name,
+                    "Look at what that is on the dashboard's timeline, around the bursts.",
+                ),
+                "NET-001 shows how often the camera drops; NET-007 whether at certain hours.",
+            ],
+            subject=cam.name,
+            subject_key=key,
+        )

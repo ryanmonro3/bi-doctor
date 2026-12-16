@@ -43,6 +43,7 @@ RULE_INPUTS: dict[str, tuple[str, ...]] = {
     "STO-006": ("recordings",), "DB-003": ("recordings", "storage_used"),
     "TRD-001": ("monitor",), "TRD-002": ("trend_data",), "TRD-003": ("trend_data",),
     "TRD-004": ("trend_data",), "TRD-005": ("trend_data",), "TRD-006": ("trend_data",),
+    "TRD-007": ("monitor",), "TRD-008": ("monitor",),
     "NET-003": ("ping_data",), "NET-004": ("probes",),
     "API-001": ("api_cameras",), "API-002": ("api_cameras",), "API-003": ("api",),
     "API-004": ("api_attempt",),

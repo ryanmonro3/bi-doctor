@@ -134,7 +134,7 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 
 ## ✅ What it checks
 
-**54 checks in nine areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
+**56 checks in nine areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
 | Area | Checks |
 |---|---|
@@ -146,7 +146,7 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 | 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI, the AI losing the graphics processor, an AI server (such as CodeProject.AI) that does not respond |
 | 🖥️ **System** | Location, sleep, antivirus exclusions, log saving, Blue Iris 5 leftovers, Blue Iris not running as a service, the bi-doctor monitor not recording |
 | 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses, the web server stopping while Blue Iris runs |
-| 📈 **Trends** | With the monitor: Blue Iris's memory or handles climbing, and links, stream losses, frame rates and AI times that got worse over the last week, and things that got worse after a Blue Iris update |
+| 📈 **Trends** | With the monitor: Blue Iris's memory or handles climbing, and links, stream losses, frame rates and AI times that got worse over the last week, and things that got worse after a Blue Iris update, what tends to come before crashes and before a camera's bursts of stream losses |
 
 After a Blue Iris update, the crash checks judge the new version on its own, so you
 can see within days whether the update helped.

@@ -22,6 +22,11 @@ All notable changes to this project are documented here. The format follows
   and note, what moved in the days since against the same number of days before (at most
   7, at least 2). `bidoctor compare` prints it; `bidoctor compare --at "2026-12-01 14:00"`
   does it for a time you pick. `dashboard.json` has a `changes` field.
+- TRD-007: Blue Iris crashes follow the same thing (3 or more unplanned crashes: an event
+  or a condition such as a graphics driver reset, a busy GPU or high memory in the 30
+  minutes before them, much more often than at other times). TRD-008: the same for a
+  camera's bursts of stream losses (its own link, other cameras dropping, Blue Iris's
+  load). `analysis/precursors.py`; timing, not proof.
 - TRD-006: things got worse after a Blue Iris update (at least 2 series worse and more
   worse than better, or more crashes), from the same comparison.
 
