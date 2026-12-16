@@ -714,11 +714,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sysinfo", type=Path, help=argparse.SUPPRESS)  # saved sysinfo JSON
     p.set_defaults(handler=_cmd_discover)
 
-    from bidoctor.cli import app_cmd, dashboard_cmd, incident_cmd, monitor_cmd
+    from bidoctor.cli import app_cmd, compare_cmd, dashboard_cmd, incident_cmd, monitor_cmd
 
     monitor_cmd.add_parser(sub)
     incident_cmd.add_parsers(sub)
     dashboard_cmd.add_parser(sub)
+    compare_cmd.add_parser(sub)
     app_cmd.add_parser(sub)
 
     for name, (help_text, version) in PLANNED.items():

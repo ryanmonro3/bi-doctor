@@ -339,8 +339,23 @@
     var pct = r.change_pct === null ? "new" : (r.change_pct > 0 ? "+" : "") + r.change_pct + "%";
     return arrow + " " + pct;
   }
+  /** "2 worse, 1 better, 20 about the same", or why there is nothing to say yet. */
+  function changeSummary(c) {
+    if (!c.window_days || c.window_days < 2) return "Too soon to say: less than 2 days since.";
+    var n = function (v) { return c.rows.filter(function (r) { return r.verdict === v; }).length; };
+    var parts = [];
+    if (n("worse")) parts.push(n("worse") + " worse");
+    if (n("better")) parts.push(n("better") + " better");
+    if (n("changed")) parts.push(n("changed") + " changed");
+    parts.push(c.same + " about the same");
+    var s = parts.join(", ") + " (" + c.window_days + " days each side)";
+    if (c.crashes_before || c.crashes_after) {
+      s += "; crashes: " + c.crashes_before + " before, " + c.crashes_after + " after";
+    }
+    return s;
+  }
   var helpers = {
-    trendOrder: trendOrder, trendChange: trendChange,
+    changeSummary: changeSummary, trendOrder: trendOrder, trendChange: trendChange,
     extent: extent, segments: segments, niceTicks: niceTicks, niceMax: niceMax,
     timeTicks: timeTicks, fmtNum: fmtNum, fmtTick: fmtTick, display: display, scaled: scaled,
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
@@ -1228,6 +1243,37 @@
     sec.appendChild(el("p", { "class": "intro" }, (doc.trends.length - rows.length) +
       " other series are about the same. The Trends checks report the steady ones."));
   }
+  var MAX_CHANGE_ROWS = 6;
+  function changesSection() {
+    if (!doc.changes || !doc.changes.length) return;
+    var sec = section("🔀 What changed", "After a Blue Iris update, a changed setting or a note: the " +
+      "days since against the same number of days before. Timing, not proof of cause.");
+    doc.changes.forEach(function (c) {
+      var box = el("div", { "class": "card" });
+      var head = el("div", { "class": "cardhead" });
+      head.appendChild(el("h3", {}, fmtTime(c.ts, true) + "  " + c.label));
+      box.appendChild(head);
+      box.appendChild(el("p", { "class": "intro" }, changeSummary(c)));
+      if (c.rows.length) {
+        var table = el("table", { "class": "trends" });
+        c.rows.slice(0, MAX_CHANGE_ROWS).forEach(function (r) {
+          var tr = el("tr");
+          var unit = r.unit ? " " + r.unit : "";
+          var tone = r.verdict === "worse" ? "trw" : r.verdict === "better" ? "trb" : "";
+          tr.appendChild(el("td", {}, name(r.subject)));
+          tr.appendChild(el("td", {}, r.label));
+          tr.appendChild(el("td", { "class": "n " + tone }, trendChange(r)));
+          tr.appendChild(el("td", { "class": "n" }, fmtNum(r.base) + unit + " → " + fmtNum(r.recent) + unit));
+          table.appendChild(tr);
+        });
+        box.appendChild(table);
+        if (c.rows.length > MAX_CHANGE_ROWS) {
+          box.appendChild(el("p", { "class": "intro" }, "and " + (c.rows.length - MAX_CHANGE_ROWS) + " more."));
+        }
+      }
+      sec.appendChild(box);
+    });
+  }
   function findingsSection() {
     var sec = section("🔎 Findings", "Problems bi-doctor's checks saw in the period you choose: still " +
       "open, or seen and since resolved (not seen for 24 hours). The checks run every 15 minutes.");
@@ -1454,6 +1500,7 @@
     blueIrisSection();
     aiSection();
     trendsSection();
+    changesSection();
     findingsSection();
     hoursSection();
     linksSection();

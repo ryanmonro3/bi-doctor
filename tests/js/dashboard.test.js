@@ -219,3 +219,11 @@ test("trend change text: arrow and percent, or new", () => {
   assert.equal(h.trendChange({ direction: "down", change_pct: -20 }), "↓ -20%");
   assert.equal(h.trendChange({ direction: "up", change_pct: null }), "↑ new");
 });
+test("change summary: counts, the window, crashes, and too soon", () => {
+  const rows = [{ verdict: "worse" }, { verdict: "worse" }, { verdict: "better" }];
+  assert.equal(h.changeSummary({ window_days: 7, rows: rows, same: 20, crashes_before: 0, crashes_after: 0 }),
+    "2 worse, 1 better, 20 about the same (7 days each side)");
+  assert.equal(h.changeSummary({ window_days: 3, rows: [], same: 5, crashes_before: 1, crashes_after: 3 }),
+    "5 about the same (3 days each side); crashes: 1 before, 3 after");
+  assert.equal(h.changeSummary({ window_days: 1, rows: [], same: 0 }), "Too soon to say: less than 2 days since.");
+});

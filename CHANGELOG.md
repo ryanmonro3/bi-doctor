@@ -17,6 +17,13 @@ All notable changes to this project are documented here. The format follows
   time, stream losses a day, Blue Iris memory, handles and CPU, committed memory), with
   an arrow and the change; worse ones first. Only changes that held on 5 of the last 7
   days are shown. `dashboard.json` and `daily.json` have a `trends` field.
+- What changed, a new dashboard section: after each Blue Iris update (a different version
+  at a start), changed Blue Iris or Windows setting (the setting's name, never its value)
+  and note, what moved in the days since against the same number of days before (at most
+  7, at least 2). `bidoctor compare` prints it; `bidoctor compare --at "2026-12-01 14:00"`
+  does it for a time you pick. `dashboard.json` has a `changes` field.
+- TRD-006: things got worse after a Blue Iris update (at least 2 series worse and more
+  worse than better, or more crashes), from the same comparison.
 
 ## [0.5.0] - 2026-12-12
 ### Added

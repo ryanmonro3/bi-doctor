@@ -159,19 +159,35 @@ MIN_RATIO = 1.15  # a change under 15% is "the same", whatever its size
 MIN_DAYS_ON_SIDE = 5  # of the last 7 days on the same side of the earlier median
 
 
-def stream_loss_days(
-    store, since: int, until: int, tz: tzinfo | None = None
+def load_losses(store, since: int, until: int) -> tuple[list[int], dict[str, list[int]]]:
+    """The hours the monitor recorded pings (UTC seconds) and each camera's stream loss
+    times, in [since, until]."""
+    hours = store.sample_minutes(since, until + 60, source="ping", hourly=True)
+    losses: dict[str, list[int]] = defaultdict(list)
+    for e in store.events("stream_loss", since=since, until=until + 60):
+        losses[e.subject_key].append(e.ts)
+    return hours, dict(losses)
+
+
+def loss_days(
+    hours: Iterable[int],
+    losses: dict[str, list[int]],
+    tz: tzinfo | None = None,
 ) -> dict[str, dict[date, float]]:
     """Stream losses per camera per local day, with 0 on the days the monitor recorded
     (its pings) and no loss was logged: a day with no data is not a day without losses."""
-    hours = store.sample_minutes(since, until + 60, source="ping", hourly=True)
     covered = {datetime.fromtimestamp(t, tz).date() for t in hours}
-    counts: dict[str, Counter[date]] = {}
-    for e in store.events("stream_loss", since=since, until=until + 60):
-        counts.setdefault(e.subject_key, Counter())[datetime.fromtimestamp(e.ts, tz).date()] += 1
-    return {
-        key: {d: float(c.get(d, 0)) for d in covered} for key, c in counts.items()
-    }  # fmt: skip
+    out: dict[str, dict[date, float]] = {}
+    for key, times in losses.items():
+        c = Counter(datetime.fromtimestamp(t, tz).date() for t in times)
+        out[key] = {d: float(c.get(d, 0)) for d in covered}
+    return out
+
+
+def stream_loss_days(
+    store, since: int, until: int, tz: tzinfo | None = None
+) -> dict[str, dict[date, float]]:
+    return loss_days(*load_losses(store, since, until), tz)
 
 
 @dataclass(frozen=True)
@@ -204,7 +220,30 @@ SPECS = (
 LOSS_SPEC = Spec("events", "stream_loss", "camera:", "Stream losses a day", "", "up", 2)
 
 
-def _row(spec: Spec, subject: str, t: Trend) -> dict:
+@dataclass
+class History:
+    """The hourly summaries and loss events of [since, until], read once: the trend table
+    and the before/after comparisons slice it instead of asking the store again."""
+
+    since: int
+    until: int
+    series: dict[tuple[int, str], list[tuple[int, float]]]  # (index in SPECS, subject)
+    ping_hours: list[int]
+    losses: dict[str, list[int]]
+
+
+def load_history(store, since: int, until: int) -> History:
+    series: dict[tuple[int, str], list[tuple[int, float]]] = {}
+    for i, spec in enumerate(SPECS):
+        for s in store.samples(spec.metric, None, since, until, hourly=True, source=spec.source):
+            if s.series.subject_key.startswith(spec.prefix) and s.value is not None:
+                v = s.p95 if spec.p95 and s.p95 is not None else s.value
+                series.setdefault((i, s.series.subject_key), []).append((s.ts, v))
+    hours, losses = load_losses(store, since, until)
+    return History(since, until, series, hours, losses)
+
+
+def to_row(spec: Spec, subject: str, t: Trend, need: int = MIN_DAYS_ON_SIDE) -> dict:
     recent, base = t.recent * spec.scale, t.base * spec.scale
     change = recent - base
     big = abs(change) >= spec.min_change and (
@@ -212,7 +251,7 @@ def _row(spec: Spec, subject: str, t: Trend) -> dict:
     )
     held = t.above if change > 0 else t.below
     direction = "up" if change > 0 else "down"
-    if not big or held < MIN_DAYS_ON_SIDE:
+    if not big or held < need:
         direction = "flat"
     verdict = "same"
     if direction != "flat":
@@ -236,12 +275,16 @@ def _row(spec: Spec, subject: str, t: Trend) -> dict:
 
 
 def trend_rows(
-    store, end: int | None = None, tz: tzinfo | None = None, min_history_days: float = MIN_DAYS
+    store,
+    end: int | None = None,
+    tz: tzinfo | None = None,
+    min_history_days: float = MIN_DAYS,
+    history: History | None = None,
 ) -> list[dict]:
     """Every series' last 7 days against the 14 before (one row each, ``direction`` up,
     down or flat; ``verdict`` worse, better, changed or same), for the dashboard and the
-    daily report. Empty with less than ``min_history_days`` of history. Reads the store
-    only."""
+    daily report. Empty with less than ``min_history_days`` of history. ``history``: an
+    already loaded History to slice (it must cover the last 22 days)."""
     latest = store.latest_sample_ts()
     first = store.first_hourly_ts()
     if not latest or not first:
@@ -251,21 +294,20 @@ def trend_rows(
         return []
     since = end - SPAN
     last_day = datetime.fromtimestamp(end - 1, tz).date()
+    h = history or load_history(store, since, end)
     rows: list[dict] = []
-    for spec in SPECS:
-        found: dict[str, list[tuple[float, float]]] = defaultdict(list)
-        for s in store.samples(spec.metric, None, since, end, hourly=True, source=spec.source):
-            if s.series.subject_key.startswith(spec.prefix) and s.value is not None:
-                v = s.p95 if spec.p95 and s.p95 is not None else s.value
-                found[s.series.subject_key].append((s.ts, v))
-        for subject, pts in sorted(found.items()):
-            agg = (lambda v: sum(v) / len(v)) if spec.mean else median
-            t = compare(by_day(pts, tz, agg), last_day)
-            if t is not None:
-                rows.append(_row(spec, subject, t))
-    for subject, days in sorted(stream_loss_days(store, since, end, tz).items()):
+    for (i, subject), pts in sorted(h.series.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        spec = SPECS[i]
+        pts = [(t, v) for t, v in pts if since <= t < end]
+        agg = (lambda v: sum(v) / len(v)) if spec.mean else median
+        t = compare(by_day(pts, tz, agg), last_day)
+        if t is not None:
+            rows.append(to_row(spec, subject, t))
+    window = [t for t in h.ping_hours if since <= t <= end]
+    cut = {k: [t for t in v if since <= t <= end] for k, v in h.losses.items()}
+    for subject, days in sorted(loss_days(window, cut, tz).items()):
         if subject.startswith(LOSS_SPEC.prefix):
             t = compare(days, last_day)
             if t is not None:
-                rows.append(_row(LOSS_SPEC, subject, t))
+                rows.append(to_row(LOSS_SPEC, subject, t))
     return rows

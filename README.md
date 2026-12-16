@@ -134,7 +134,7 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 
 ## ✅ What it checks
 
-**53 checks in nine areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
+**54 checks in nine areas**, each with its own page. See the [full list of checks](docs/rules/README.md).
 
 | Area | Checks |
 |---|---|
@@ -146,7 +146,7 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 | 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI, the AI losing the graphics processor, an AI server (such as CodeProject.AI) that does not respond |
 | 🖥️ **System** | Location, sleep, antivirus exclusions, log saving, Blue Iris 5 leftovers, Blue Iris not running as a service, the bi-doctor monitor not recording |
 | 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses, the web server stopping while Blue Iris runs |
-| 📈 **Trends** | With the monitor: Blue Iris's memory or handles climbing, and links, stream losses, frame rates and AI times that got worse over the last week |
+| 📈 **Trends** | With the monitor: Blue Iris's memory or handles climbing, and links, stream losses, frame rates and AI times that got worse over the last week, and things that got worse after a Blue Iris update |
 
 After a Blue Iris update, the crash checks judge the new version on its own, so you
 can see within days whether the update helped.
@@ -219,6 +219,9 @@ days (`bidoctor dashboard --days 90` for longer).
 - **Trends** (0.6): what got better or worse in the last 7 days against the 14 before,
   for every camera, link and Blue Iris itself, with an arrow and the change. The daily
   report has the same table.
+- **What changed** (0.6): after each Blue Iris update, changed setting or note, what
+  moved in the days since against the same number of days before. `bidoctor compare`
+  prints it, and `bidoctor compare --at "2026-12-01 14:00"` does it for a time you pick.
 - **Timeline:** crashes, Blue Iris starts and updates, settings changes, your notes,
   findings, Windows events and Blue Iris database errors.
 - **Per camera:** frame rate, bitrate, ping loss and ping time, with stream losses and
@@ -255,6 +258,7 @@ bidoctor note [text] [--time "2026-11-22 21:03"]
 bidoctor report crash [--latest | --time "2026-11-22 17:41"]
 bidoctor report daily [--date 2026-11-22 | today]
 bidoctor dashboard [--days 90] [--no-open]
+bidoctor compare [--at "2026-12-01 14:00"] [--days 30] [--json]
 bidoctor app [--no-open]
 bidoctor rules [off | on | set | reset]
 bidoctor mute <key or ID> [--days N | --until DATE] [--reason TEXT]

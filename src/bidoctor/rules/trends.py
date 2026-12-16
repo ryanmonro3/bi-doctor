@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from bidoctor.analysis.changes import change_points, compare_at, describe
 from bidoctor.analysis.trends import (
     BASE_DAYS,
     RECENT_DAYS,
@@ -19,6 +20,7 @@ from bidoctor.analysis.trends import (
     by_day,
     climb,
     compare,
+    load_history,
     stream_loss_days,
 )
 from bidoctor.core import timefmt
@@ -311,3 +313,67 @@ def ai_slower(ctx: Context):
             subject=name,
             subject_key=key,
         )
+
+
+# --- TRD-006 ---------------------------------------------------------------------------
+
+
+@rule("TRD-006", "Things got worse after a Blue Iris update", CAT,
+      thresholds={"min_worse": 2, "within_days": 14})  # fmt: skip
+def worse_after_update(ctx: Context):
+    """After the latest Blue Iris update within ``within_days``: the days since against the
+    same number of days before (at least 2 each side, at most 7). Reported when at least
+    ``min_worse`` series got worse and more got worse than better, or crashes became more
+    frequent (medium). Timing evidence, not proof the update is the cause."""
+    end = _end(ctx)
+    first = ctx.store.first_hourly_ts() if end else None
+    if not end or not first:
+        return
+    since = end - int(ctx.threshold("TRD-006", "within_days")) * DAY
+    updates = [c for c in change_points(ctx.store, since, end) if "update" in c.kinds]
+    if not updates:
+        return
+    c = updates[-1]
+    history = load_history(ctx.store, c.ts - 7 * DAY, end)
+    crashes = [e.ts for e in ctx.store.events("crash", since=c.ts - 7 * DAY, until=end + 1)]
+    r = compare_at(history, c.ts, first, end, crashes)
+    if r["window_days"] < 2:
+        return
+    worse = [x for x in r["rows"] if x["verdict"] == "worse"]
+    better = [x for x in r["rows"] if x["verdict"] == "better"]
+    more_crashes = r["crashes_after"] >= 2 and r["crashes_after"] > r["crashes_before"]
+    if not more_crashes and not (
+        len(worse) >= ctx.threshold("TRD-006", "min_worse") and len(worse) > len(better)
+    ):
+        return
+    days = r["window_days"]
+    when = timefmt.stamp(datetime.fromtimestamp(c.ts, ctx.tz))
+    version = f" to {c.to_version}" if c.to_version else ""
+    ev = [f"Updated {when}; the {days} days since against the {days} days before"]
+    ev += [describe(x, _name(ctx, x["subject"])) for x in worse[:5]]
+    if len(worse) > 5:
+        ev.append(f"and {len(worse) - 5} more that got worse")
+    ev.append(f"{len(better)} got better, {r['same']} stayed about the same")
+    if r["crashes_before"] or r["crashes_after"]:
+        ev.append(f"Crashes: {r['crashes_before']} before, {r['crashes_after']} after")
+    yield make(
+        "TRD-006",
+        Severity.MEDIUM if more_crashes else Severity.LOW,
+        f"Since Blue Iris was updated{version} ({when}), {len(worse)} things got worse"
+        + (
+            f" and crashes went from {r['crashes_before']} to {r['crashes_after']}"
+            if more_crashes
+            else ""
+        )  # fmt: skip
+        + f", against the {days} days before. This is timing, not proof that the update is "
+        "the cause.",
+        evidence=ev,
+        fix=[
+            "Check the dashboard's 'What changed' section for the full list, and Blue Iris's "
+            "release notes for the version.",
+            "If it is clearly the update, tell Blue Iris support the version and the figures "
+            "above; the previous version can be installed again from Blue Iris's site.",
+        ],
+        subject=c.to_version or "update",
+        subject_key=f"update:{(c.to_version or 'update').lower()}",
+    )

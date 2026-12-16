@@ -15,7 +15,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bidoctor import __version__
-from bidoctor.analysis.trends import trend_rows
+from bidoctor.analysis.changes import MAX_WINDOW_DAYS, changes_report
+from bidoctor.analysis.trends import SPAN, load_history, trend_rows
 from bidoctor.core import timefmt
 from bidoctor.monitor.summary import Sample, Series
 
@@ -30,6 +31,7 @@ RANGES: dict[str, tuple[int, int, bool]] = {
     "30d": (30 * DAY, HOUR, True),
 }
 MIN_DAYS, MAX_DAYS = 8, 365
+CHANGES_DAYS = 60  # how far back the dashboard looks for changes
 # A stretch without samples this long or longer is a gap in coverage.
 GAP_MINUTES = 3
 # Sources whose own gaps are shown (the monitor was running but this source was not seen).
@@ -94,6 +96,10 @@ def build(
     longest = max(span for span, _, _ in ranges.values())
     series = [s for s in store.series_list() if s.metric not in SKIP_METRICS]
     events = [_event(e) for e in store.events(since=now - longest, until=now)]
+    # Trends and the before/after of recent changes read one history: the changes of the
+    # last CHANGES_DAYS (or the range, if shorter) and the week before each.
+    horizon = min(longest, CHANGES_DAYS * DAY)
+    history = load_history(store, now - max(horizon + MAX_WINDOW_DAYS * DAY, SPAN), now)
     return {
         "schema": SCHEMA,
         "schema_version": SCHEMA_VERSION,
@@ -116,7 +122,10 @@ def build(
         "coverage": _coverage(store, now - longest, now),
         # The last 7 days against the 14 before for every series; empty with under 10
         # days of history (see analysis/trends.py).
-        "trends": trend_rows(store, now),
+        "trends": trend_rows(store, now, history=history),
+        # What moved after each change (a Blue Iris update, a settings change, a note) in
+        # the last CHANGES_DAYS, newest first; see analysis/changes.py.
+        "changes": changes_report(store, now - horizon, now, history=history),
     }
 
 
