@@ -41,6 +41,8 @@ class ScanInputs:
     probes: list[ProbeResult] | None = None  # the monitor's ping data, instead of a test
     store: Any = None  # the monitor's store, read-only
     recordings: Any = None  # a Recordings listing (tests); live scans list the folders
+    sysinfo: dict[str, Any] | None = None  # a recent Windows settings read: not collected again
+    cache: dict[str, Any] | None = None  # work the checks share between runs (the monitor's)
 
 
 @dataclass
@@ -162,7 +164,10 @@ def run_scan(
 
     say("Reading Windows settings")
     try:
-        info = sysinfo.load(inputs.sysinfo_json) if inputs.sysinfo_json else sysinfo.collect()
+        if inputs.sysinfo is not None:
+            info = inputs.sysinfo
+        else:
+            info = sysinfo.load(inputs.sysinfo_json) if inputs.sysinfo_json else sysinfo.collect()
     except Exception as exc:
         info = {}
         notes.append(f"Windows information unavailable: {exc}")
@@ -201,6 +206,7 @@ def run_scan(
         api=api,
         store=inputs.store,
         recordings=recs,
+        cache=inputs.cache if inputs.cache is not None else {},
     )
     say("Checking for problems")
     notes.extend(rule_config_notes(cfg))

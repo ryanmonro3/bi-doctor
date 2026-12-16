@@ -40,7 +40,22 @@ All notable changes to this project are documented here. The format follows
 - TRD-006: things got worse after a Blue Iris update (at least 2 series worse and more
   worse than better, or more crashes), from the same comparison.
 
+### Documentation
+- A review of every page against the code: SECURITY.md describes the app's local web server
+  (it said 0.1 and 0.2 run none) and how it is secured; the README, the docs index,
+  CONTRIBUTING (code layout, tests, and the rule to keep the docs current), settings, the
+  Blue Iris user page (the longer login waits), formats (all coverage inputs, new key
+  forms), privacy, the best-practice checklist (what is built since 0.5, and the 0.6
+  analysis), the roadmap and the older design pages are up to date. A design page for the
+  0.6 analysis is new, and the dashboard screenshots show the Camera health row.
 ### Fixed
+- The monitor asked which checks could not look after it had closed its store, so API-005,
+  STO-005, SYS-007 and the Trends checks were always "Not checked" there and their findings
+  were held open instead of resolving. They are now asked while the store is open.
+- The monitor's 15-minute checks took 20 seconds or more: they read the Windows settings
+  (about 15 seconds of PowerShell) every time, and TRD-007 and TRD-008 read 28 days of
+  per-minute samples every time. The settings are read once an hour, and so are those
+  samples.
 - From the review of 0.6 (fixed before release): TRD-002, TRD-004 and TRD-005 judge "the last
   7 days" up to the day the data ends, so a removed camera or a stopped monitor no longer
   keeps a finding alive from old data; stream losses a day (TRD-003, the trend table) count a

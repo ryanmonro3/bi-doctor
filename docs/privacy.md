@@ -25,7 +25,8 @@ service. Nothing it reads or writes is sent anywhere.
   that each camera's stream port accepts a connection.
 * **The Blue Iris web API**, only if you save a Blue Iris user. It sends read-only
   commands (`login`, `status`, `camlist`, `logout`) to Blue Iris on this PC.
-* **With the monitor installed**, the same sources continuously: pings every second,
+* **With the monitor installed**, the same sources continuously (and the file list every
+  6 hours): pings every second,
   the web API every 15 seconds (one session), new Blue Iris log lines every 10 seconds,
   new Windows events every minute, and Windows' performance counters for the Blue Iris
   process (CPU, memory, handles, GPU use). Web logins are counted per minute by where
@@ -34,6 +35,10 @@ service. Nothing it reads or writes is sent anywhere.
 * **Camera stream paths** are kept without credentials: user names, passwords and
   tokens in them are replaced with `<redacted>` before anything is stored or shown.
 
+What it works out from this, such as the trends, what changed after an update and what
+came before a crash, is calculated on this PC from the store when you open the
+dashboard, a report or `bidoctor compare`, or when the checks run. Nothing about it is
+sent anywhere.
 ## What it stores
 
 Everything lives in `%ProgramData%\bi-doctor`, readable only by SYSTEM and

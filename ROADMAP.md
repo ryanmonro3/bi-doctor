@@ -34,7 +34,8 @@
 - Tested for a week on a real Blue Iris PC
 ## ✅ v0.3 — Dashboard
 - A page in your browser, made on request from the monitor's data (`bidoctor
-  dashboard` or a Start menu shortcut); no web server or open port
+  dashboard` or a Start menu shortcut); no web server or open port (0.4's app added a
+  local one)
   ([design](docs/design/0.3-dashboard.md))
 - Graphs over time: camera frame rate and bitrate, network loss and latency, Blue
   Iris and the PC's memory, CPU and graphics processor, AI check times; one cursor
@@ -78,17 +79,19 @@
 - Recording turned off by a schedule or pause stays *Needs evidence*: the test PC uses
   no schedule
 ## ✅ v0.6 — Analyzer
-- Deeper analysis of the monitor's data: what tends to come before crashes and
-  stream losses (TRD-007, TRD-008; daylight stays with NET-007)
-- Trend analysis: whether each camera, the network, memory and Blue Iris are
-  getting better or worse over days and weeks; before and after a change (an
-  update, a setting, a note on the timeline); a finding for steady drift, such as
-  memory that keeps climbing or ping times that rise week by week
-- Crashes against any kind of event, not only stream drops (STB-007): GPU and AI
-  errors, high memory, profile changes (TRD-007)
-- A health tile per camera (normal, warning, critical) on the dashboard and in the app;
-  how often each check is opened or muted; a "Was this finding wrong?" link on every
-  finding
+- Trends over days and weeks, from the monitor's history: Blue Iris's memory or handles
+  climbing, a link getting worse, stream losses rising, fewer frames, slower AI
+  (TRD-001 to TRD-005), and a Trends section on the dashboard and in the daily report
+- Before and after a change: after a Blue Iris update, a changed setting or a note, what
+  moved in the days since against the same days before (the dashboard's "What changed",
+  `bidoctor compare`), and a finding when things got worse after an update (TRD-006)
+- What comes before crashes (any event or condition, TRD-007) and before a camera's
+  bursts of stream losses (its link, other cameras, Blue Iris's load, TRD-008). Daylight
+  stays with NET-007
+- A health tile per camera (normal, warning, critical) on the dashboard, which the app
+  shows; how often each check opened in the last 30 days (`bidoctor monitor status`, the
+  app's Findings page); a "Was this finding wrong?" link on every finding
+- Design and what the test PC showed: [0.6 analysis design](docs/design/0.6-analyzer.md)
 ## 🗓 v0.7 — Share-safe export and support bundle
 - An export with names and addresses removed, for forums and Blue Iris support (crash
   signature, dump location, timeline)

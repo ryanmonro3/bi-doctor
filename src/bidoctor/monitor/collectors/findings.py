@@ -26,6 +26,7 @@ FIRST_DELAY = 300.0  # five minutes of fresh pings before the first evaluation
 WINDOW = 900  # seconds of pings that make up the network results
 API_MAX_AGE = 120.0  # an older api poll is not used (the api is failing)
 LISTING_EVERY = 6 * 3600.0  # the recording folders' listing (STO-006, DB-003) is reused
+SYSINFO_EVERY = 3600.0  # so is the Windows settings read (about 15 seconds of PowerShell)
 
 
 def probes_from_store(
@@ -92,6 +93,9 @@ class FindingsCollector(Collector):
         self._scan = scan  # tests pass a fake run_scan
         self.last: dict[str, Any] = {}
         self.recordings: Any = None  # the last listing of the recording folders
+        self.sysinfo: dict[str, Any] | None = None  # the last Windows settings read
+        self.sysinfo_at = 0.0
+        self.cache: dict[str, Any] = {}  # kept between runs: the checks' per-minute reads
 
     @property
     def store_path(self) -> Path:
@@ -110,13 +114,27 @@ class FindingsCollector(Collector):
         recs = self.recordings
         if recs is not None and not 0 <= now - recs.listed_at < LISTING_EVERY:
             recs = None  # the scan lists the folders again
+        info = self.sysinfo if 0 <= now - self.sysinfo_at < SYSINFO_EVERY else None
         with Store(self.store_path, readonly=True) as st:
             probes = probes_from_store(st, self.devices, self.names, int(now) - WINDOW, int(now))
             result = scan(
-                ScanInputs(probes=probes, api=api, use_api=False, store=st, recordings=recs),
+                ScanInputs(
+                    probes=probes,
+                    api=api,
+                    use_api=False,
+                    store=st,
+                    recordings=recs,
+                    sysinfo=info,
+                    cache=self.cache,
+                ),
                 paths=self.paths,
                 write_report=False,
             )
+            # What the checks could not look at, asked while the store is still open: a
+            # closed store would make every check that reads it "not checked".
+            held_rules, held = unevaluated(result.context), held_keys(result.context)
+        if info is None and getattr(result.context, "sysinfo", None):
+            self.sysinfo, self.sysinfo_at = result.context.sysinfo, now
         self.recordings = getattr(getattr(result, "context", None), "recordings", None) or recs
         self.last = {
             "ts": now,
@@ -126,7 +144,6 @@ class FindingsCollector(Collector):
             "used_api": api is not None,
             "probes": len(probes),
         }
-        held_rules, held = unevaluated(result.context), held_keys(result.context)
         self.last["not_evaluated"] = sorted(held_rules)
         return [FindingsUpdate(now, [f.to_dict() for f in result.findings], held_rules, held)]
 

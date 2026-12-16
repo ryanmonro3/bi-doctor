@@ -41,6 +41,15 @@ Keys use the camera's Blue Iris **short name**, so renaming a camera's display
 name keeps its mutes. Keys that contain a space (drives, services) need quotes:
 `bidoctor mute "SEC-003@item:intel amt"`.
 
+A check that was retired and replaced keeps its page (see
+[RETIRED.md](rules/RETIRED.md)). A mute for one camera's finding of a retired check
+moves to the check that took over and keeps its meaning (for example NET-005's moves to
+NET-001 and covers only a wired camera's few losses a day); a mute or setting for the
+whole retired check does not move, because it would then cover more than it did, and the
+scan says so in its notes.
+To see which checks are worth muting or loosening, `bidoctor monitor status` lists the
+checks that opened most in the last 30 days, with the days they were open and how many
+are muted now (the app's Findings page shows the same).
 ## Turn a check off
 
 ```

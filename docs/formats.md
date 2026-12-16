@@ -60,7 +60,7 @@ What the scan could see, so that a missing finding is not read as "healthy":
 
 | Field | Meaning |
 |---|---|
-| `inputs_missing` | Input -> why it was not available: `logs`, `camera_log` (the log's camera lines are in a format bi-doctor does not recognise), `ai_log` (no AI activity in the last 30 days), `history`, `sysinfo`, `probes`, `api_attempt`, `api`, `api_cameras` |
+| `inputs_missing` | Input -> why it was not available: `logs`, `camera_log` (the log's camera lines are in a format bi-doctor does not recognise), `ai_log` (no AI activity in the last 30 days), `history`, `sysinfo`, `probes`, `ping_data`, `api_attempt`, `api`, `api_cameras`, and for the checks that read the monitor's data: `monitor`, `monitor_api` (its Blue Iris web API data), `monitor_ai` (AI check times), `trend_data` (10 days of history), `trend_run` (3 days), `recordings` (the recording folders could be listed) and `storage_used` (Blue Iris's own used figure per folder). New inputs are added over time: readers must accept any |
 | `not_evaluated` | Check ID -> why it could not be evaluated (one of the reasons above) |
 | `api` | `status`: `not used`, `unavailable` (with `error`), `partial` or `ok`; `commands` (each command: `ok` or the error); `observed` (when each was answered) |
 | `cameras` | Per camera: `name`, `key`, `state` (`healthy`, `no_signal`, `paused`, `disabled`, `unobservable`), `reason` when not observed |
@@ -74,7 +74,8 @@ to recognise repeats, track history and mute findings.
 |---|---|---|
 | Camera | `camera:` + Blue Iris short name, lower case | `NET-001@camera:pool` |
 | Router, internet test | `device:router`, `device:internet` | `NET-004@device:router` |
-| Anything else (drive, service) | `item:` + label, lower case | `STO-001@item:e:` |
+| Anything else (drive, service, a kind of thing) | `item:` + label, lower case | `STO-001@item:e:`, `TRD-001@item:memory` |
+| A Blue Iris update | `update:` + the new version | `TRD-006@update:6.1.6.3` |
 
 Renaming a camera's display name keeps its key. Changing its **short name** in Blue
 Iris starts a new history, because Blue Iris itself treats that as a different
@@ -203,8 +204,10 @@ All of it is readable only by SYSTEM and Administrators.
 ## Commands
 
 `rules`, `rules off|on|set|reset`, `mute`, `unmute`, `monitor run [--minutes N]`,
-`monitor status [--json]` (`--json` has `usage`: per check, `opened`, `findings`, `days_open`, `open_now`, `muted_now` over the last 30 days; added in 0.6), `monitor install [--yes]`, `monitor uninstall`, `note [text]`,
-`compare [--at TIME] [--days N] [--json]` (0.6)
+`monitor status [--json]`, `monitor install [--yes]`, `monitor uninstall`, `note [text]`
+and `compare [--at TIME] [--days N] [--json]` (0.6). `monitor status --json` has `usage`
+(added in 0.6): per check, `opened`, `findings`, `days_open`, `open_now` and `muted_now` over
+the last 30 days.
 `report crash [--latest | --time TIME] [--no-open]` and
 `report daily [--date DATE] [--no-open]` are stable too.
 

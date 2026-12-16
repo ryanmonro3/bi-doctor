@@ -40,13 +40,18 @@ IP addresses, MAC addresses, Windows hostnames, tokens and keys.
 
 ## Code layout
 
-- `src/bidoctor/core`: library functions shared by the CLI and the future UI (scan,
+- `src/bidoctor/core`: library functions shared by the CLI and the app (scan,
   config, paths, saved credentials).
 - `src/bidoctor/monitor`: the background monitor: runtime, collectors, store, scheduled
   task, crash pages and daily reports. **Standard library only.**
 - `src/bidoctor/collector`: ping and port primitives shared by the scan and the monitor.
-- `src/bidoctor/discovery` (Blue Iris, logs, Windows), `rules` (checks), `analysis`,
-  `report` (HTML), `api` (Blue Iris web API), `cli`.
+- `src/bidoctor/discovery` (Blue Iris, logs, Windows, the recording files), `rules`
+  (checks), `analysis` (log summaries, trends, before/after a change, what comes before a
+  crash, usage counts), `report` (HTML), `api` (Blue Iris web API), `cli`.
+- `src/bidoctor/dashboard`: the dashboard's data (`data.py`), page (`page.py`) and drawing
+  code (`dashboard.js`). `src/bidoctor/app`: the local web server (`server.py`), its
+  routes and its page (`app.js`). The JavaScript has no libraries; its pure helpers are
+  tested with Node.js (`tests/js`, run in CI: `node --test tests/js`).
 
 Every CLI command should be a thin wrapper around a library function. New rules need
 a passing and a failing test case and a page in `docs/rules/`; then run
@@ -54,6 +59,14 @@ a passing and a failing test case and a page in `docs/rules/`; then run
 fails if it is out of date). The [documentation index](docs/README.md) lists the other
 pages.
 
+## Keep the documentation current
+A change that alters behaviour, a command, a shortcut, a setting, a file format or what
+the user sees updates the docs in the same commit: the README, `docs/` (rule pages,
+settings, formats, privacy, design), `SECURITY.md` when something it describes changes,
+the CHANGELOG (Unreleased) and the ROADMAP. Keep status current too: the roadmap and
+README markers (built, being built, released) and the design doc's status line. Before
+you finish, search for names that changed (commands, shortcuts, options, check IDs) and
+fix any stale mention. At each release, read every page against the code once.
 ## Dependencies
 
 Runtime dependencies are pinned with hashes. To change them, edit the `.in` file and

@@ -427,8 +427,12 @@ def _span_start(ctx: Context, end: int) -> int:
 
 def _candidates(ctx: Context, since: int, end: int) -> list[pre.Candidate]:
     """Events and conditions as candidates, read once for TRD-007 and TRD-008."""
-    key = f"candidates:{since}:{end}"
+    # Kept for the hour (the monitor passes the same cache to every run): 28 days of
+    # per-minute samples take seconds to read, and the statistics hardly move in an hour.
+    key = f"candidates:{end // 3600}"
     if key not in ctx.cache:
+        for old in [k for k in ctx.cache if k.startswith("candidates:")]:
+            del ctx.cache[old]
         ctx.cache[key] = pre.event_candidates(ctx.store, since, end) + pre.condition_candidates(
             ctx.store, since, end
         )

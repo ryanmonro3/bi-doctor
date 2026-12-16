@@ -153,8 +153,8 @@ nothing for the wired cameras.
 
 * Day-of-week patterns (for example only on weekdays). Possible later with the
   same data, once there is a real case.
-* Patterns in ping loss without stream losses. The monitor has the data. This
-  belongs to the trend analysis planned for 0.4.
+* Patterns in ping loss without stream losses. The monitor has the data. The trend
+  checks of 0.6 (TRD-002) cover a link getting worse over weeks.
 
 ## As built
 
@@ -172,8 +172,8 @@ nothing for the wired cameras.
   hours or more). Sharp edges alone do not tell a schedule from daylight when the
   nights are quiet. In between, the finding says that either could explain it and
   gives both kinds of advice.
-* **Not built:** ping loss per hour as evidence in the monitor. It belongs with the
-  trend analysis planned for 0.4.
+* **Not built:** ping loss per hour as evidence in the monitor. 0.6's trend checks and
+  NET-003's hourly view of the monitor's pings cover most of it.
 
 **Live check (30 days of the development PC's log):** the five Wi-Fi cameras are
 reported and the two wired ones are not. Four follow daylight; one of them also has

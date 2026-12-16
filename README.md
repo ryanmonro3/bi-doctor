@@ -89,8 +89,8 @@ synthetic data; reports from 5.x users are welcome.
 ## 🧭 Use
 
 > [!NOTE]
-> This is bi-doctor 0.4. In 0.3.0 the app's jobs were separate Start menu shortcuts,
-> listed under "The shortcuts in 0.3" below.
+> Since 0.4 the app does the jobs that were separate Start menu shortcuts in 0.3.0
+> (listed under "The shortcuts in 0.3" below).
 
 On a first install the installer asks the setup questions in its own window: how each
 camera is connected, where the PC is, the clock, and whether to install the background
@@ -146,7 +146,7 @@ when run as `install.ps1 -ClassicShortcuts` (remembered for later upgrades).
 | 🤖 **AI** | Slow alert checks and errors from Blue Iris's built-in AI, the AI losing the graphics processor, an AI server (such as CodeProject.AI) that does not respond |
 | 🖥️ **System** | Location, sleep, antivirus exclusions, log saving, Blue Iris 5 leftovers, Blue Iris not running as a service, the bi-doctor monitor not recording |
 | 📡 **Live status** | With a saved Blue Iris user: cameras without signal, cameras losing frames, the Blue Iris account bi-doctor uses, the web server stopping while Blue Iris runs |
-| 📈 **Trends** | With the monitor: Blue Iris's memory or handles climbing, and links, stream losses, frame rates and AI times that got worse over the last week, and things that got worse after a Blue Iris update, what tends to come before crashes and before a camera's bursts of stream losses |
+| 📈 **Trends** | With the monitor: Blue Iris's memory or handles climbing; links, stream losses, frame rates and AI times that got worse over the last week; things that got worse after a Blue Iris update; what tends to come before crashes and before a camera's bursts of stream losses |
 
 After a Blue Iris update, the crash checks judge the new version on its own, so you
 can see within days whether the update helped.
@@ -176,6 +176,7 @@ one-minute detail.
 | Ping and port checks | every second (adjustable) / every minute | Loss and latency to each camera, the router and the internet; whether each camera's stream port answers |
 | Blue Iris web API | every 15 seconds | Frame rate and bitrate per camera, cameras going offline, Blue Iris CPU and memory, disk and folder use |
 | Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times and graphics processor losses, decoder and database errors, nightly compaction times, failed web logins (counted; addresses and user names are not kept) |
+| Recording files | every 6 hours | The names, sizes and times of the files in Blue Iris's storage folders (never their content), to find gaps where clips are cut and files Blue Iris no longer counts |
 | Windows events | every minute | Blue Iris crashes, hardware errors, graphics driver resets, disk errors, unexpected shutdowns |
 | Blue Iris process and PC memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM and committed memory against the commit limit |
 | Settings | every 15 minutes (Windows: hourly) | Blue Iris and Windows settings, stored only when they change, with the differences |
@@ -239,7 +240,8 @@ In the app it is made from the monitor's store when you open it and every 5 minu
 from the internet. Gaps in the record are shown as gaps, never drawn over.
 The same data is saved as `dashboard.json` next to the page
 ([format](docs/formats.md)). It holds camera names, your notes and finding titles as
-written, but no addresses, passwords, settings values or log lines. The pictures in
+written, and the names (never the values) of settings that changed, but no addresses,
+passwords or log lines. The pictures in
 this README use made-up cameras.
 
 ## ⌨️ Command line
@@ -315,7 +317,8 @@ security issues, see [SECURITY.md](SECURITY.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules that keep users' data out of
 the repository, and the [0.2 monitor design](docs/design/0.2-monitor.md) for how the
-monitor works.
+monitor works and the [0.6 analysis design](docs/design/0.6-analyzer.md) for the
+trends and comparisons.
 
 ## ⚖️ Not affiliated with Blue Iris
 

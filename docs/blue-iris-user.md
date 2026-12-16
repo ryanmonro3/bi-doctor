@@ -45,6 +45,8 @@ and says whether the user is an administrator.
 
 Blue Iris can ban an address after repeated failed logins, which would also lock
 out other apps on this PC. bi-doctor stops after **two** failed logins in a row and
-waits **15 minutes** before trying again. Saving new credentials clears the wait.
+waits before trying again: **15 minutes**, then 1 hour, 4 hours, and at most a day
+(since 0.4.1; a working login starts over). The wait and when the next try is are shown
+by [API-004](rules/API-004.md). Saving new credentials clears the wait.
 
 To remove the saved user: `bidoctor set-credentials --remove`.

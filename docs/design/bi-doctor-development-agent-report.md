@@ -1,5 +1,9 @@
 # bi-doctor: Blue Iris integration and 0.2 release brief
 
+> Historical: a brief written before 0.2, kept for reference. Its first ticket, telling healthy,
+> unhealthy and unobserved apart, is built (`rules/coverage.py`); the designs for what
+> shipped are in this folder.
+
 Prepared for the coding agent · 2026-11-26  
 Scope: `ryanmonro3/bi-doctor`, `main` as inspected. This is a targeted source review, not a complete audit. No tests were run and no live Blue Iris host was accessed for this report. Confirm the current branch and existing tests before implementing any ticket.
 

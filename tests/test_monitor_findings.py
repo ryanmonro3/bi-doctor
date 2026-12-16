@@ -251,3 +251,49 @@ def test_status_lists_open_findings(capsys, isolated_home, monkeypatch):
     assert "Resolved in the last 7 days: 1" in out and "Gone (Gate), resolved" in out
     assert main(["monitor", "status", "--json"]) == 0
     assert len(json.loads(capsys.readouterr().out)["findings"]) == 3
+
+
+def test_the_checks_are_asked_what_they_could_not_see_while_the_store_is_open(isolated_home):
+    """Coverage reads the store (the monitor's history): asked after the store was closed,
+    every check that needs it came back "not checked" and its findings were held open."""
+    from bidoctor.monitor.summary import Sample, Series
+    from bidoctor.rules.engine import Context
+
+    paths = Paths(isolated_home)
+    paths.data.mkdir(parents=True)
+    st = new_store(paths.data / "monitor.db")
+    st.write(
+        [Sample(Series("ping", "camera:pool", "loss_pct", "%"), T0 - 60, 60, 0.0, 0, 0, 0)], []
+    )
+    st.close()
+
+    def scan(inputs, *, paths, write_report):
+        return SimpleNamespace(context=Context(store=inputs.store), findings=[], errors=[])
+
+    c = FindingsCollector(paths, [], {}, None, scan=scan)
+    (update,) = c.collect(T0)
+    assert "SYS-007" not in update.held_rules  # the monitor has data: SYS-007 could look
+    assert "SYS-007" not in c.state()["last"]["not_evaluated"]
+
+
+def test_the_windows_settings_are_read_once_an_hour_and_the_cache_is_kept(isolated_home):
+    from bidoctor.monitor.collectors.findings import SYSINFO_EVERY
+    from bidoctor.rules.engine import Context
+
+    paths = Paths(isolated_home)
+    paths.data.mkdir(parents=True)
+    new_store(paths.data / "monitor.db").close()
+    seen = []
+
+    def scan(inputs, *, paths, write_report):
+        seen.append((inputs.sysinfo, inputs.cache))
+        return SimpleNamespace(context=Context(sysinfo={"os": 1}), findings=[], errors=[])
+
+    c = FindingsCollector(paths, [], {}, None, scan=scan)
+    c.collect(T0)
+    c.collect(T0 + 900)
+    c.collect(T0 + SYSINFO_EVERY + 1)
+    assert seen[0][0] is None  # the first run collects them
+    assert seen[1][0] == {"os": 1}  # the next ones reuse them
+    assert seen[2][0] is None  # and an hour later they are read again
+    assert seen[0][1] is seen[1][1] is seen[2][1]  # one cache for the checks' reads
