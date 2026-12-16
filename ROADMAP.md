@@ -77,7 +77,7 @@
   no longer counts (DB-003)
 - Recording turned off by a schedule or pause stays *Needs evidence*: the test PC uses
   no schedule
-## 🧪 v0.6 — Analyzer
+## ✅ v0.6 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
   stream losses (TRD-007, TRD-008; daylight stays with NET-007)
 - Trend analysis: whether each camera, the network, memory and Blue Iris are

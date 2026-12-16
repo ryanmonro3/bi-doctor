@@ -37,8 +37,8 @@ is, what it found and what to do about it.
 > never logs in to your cameras, and sends nothing anywhere.
 
 > [!NOTE]
-> **Status:** 0.5 is released: the scan, the monitor, the dashboard and the bi-doctor
-> app, with 48 checks. Next: deeper analysis and trends over time (0.6). See the
+> **Status:** 0.6 is released: the scan, the monitor, the dashboard and the bi-doctor
+> app, with 56 checks and trends over time. Next: a share-safe export (0.7). See the
 > [roadmap](ROADMAP.md).
 
 ## ✨ What a finding looks like
@@ -295,7 +295,7 @@ Treat them like your Blue Iris settings before sharing them.
 | **0.4** | The bi-doctor app: one shortcut, live dashboard, scan, setup and notes in one place | ✅ released |
 | **0.4.1** | Reliability: steady-clock timing, no lost minutes before a crash, faster pages | ✅ released |
 | **0.5** | Fewer, clearer findings and new checks from an outside review; the monitor watching itself | ✅ released |
-| **0.6** | Deeper analysis: trends over days and weeks, before and after a change, what comes before crashes; a health tile per camera | 🧪 being built |
+| **0.6** | Deeper analysis: trends over days and weeks, before and after a change, what comes before crashes; a health tile per camera | ✅ released |
 | **0.7** | A share-safe export and support bundle | 🗓 planned |
 | **0.8** | Optional alerts, email and a daily summary | 🗓 planned |
 

@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-16
 ### Added
 - Trends, a new area of checks from the monitor's history (`analysis/trends.py`):
   TRD-001 Blue Iris's memory or handles climbing through a run, with the days until the
