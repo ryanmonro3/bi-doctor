@@ -164,9 +164,12 @@ It runs as a Windows scheduled task: as **SYSTEM** (so it works with nobody logg
 in), at **below-normal priority**, starting with Windows and restarted within 5
 minutes if it ever stops.
 
-**What it costs**, measured on an 8-camera system: about **0.25% CPU**, **60–80 MB**
-of memory, **15 MB a day** of disk writes and about **150 MB** on disk for 30 days of
-one-minute detail.
+**What it costs**, measured on an 8-camera system with a 6-thread CPU (December 2026):
+about **2% of one CPU core** (0.35% of the PC), **60–80 MB** of memory and about
+**100 MB** on disk for 30 days of one-minute detail plus the hourly summaries. Every 15
+minutes its checks use about 10 seconds of one core (the first run after a restart takes
+about 25), because they read the Blue Iris log again; the Windows settings are read once
+an hour.
 
 <details>
 <summary><b>What it records</b></summary>
