@@ -101,6 +101,7 @@ class Context:
     api: Any = None  # bidoctor.api.snapshot.ApiSnapshot when API credentials are saved
     store: Any = None  # bidoctor.monitor.store.Store (read-only) when run by the monitor
     recordings: Any = None  # bidoctor.discovery.recordings.Recordings (folder listing)
+    cache: dict[str, Any] = field(default_factory=dict)  # work shared by checks in one run
 
     def camera_for_log_name(self, short_name: str) -> Camera | None:
         if not self.bi:

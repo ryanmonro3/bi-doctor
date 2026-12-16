@@ -169,14 +169,21 @@ def load_losses(store, since: int, until: int) -> tuple[list[int], dict[str, lis
     return hours, dict(losses)
 
 
+MIN_DAY_HOURS = 12  # ping hours a day needs to count as recorded
+
+
 def loss_days(
     hours: Iterable[int],
     losses: dict[str, list[int]],
     tz: tzinfo | None = None,
+    exclude: date | None = None,
 ) -> dict[str, dict[date, float]]:
     """Stream losses per camera per local day, with 0 on the days the monitor recorded
-    (its pings) and no loss was logged: a day with no data is not a day without losses."""
-    covered = {datetime.fromtimestamp(t, tz).date() for t in hours}
+    (at least MIN_DAY_HOURS of pings) and no loss was logged: a day with little or no
+    data is not a day without losses. ``exclude``: the day in progress, whose count is
+    still growing."""
+    per_day = Counter(datetime.fromtimestamp(t, tz).date() for t in hours)
+    covered = {d for d, n in per_day.items() if n >= MIN_DAY_HOURS and d != exclude}
     out: dict[str, dict[date, float]] = {}
     for key, times in losses.items():
         c = Counter(datetime.fromtimestamp(t, tz).date() for t in times)
@@ -185,9 +192,9 @@ def loss_days(
 
 
 def stream_loss_days(
-    store, since: int, until: int, tz: tzinfo | None = None
+    store, since: int, until: int, tz: tzinfo | None = None, exclude: date | None = None
 ) -> dict[str, dict[date, float]]:
-    return loss_days(*load_losses(store, since, until), tz)
+    return loss_days(*load_losses(store, since, until), tz, exclude)
 
 
 @dataclass(frozen=True)
@@ -202,6 +209,7 @@ class Spec:
     scale: float = 1.0  # the unit shown, from the stored one
     p95: bool = False  # the hourly 95th percentile instead of the mean
     mean: bool = False  # the mean of the hours in a day instead of their median
+    min_hours: int = 12  # hourly rows a 24-hour block needs in a before/after comparison
 
 
 SPECS = (
@@ -211,7 +219,7 @@ SPECS = (
     Spec("ping", "loss_pct", "device:", "Packet loss", "%", "up", 1, mean=True),
     Spec("api", "fps", "camera:", "Frame rate", "fps", "down", 1),
     Spec("api", "bps", "camera:", "Main stream bitrate", "Mbit/s", "", 0.2, scale=8e-6),
-    Spec("bilog", "ai_ms", "camera:", "AI check time", "ms", "up", 100),
+    Spec("bilog", "ai_ms", "camera:", "AI check time", "ms", "up", 100, min_hours=4),
     Spec("perf", "private_mb", "process:", "Blue Iris memory", "MB", "up", 100),
     Spec("perf", "handles", "process:", "Blue Iris handles", "", "up", 100),
     Spec("perf", "cpu_pct", "process:", "Blue Iris CPU", "%", "up", 3),
@@ -305,9 +313,10 @@ def trend_rows(
             rows.append(to_row(spec, subject, t))
     window = [t for t in h.ping_hours if since <= t <= end]
     cut = {k: [t for t in v if since <= t <= end] for k, v in h.losses.items()}
-    for subject, days in sorted(loss_days(window, cut, tz).items()):
+    # The day in progress is left out of the counts, so the 7 days end the day before.
+    for subject, days in sorted(loss_days(window, cut, tz, last_day).items()):
         if subject.startswith(LOSS_SPEC.prefix):
-            t = compare(days, last_day)
+            t = compare(days, last_day - timedelta(days=1))
             if t is not None:
                 rows.append(to_row(LOSS_SPEC, subject, t))
     return rows

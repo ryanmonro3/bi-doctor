@@ -79,13 +79,13 @@
   no schedule
 ## 🧪 v0.6 — Analyzer
 - Deeper analysis of the monitor's data: what tends to come before crashes and
-  stream losses, daylight and load effects
+  stream losses (TRD-007, TRD-008; daylight stays with NET-007)
 - Trend analysis: whether each camera, the network, memory and Blue Iris are
   getting better or worse over days and weeks; before and after a change (an
   update, a setting, a note on the timeline); a finding for steady drift, such as
   memory that keeps climbing or ping times that rise week by week
-- Crashes against any kind of event, not only stream drops (STB-007 today): GPU
-  and AI errors, high memory, profile changes, AI checks
+- Crashes against any kind of event, not only stream drops (STB-007): GPU and AI
+  errors, high memory, profile changes (TRD-007)
 - A health tile per camera (normal, warning, critical) on the dashboard and in the app;
   how often each check is opened or muted; a "Was this finding wrong?" link on every
   finding

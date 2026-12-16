@@ -38,6 +38,18 @@ All notable changes to this project are documented here. The format follows
 - TRD-006: things got worse after a Blue Iris update (at least 2 series worse and more
   worse than better, or more crashes), from the same comparison.
 
+### Fixed
+- From the review of 0.6 (fixed before release): TRD-002, TRD-004 and TRD-005 judge "the last
+  7 days" up to the day the data ends, so a removed camera or a stopped monitor no longer
+  keeps a finding alive from old data; stream losses a day (TRD-003, the trend table) count a
+  day only with 12 hours of pings and leave out the day in progress; a Blue Iris start after
+  a crash counts as a start (TRD-001, TRD-006, What changed); TRD-007 and TRD-008 use the
+  period actually recorded and read their candidates once per run; TRD-004, TRD-005 and
+  TRD-001 are "Not checked" without the Blue Iris data, AI times or 3 days of history they
+  need; TRD-006 and `compare` leave out crashes during a planned shutdown and do not count
+  Blue Iris's own memory falling after a restart as better; AI check times can appear in What
+  changed; the usage counts include findings open before the period and leave out retired
+  checks.
 ## [0.5.0] - 2026-12-12
 ### Added
 - SEC-007: Blue Iris banned an address on this PC or the local network (remote access

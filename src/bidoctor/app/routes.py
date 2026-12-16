@@ -212,6 +212,7 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
     from the newest scan; without a monitor, the newest scan's findings."""
     from bidoctor.analysis.usage import usage_counts
     from bidoctor.monitor.store import Store, StoreError, default_path
+    from bidoctor.rules.engine import iter_rules
 
     scans = _recent_scans(app)
     scan = scans[0] if scans else None
@@ -233,7 +234,7 @@ def findings(app, args: dict[str, Any]) -> tuple[int, Any]:
         try:
             with Store(db, readonly=True) as st:
                 tracked = st.findings()
-                usage = usage_counts(st, int(time.time()))
+                usage = usage_counts(st, int(time.time()), known={r.rule_id for r in iter_rules()})
             source = "monitor"
         except StoreError, OSError:
             tracked = []

@@ -9,7 +9,7 @@ at least 10 days of history (coverage input ``trend_data``).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from bidoctor.analysis import precursors as pre
 from bidoctor.analysis.changes import change_points, compare_at, describe
@@ -36,6 +36,12 @@ def _end(ctx: Context) -> int | None:
         return ctx.store.latest_sample_ts() if ctx.store is not None else None
     except Exception:  # noqa: BLE001 - a store that cannot be read: nothing to judge
         return None
+
+
+def _last_day(ctx: Context, end: int) -> date:
+    """The day the data ends on: the window of "the last 7 days" for every series, so a
+    series that stopped (a removed camera, a stopped monitor) has no recent days."""
+    return datetime.fromtimestamp(end - 1, ctx.tz).date()
 
 
 def _hourly(ctx, metric, key, source, since, until, p95=False) -> list[tuple[float, float]]:
@@ -86,14 +92,26 @@ def memory_climbs(ctx: Context):
     if not end:
         return
     since = end - 30 * DAY
-    starts = [e.ts for e in ctx.store.events("bi_started", since=since, until=end + 60)]
-    for metric, what, limit in (("private_mb", "memory", "mb_per_day"),
-                                ("handles", "handles", "handles_per_day")):  # fmt: skip
-        rows = _hourly(ctx, metric, "process:blueiris", "perf", since, end)
-        run = max(starts, default=since)
-        for (_, v0), (t1, v1) in zip(rows, rows[1:], strict=False):
-            if v0 and v1 < 0.7 * v0 and t1 > run:
-                run = t1  # a big drop: Blue Iris restarted (the monitor may have missed it)
+    starts = [
+        e.ts
+        for kind in ("bi_started", "bi_restarted_after_crash")
+        for e in ctx.store.events(kind, since=since, until=end + 60)
+    ]
+    memory_rows = _hourly(ctx, "private_mb", "process:blueiris", "perf", since, end)
+    handle_rows = _hourly(ctx, "handles", "process:blueiris", "perf", since, end)
+    run = max(starts, default=since)
+    known = bool(starts)
+    # A start the monitor missed shows as memory and handles both dropping by 30% or more
+    # within an hour (one falling alone is a camera turned off, say).
+    drops = {t1 for (_, v0), (t1, v1) in zip(handle_rows, handle_rows[1:], strict=False)
+             if v0 and v1 < 0.7 * v0}  # fmt: skip
+    for (_, v0), (t1, v1) in zip(memory_rows, memory_rows[1:], strict=False):
+        if v0 and v1 < 0.7 * v0 and t1 > run and (t1 in drops or not handle_rows):
+            run, known = t1, True
+    for what, limit, rows in (
+        ("memory", "mb_per_day", memory_rows),
+        ("handles", "handles_per_day", handle_rows),
+    ):
         c = climb(rows, run, ctx.threshold("TRD-001", "min_days"))
         if (
             c is None
@@ -103,6 +121,12 @@ def memory_climbs(ctx: Context):
             continue
         started = timefmt.stamp(datetime.fromtimestamp(c.since, ctx.tz))
         days_run = c.hours / 24
+        since_text = (
+            f"since it last started ({days_run:.0f} days ago)"
+            if known
+            else f"over the last {days_run:.0f} days (the monitor did not see it start)"
+        )
+        run_line = f"{'Running since' if known else 'Data from'} {started}"
         held = f"Rise held: {c.steady:.0%} of 6-hour periods were higher than earlier ones"
         if what == "memory":
             sev, ahead = Severity.LOW, ""
@@ -119,10 +143,9 @@ def memory_climbs(ctx: Context):
             yield make(
                 "TRD-001",
                 sev,
-                f"Blue Iris's memory has grown by about {c.per_day:.0f} MB a day since it "
-                f"last started ({days_run:.0f} days ago): from {c.start_value / 1024:.1f} GB "
-                f"to {c.now_value / 1024:.1f} GB.{ahead}",
-                evidence=[f"Running since {started}", held, *ev],
+                f"Blue Iris's memory has grown by about {c.per_day:.0f} MB a day {since_text}: "
+                f"from {c.start_value / 1024:.1f} GB to {c.now_value / 1024:.1f} GB.{ahead}",
+                evidence=[run_line, held, *ev],
                 fix=_FIX,
                 subject="memory",
             )
@@ -130,11 +153,10 @@ def memory_climbs(ctx: Context):
             yield make(
                 "TRD-001",
                 Severity.LOW,
-                f"Blue Iris's open handles have grown by about {c.per_day:.0f} a day since it "
-                f"last started ({days_run:.0f} days ago): from {c.start_value:,.0f} to "
-                f"{c.now_value:,.0f}. Handles that only grow usually mean something is not "
-                "released.",
-                evidence=[f"Running since {started}", held],
+                f"Blue Iris's open handles have grown by about {c.per_day:.0f} a day "
+                f"{since_text}: from {c.start_value:,.0f} to {c.now_value:,.0f}. Handles that "
+                "only grow usually mean something is not released.",
+                evidence=[run_line, held],
                 fix=_FIX,
                 subject="handles",
                 title="Blue Iris's handles keep climbing",
@@ -167,9 +189,12 @@ def link_worse(ctx: Context):
     if not end:
         return
     since, need = end - SPAN, ctx.threshold("TRD-002", "worse_days")
+    last = _last_day(ctx, end)
     for key in _keys(ctx, "ping", "rtt_ms"):
         lines = []
-        rtt = compare(by_day(_hourly(ctx, "rtt_ms", key, "ping", since, end, p95=True), ctx.tz))
+        rtt = compare(
+            by_day(_hourly(ctx, "rtt_ms", key, "ping", since, end, p95=True), ctx.tz), last
+        )
         if (
             rtt
             and rtt.recent >= ctx.threshold("TRD-002", "ratio") * rtt.base
@@ -181,7 +206,9 @@ def link_worse(ctx: Context):
                 _held_line(rtt.above, rtt.recent_n, "slower than"),
             ]
         mean = lambda v: sum(v) / len(v)  # noqa: E731
-        loss = compare(by_day(_hourly(ctx, "loss_pct", key, "ping", since, end), ctx.tz, mean))
+        loss = compare(
+            by_day(_hourly(ctx, "loss_pct", key, "ping", since, end), ctx.tz, mean), last
+        )
         if loss and loss.change >= ctx.threshold("TRD-002", "loss_points") and loss.above >= need:
             lines += [
                 "Packet loss " + _window_line(loss, "%", "{:.1f}").lower(),
@@ -215,12 +242,14 @@ def losses_rising(ctx: Context):
     end = _end(ctx)
     if not end or not ctx.bi:
         return
-    days = stream_loss_days(ctx.store, end - SPAN, end, ctx.tz)  # 0 on days it recorded
+    last = _last_day(ctx, end)
+    # 0 on the days it recorded (12 hours of pings or more); the day in progress is left out
+    days = stream_loss_days(ctx.store, end - SPAN, end, ctx.tz, exclude=last)
     for cam in ctx.bi.cameras:
         key = f"camera:{cam.short_name.lower()}"
         if not cam.enabled or key not in days:  # no stream loss logged at all
             continue
-        t = compare(days[key])
+        t = compare(days[key], last - timedelta(days=1))
         if (
             not t
             or t.recent < ctx.threshold("TRD-003", "ratio") * t.base
@@ -254,9 +283,9 @@ def fewer_frames(ctx: Context):
     end = _end(ctx)
     if not end:
         return
-    since = end - SPAN
+    since, last = end - SPAN, _last_day(ctx, end)
     for key in _keys(ctx, "api", "fps"):
-        t = compare(by_day(_hourly(ctx, "fps", key, "api", since, end), ctx.tz))
+        t = compare(by_day(_hourly(ctx, "fps", key, "api", since, end), ctx.tz), last)
         if (
             not t
             or t.recent > t.base * (1 - ctx.threshold("TRD-004", "drop_pct") / 100)
@@ -288,9 +317,9 @@ def ai_slower(ctx: Context):
     end = _end(ctx)
     if not end:
         return
-    since = end - SPAN
+    since, last = end - SPAN, _last_day(ctx, end)
     for key in _keys(ctx, "bilog", "ai_ms"):
-        t = compare(by_day(_hourly(ctx, "ai_ms", key, "bilog", since, end), ctx.tz))
+        t = compare(by_day(_hourly(ctx, "ai_ms", key, "bilog", since, end), ctx.tz), last)
         if (
             not t
             or t.recent < ctx.threshold("TRD-005", "ratio") * t.base
@@ -336,12 +365,16 @@ def worse_after_update(ctx: Context):
         return
     c = updates[-1]
     history = load_history(ctx.store, c.ts - 7 * DAY, end)
-    crashes = [e.ts for e in ctx.store.events("crash", since=c.ts - 7 * DAY, until=end + 1)]
+    crashes = pre.unplanned_crashes(ctx.store, c.ts - 7 * DAY, end + 1)
     r = compare_at(history, c.ts, first, end, crashes)
     if r["window_days"] < 2:
         return
     worse = [x for x in r["rows"] if x["verdict"] == "worse"]
-    better = [x for x in r["rows"] if x["verdict"] == "better"]
+    # Blue Iris's own memory, handles and CPU start again from low values after the restart
+    # that an update causes: that is not the update making things better.
+    better = [
+        x for x in r["rows"] if x["verdict"] == "better" and not x["subject"].startswith("process:")
+    ]
     more_crashes = r["crashes_after"] >= 2 and r["crashes_after"] > r["crashes_before"]
     if not more_crashes and not (
         len(worse) >= ctx.threshold("TRD-006", "min_worse") and len(worse) > len(better)
@@ -385,6 +418,23 @@ def worse_after_update(ctx: Context):
 LOOKBACK = 28 * DAY  # the per-minute data the monitor keeps (30 days by default)
 
 
+def _span_start(ctx: Context, end: int) -> int:
+    """The start of the per-minute data to use: 28 days back, or where it begins (it is
+    kept for ``retention_days``, 7 to 365), so the base rates are of the period recorded."""
+    first = ctx.store.first_sample_ts()
+    return max(end - LOOKBACK, first or 0)
+
+
+def _candidates(ctx: Context, since: int, end: int) -> list[pre.Candidate]:
+    """Events and conditions as candidates, read once for TRD-007 and TRD-008."""
+    key = f"candidates:{since}:{end}"
+    if key not in ctx.cache:
+        ctx.cache[key] = pre.event_candidates(ctx.store, since, end) + pre.condition_candidates(
+            ctx.store, since, end
+        )
+    return ctx.cache[key]
+
+
 def _percent(x: float) -> str:
     return f"{100 * x:.0f}%" if x >= 0.01 else "under 1%"
 
@@ -409,13 +459,11 @@ def crash_precursors(ctx: Context):
     end = _end(ctx)
     if not end:
         return
-    since = end - LOOKBACK
+    since = _span_start(ctx, end)
     crashes = pre.unplanned_crashes(ctx.store, since, end)
     if len(crashes) < ctx.threshold("TRD-007", "min_crashes"):
         return
-    cands = pre.event_candidates(ctx.store, since, end) + pre.condition_candidates(
-        ctx.store, since, end
-    )
+    cands = _candidates(ctx, since, end)
     found = [
         p
         for p in pre.compare(crashes, cands, pre.CRASH_WINDOW, since, end)
@@ -465,7 +513,7 @@ def burst_precursors(ctx: Context):
     end = _end(ctx)
     if not end or not ctx.bi:
         return
-    since = end - LOOKBACK
+    since = _span_start(ctx, end)
     losses: dict[str, list[int]] = {}
     for e in ctx.store.events("stream_loss", since=since, until=end + 1):
         losses.setdefault(e.subject_key, []).append(e.ts)
@@ -477,12 +525,7 @@ def burst_precursors(ctx: Context):
             continue
         if shared is None:
             # Other cameras' losses are their own candidate (with this camera left out).
-            shared = [
-                c
-                for c in pre.event_candidates(ctx.store, since, end)
-                + pre.condition_candidates(ctx.store, since, end)
-                if c.name != "stream_loss"
-            ]
+            shared = [c for c in _candidates(ctx, since, end) if c.name != "stream_loss"]
         cands = [*shared, *pre.link_candidates(ctx.store, key, since, end)]
         others = pre.other_camera_losses(ctx.store, key, since, end)
         if others:

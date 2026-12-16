@@ -662,6 +662,23 @@ class Store:
     def latest_sample_ts(self) -> int | None:
         return self.db.execute("SELECT MAX(ts) FROM samples").fetchone()[0]
 
+    def first_sample_ts(self) -> int | None:
+        """The oldest per-minute sample: how far back the minute-level data goes."""
+        return self.db.execute("SELECT MIN(ts) FROM samples").fetchone()[0]
+
+    def has_metric_since(self, source: str, metric: str, since: int) -> bool:
+        """Whether a series of ``source`` and ``metric`` has an hourly or minute sample at
+        or after ``since``."""
+        for table in ("samples", "hourly"):
+            row = self.db.execute(
+                f"SELECT 1 FROM {table} x JOIN series s ON s.id = x.series_id "  # noqa: S608 - fixed names
+                "WHERE s.source = ? AND s.metric = ? AND x.ts >= ? LIMIT 1",
+                (source, metric, since),
+            ).fetchone()
+            if row is not None:
+                return True
+        return False
+
     def first_hourly_ts(self) -> int | None:
         """The oldest hourly summary: how far back the monitor's history goes."""
         return self.db.execute("SELECT MIN(ts) FROM hourly").fetchone()[0]

@@ -20,6 +20,7 @@ from datetime import datetime, tzinfo
 from math import ceil
 from statistics import median
 
+from bidoctor.analysis.precursors import unplanned_crashes
 from bidoctor.analysis.trends import (
     DAY,
     LOSS_SPEC,
@@ -62,7 +63,11 @@ def change_points(store, since: int, until: int) -> list[Change]:
     """The changes in [since, until], oldest first. Reads the store only."""
     found: list[Change] = []
     last_version = None
-    for e in store.events("bi_started"):  # all of them: the version before ``since`` matters
+    # Every start, also one after a crash: the version before ``since`` matters.
+    starts = sorted(
+        store.events("bi_started") + store.events("bi_restarted_after_crash"), key=lambda e: e.ts
+    )
+    for e in starts:
         v = (e.data or {}).get("version")
         if isinstance(v, str) and v:
             if last_version and v != last_version and since <= e.ts <= until:
@@ -103,15 +108,17 @@ def window_days(ts: int, first: int, end: int) -> int:
     return int(min(MAX_WINDOW_DAYS, (end - ts) // DAY, (ts - first) // DAY))
 
 
-def _blocks(points, ts: int, days: int, agg) -> tuple[list[float], list[float]]:
+def _blocks(
+    points, ts: int, days: int, agg, min_hours: int = MIN_BLOCK_HOURS
+) -> tuple[list[float], list[float]]:
     """Daily values before and after ``ts`` (24-hour blocks counted from it), leaving out
-    blocks with under MIN_BLOCK_HOURS of data."""
+    blocks with under ``min_hours`` hourly rows."""
     by: dict[int, list[float]] = {}
     for t, v in points:
         k = (t - ts) // DAY
         if -days <= k < days:
             by.setdefault(k, []).append(v)
-    full = {k: agg(vs) for k, vs in by.items() if len(vs) >= MIN_BLOCK_HOURS}
+    full = {k: agg(vs) for k, vs in by.items() if len(vs) >= min_hours}
     return [v for k, v in sorted(full.items()) if k < 0], [
         v for k, v in sorted(full.items()) if k >= 0
     ]
@@ -164,7 +171,9 @@ def compare_at(history: History, ts: int, first: int, end: int, crashes: list[in
     for (i, subject), pts in history.series.items():
         spec = SPECS[i]
         agg = (lambda v: sum(v) / len(v)) if spec.mean else median
-        before, after = _blocks([(t, v) for t, v in pts if lo <= t < hi], ts, days, agg)
+        before, after = _blocks(
+            [(t, v) for t, v in pts if lo <= t < hi], ts, days, agg, spec.min_hours
+        )
         add(spec, subject, before, after)
     hours = [t for t in history.ping_hours if lo <= t < hi]
     for subject, times in history.losses.items():
@@ -209,9 +218,7 @@ def changes_report(
     if not points:
         return []
     h = history or load_history(store, since - MAX_WINDOW_DAYS * DAY, end)
-    crashes = [
-        e.ts for e in store.events("crash", since=since - MAX_WINDOW_DAYS * DAY, until=end + 1)
-    ]
+    crashes = unplanned_crashes(store, since - MAX_WINDOW_DAYS * DAY, end + 1)
     out = []
     for c in reversed(points):
         r = compare_at(h, c.ts, first, end, crashes)

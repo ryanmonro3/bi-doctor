@@ -213,6 +213,7 @@ test("trend rows: only what moved, worse first, the biggest change first", () =>
   assert.deepEqual(h.trendOrder(rows).map((r) => r.subject),
     ["camera:d", "camera:e", "camera:c", "camera:f", "camera:b"]);
   assert.deepEqual(h.trendOrder(undefined), []);
+  assert.equal(h.trendChange({ direction: "up" }), "↑ new"); // a document without change_pct
 });
 test("trend change text: arrow and percent, or new", () => {
   assert.equal(h.trendChange({ direction: "up", change_pct: 35 }), "↑ +35%");

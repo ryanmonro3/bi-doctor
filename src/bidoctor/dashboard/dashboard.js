@@ -328,7 +328,7 @@
     var rank = { worse: 0, changed: 1, better: 2 };
     return (rows || []).filter(function (r) { return rank[r.verdict] !== undefined; })
       .sort(function (a, b) {
-        var size = function (r) { return r.change_pct === null ? Infinity : Math.abs(r.change_pct); };
+        var size = function (r) { return r.change_pct == null ? Infinity : Math.abs(r.change_pct); };
         return (rank[a.verdict] - rank[b.verdict]) || (size(b) - size(a)) ||
           (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0);
       });
@@ -336,7 +336,7 @@
   /** "+35%" or "new" (it was zero before), with the arrow. */
   function trendChange(r) {
     var arrow = r.direction === "up" ? "↑" : r.direction === "down" ? "↓" : "→";
-    var pct = r.change_pct === null ? "new" : (r.change_pct > 0 ? "+" : "") + r.change_pct + "%";
+    var pct = r.change_pct == null ? "new" : (r.change_pct > 0 ? "+" : "") + r.change_pct + "%";
     return arrow + " " + pct;
   }
   /** "2 worse, 1 better, 20 about the same", or why there is nothing to say yet. */

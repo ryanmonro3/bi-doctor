@@ -126,7 +126,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         with Store(default_path(paths), readonly=True) as st:
             info = st.info()
             tracked = st.findings()
-            usage = usage_counts(st, int(now))
+            usage = usage_counts(st, int(now), known=_known_checks())
     except StoreError as exc:
         info = {"error": str(exc)}
     if args.json:
@@ -191,6 +191,12 @@ def cmd_status(args: argparse.Namespace) -> int:
     for w in hb.get("warnings") or []:
         print(f"Warning: {w}")
     return 0 if alive else 1
+
+
+def _known_checks() -> set[str]:
+    from bidoctor.rules.engine import iter_rules
+
+    return {r.rule_id for r in iter_rules()}
 
 
 def _print_usage(usage: list[dict]) -> None:

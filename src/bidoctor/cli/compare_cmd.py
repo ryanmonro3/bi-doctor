@@ -63,6 +63,7 @@ def _open():
 
 def cmd_compare(args: argparse.Namespace) -> int:
     from bidoctor.analysis.changes import MAX_WINDOW_DAYS, changes_report, compare_at, describe
+    from bidoctor.analysis.precursors import unplanned_crashes
     from bidoctor.analysis.trends import DAY, load_history
     from bidoctor.cli.incident_cmd import _names
 
@@ -88,9 +89,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         if at is not None:
             ts = int(at.timestamp())
             h = load_history(st, ts - MAX_WINDOW_DAYS * DAY, latest)
-            crashes = [
-                e.ts for e in st.events("crash", since=ts - MAX_WINDOW_DAYS * DAY, until=latest + 1)
-            ]
+            crashes = unplanned_crashes(st, ts - MAX_WINDOW_DAYS * DAY, latest + 1)
             results = [
                 dict(compare_at(h, ts, first, latest, crashes), label="the time you gave", kinds=[])
             ]
