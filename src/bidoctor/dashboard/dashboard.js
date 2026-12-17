@@ -374,8 +374,32 @@
     var state = high ? "critical" : (medium || losses >= HEALTH_LOSSES_24H) ? "warning" : "normal";
     return { state: state, reasons: reasons };
   }
+  /** When the PC started and how long it has been up, from the uptime series (hours since
+   * Windows started, one value per ``step`` seconds from ``from``): the last number says
+   * when it started, and the time since then runs to ``newest``. Null without a number. */
+  function uptimeNow(values, from, step, newest) {
+    for (var i = values.length - 1; i >= 0; i--) {
+      if (typeof values[i] === "number") {
+        var since = from + i * step - values[i] * 3600;
+        return { since: since, seconds: Math.max(0, newest - since) };
+      }
+    }
+    return null;
+  }
+  /** How long Blue Iris has been running: from its latest start (also one after a crash),
+   * unless a stop came after it. Null when it is not running or no start is known. */
+  function runningSince(events, newest) {
+    var start = null, stop = null;
+    (events || []).forEach(function (e) {
+      var started = e.kind === "bi_started" || e.kind === "bi_restarted_after_crash";
+      if (started && (start === null || e.ts > start)) start = e.ts;
+      if (e.kind === "bi_stopped" && (stop === null || e.ts > stop)) stop = e.ts;
+    });
+    if (start === null || (stop !== null && stop > start)) return null;
+    return { since: start, seconds: Math.max(0, newest - start) };
+  }
   var helpers = {
-    cameraHealth: cameraHealth, changeSummary: changeSummary, trendOrder: trendOrder, trendChange: trendChange,
+    uptimeNow: uptimeNow, runningSince: runningSince, cameraHealth: cameraHealth, changeSummary: changeSummary, trendOrder: trendOrder, trendChange: trendChange,
     extent: extent, segments: segments, niceTicks: niceTicks, niceMax: niceMax,
     timeTicks: timeTicks, fmtNum: fmtNum, fmtTick: fmtTick, display: display, scaled: scaled,
     indexRange: indexRange, clampView: clampView, outageBands: outageBands,
@@ -423,7 +447,7 @@
   var SEV_ORDER = { high: 0, medium: 1, low: 2, info: 3 };
   function lanes() { return [
     { name: "Blue Iris", kinds: { crash: [C.red, "Crash"], bi_started: [C.blue, "Started"],
-      bi_stopped: [C.gray, "Stopped"],
+      bi_restarted_after_crash: [C.red, "Started after a crash"], bi_stopped: [C.gray, "Stopped"],
       web_unreachable: [C.amber, "Web server stopped answering"], web_back: [C.teal, "Web server answering again"] } },
     { name: "Changes and notes", kinds: { settings: [C.slate, "Settings changed"],
       note: [C.purple, "Note"] } },
@@ -507,6 +531,12 @@
     return fmtNum(s / DAY) + " days";
   }
 
+  /** The name of the longest range in the document (the one with the most history). */
+  function longestRange() {
+    return Object.keys(doc.ranges).sort(function (a, b) {
+      return (doc.ranges[b].to - doc.ranges[b].from) - (doc.ranges[a].to - doc.ranges[a].from);
+    })[0];
+  }
   function range() { return doc.ranges[state.range]; }
 
   function view() { var r = range(); return state.view || [r.from, r.to]; }
@@ -908,6 +938,13 @@
     });
     var commit = viewStats(find("system:memory", "commit_pct"));
     var crashes = eventsOf(["crash"]).length;
+    // Up to now, whichever range is shown: from the per-minute series and the events.
+    var newest = doc.newest_sample || doc.now;
+    var day = doc.ranges["24h"], up = day && day.series.filter(function (s) {
+      return s.subject === "system:pc" && s.metric === "uptime_h";
+    })[0];
+    var pc = up ? uptimeNow(up.values, day.from, day.step, newest) : null;
+    var bi = runningSince(doc.events, newest);
     var openNow = doc.findings.filter(function (f) {
       return f.spans.some(function (sp) { return sp[1] === null; });
     });
@@ -918,7 +955,11 @@
         label: "Monitor recording", bad: recorded < 0.9,
         sub: recorded < 1 ? "grey on the charts: not recorded" : "the whole period" },
       { value: String(crashes), label: "Blue Iris crashes", bad: crashes > 0 },
-      { value: String(eventsOf(["bi_started"]).length), label: "Blue Iris starts" },
+      { value: String(eventsOf(["bi_started", "bi_restarted_after_crash"]).length), label: "Blue Iris starts" },
+      { value: pc ? fmtDuration(pc.seconds) : "–", label: "PC uptime",
+        sub: pc ? "since " + fmtTime(pc.since, true) : "no record yet" },
+      { value: bi ? fmtDuration(bi.seconds) : "–", label: "Blue Iris running",
+        sub: bi ? "since " + fmtTime(bi.since, true) : "no start seen in the last " + fmtDuration(newest - doc.ranges[longestRange()].from) },
       { value: String(losses.length), label: "Stream losses", bad: losses.length > 0,
         sub: worst ? "most: " + name(worst) + " (" + byCam[worst] + ")" : "" },
       { value: String(outs), label: "Camera outages", bad: outs > 0, sub: outs ? fmtDuration(outSecs) + " in total" : "" },
@@ -1047,7 +1088,7 @@
     doc.events.forEach(function (e) {
       var data = e.data || {}, text = "";
       if (e.kind === "crash") text = data.signature ? data.signature : "";
-      if (e.kind === "bi_started" && data.version) text = "version " + data.version;
+      if ((e.kind === "bi_started" || e.kind === "bi_restarted_after_crash") && data.version) text = "version " + data.version;
       if (e.kind === "finding_opened" || e.kind === "finding_resolved") text = (data.rule_id || "") + " " + (e.subject || "");
       if (e.kind === "db_issue") text = DB_KINDS[data.kind] || "other";
       if (e.kind === "clock_jump") text = (data.seconds > 0 ? "forward " : "back ") + fmtDuration(Math.abs(data.seconds || 0));
@@ -1205,6 +1246,10 @@
         "objects. A count that only ever rises suggests a leak.",
       lines: [{ s: find(p, "handles", "perf"), label: "handles" }] });
     var g2 = card(sec, "This PC", "", []);
+    chart(g2, { title: "PC uptime", unit: "h", desc: "Hours since Windows started. A drop to zero is a " +
+        "restart; \"Shut down\" and starting again does not reset it on Windows 10 and 11 (Fast Startup), " +
+        "only Restart does.",
+      lines: [{ s: find("system:pc", "uptime_h"), label: "uptime" }] });
     chart(g2, { title: "Committed memory", unit: "%", max: 100, ref: { value: 90, label: "90% of the limit" },
       desc: "Committed memory as a share of the commit limit (RAM plus page file).",
       lines: [{ s: find(m, "commit_pct"), label: "committed" }] });

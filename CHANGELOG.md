@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- The dashboard shows how long the PC has been up and since when ("PC uptime" in At a
+  glance, and a chart under This PC where a restart is a drop to zero), and how long Blue
+  Iris has been running. The monitor records Windows' uptime (`uptime_h`, every 15 seconds,
+  from `GetTickCount64`, so with Fast Startup only Restart resets it, as in Task Manager).
+  A Blue Iris start after a crash now shows on the timeline and counts as a start.
 
 ## [0.6.0] - 2026-12-16
 ### Added

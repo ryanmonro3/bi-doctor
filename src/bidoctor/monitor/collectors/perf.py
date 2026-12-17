@@ -16,6 +16,7 @@ from bidoctor.monitor.summary import Series
 
 SUBJECT = "process:blueiris"
 SYSTEM = "system:memory"
+PC = "system:pc"  # the PC itself: its uptime
 ENGINES = {"VideoDecode": "gpu_decode_pct", "3D": "gpu_3d_pct", "Compute": "gpu_compute_pct"}
 
 
@@ -40,7 +41,8 @@ class PerfCollector(Collector):
         self._last: tuple[float, float] | None = None  # (wall time, CPU seconds)
 
     def collect(self, now: float) -> list[Record]:
-        out: list[Record] = self._system_memory(now)  # also while Blue Iris is not running
+        # Also while Blue Iris is not running.
+        out: list[Record] = self._system_memory(now) + self._uptime(now)
         pid = self.source.service_pid(self.service)
         if pid != self.pid:  # started, stopped or restarted: start the CPU sums again
             self.pid, self._last = pid, None
@@ -77,6 +79,13 @@ class PerfCollector(Collector):
         if memory:
             read("gpu_mem_mb", "MB", gpu_mem / 2**20)
         return out
+
+    def _uptime(self, now: float) -> list[Record]:
+        read = getattr(self.source, "system_uptime", None)
+        seconds = read() if read else None
+        if seconds is None or seconds < 0:
+            return []
+        return [Reading(Series("perf", PC, "uptime_h", "h"), now, seconds / 3600)]
 
     def _system_memory(self, now: float) -> list[Record]:
         read = getattr(self.source, "system_memory", None)

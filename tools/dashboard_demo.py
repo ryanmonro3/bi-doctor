@@ -54,6 +54,7 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
     gpu_lost = now - 4 * DAY + 21 * HOUR + 41 * MIN
     restart = now - DAY - 3 * HOUR  # an update and restart: memory resets, GPU back
     crash = now - 5 * DAY + 14 * HOUR + 53 * MIN
+    boot = now - 6 * DAY + 3 * HOUR  # Windows restarted (a Windows update)
 
     s = {}
 
@@ -125,6 +126,18 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
             rows.append(
                 Sample(series("perf", m, metric, unit), ts, 4, round(v, 2), None, None, None)
             )
+        up_since = boot if ts >= boot else boot - 19 * DAY
+        rows.append(
+            Sample(
+                series("perf", "system:pc", "uptime_h", "h"),
+                ts,
+                4,
+                (ts - up_since) / HOUR,
+                None,
+                None,
+                None,
+            )
+        )
         if ts % 300 == 0:  # Blue Iris's storage figures, every 5 minutes
             total, alloc = 1907729.0, 1800000.0  # a 2 TB drive, folders limited to 1.8 TB
             used = min(alloc, 1650000 + (ts - start) / DAY * 9000)
@@ -155,7 +168,8 @@ def build_store(path: Path, now: int, days: int = 8, seed: int = 7) -> None:
     events += [
         Event(crash, "winevents", "crash", "", {"signature": "BlueIris.exe+0x1a2b3c (c0000005)",
                                                 "version": "6.1.4", "uptime_s": 86000}),
-        Event(crash + 15, "bilog", "bi_started", "", {"version": "6.1.4"}),
+        Event(boot, "winevents", "boot", "", {}),
+        Event(crash + 15, "bilog", "bi_restarted_after_crash", "", {"version": "6.1.4"}),
         Event(gpu_lost, "bilog", "ai_error", "", {"kind": "detection_failed"}),
         Event(restart - 13, "bilog", "bi_stopped", "", {}),
         Event(restart, "bilog", "bi_started", "", {"version": "6.1.5"}),

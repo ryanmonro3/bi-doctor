@@ -93,6 +93,7 @@ class WindowsPerf:
         self.k32.K32GetProcessMemoryInfo.argtypes = [H, P, D]
         self.k32.GetProcessHandleCount.argtypes = [H, ctypes.POINTER(D)]
         self.k32.CloseHandle.argtypes = [H]
+        self.k32.GetTickCount64.restype = ctypes.c_uint64
         self.k32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(_MemoryStatusEx)]
         self.k32.GlobalMemoryStatusEx.restype = wintypes.BOOL
         self.pdh.PdhOpenQueryW.argtypes = [wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(P)]
@@ -138,6 +139,11 @@ class WindowsPerf:
             m.ullTotalPageFile,
             m.ullAvailPageFile,
         )
+
+    def system_uptime(self) -> float | None:
+        """Seconds since Windows started, as Task Manager shows it. With Fast Startup (the
+        default on Windows 10 and 11) "Shut down" does not start it again: only Restart does."""
+        return self.k32.GetTickCount64() / 1000.0
 
     # --- service and process ------------------------------------------------------
 

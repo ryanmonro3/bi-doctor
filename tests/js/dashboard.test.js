@@ -247,3 +247,24 @@ test("camera health: findings and the last day's stream losses", () => {
   const closed = { key: "NET-001@camera:a", severity: "high", muted: false, spans: [[100, 200]] };
   assert.equal(h.cameraHealth("camera:a", [closed], [], now).state, "normal");
 });
+test("PC uptime: when it started, from the last number, and how long to now", () => {
+  // Hourly values 0..: a point every 60 s from t=1000; the last number (index 2) is 5 hours
+  // at t=1120, so Windows started at 1120 - 18000 = -16880.
+  const u = h.uptimeNow([4.99, 5, 5.0, null], 1000, 60, 2000);
+  assert.equal(u.since, 1120 - 5 * 3600);
+  assert.equal(u.seconds, 2000 - u.since);
+  assert.equal(h.uptimeNow([null, null], 0, 60, 100), null);
+  assert.equal(h.uptimeNow([], 0, 60, 100), null);
+});
+test("Blue Iris running: since its last start, not after a stop", () => {
+  const ev = (kind, ts) => ({ kind, ts, subject: "" });
+  assert.deepEqual(h.runningSince([ev("bi_started", 100), ev("bi_started", 500)], 900),
+    { since: 500, seconds: 400 });
+  assert.deepEqual(h.runningSince([ev("bi_started", 100), ev("bi_restarted_after_crash", 700)], 900),
+    { since: 700, seconds: 200 });
+  assert.equal(h.runningSince([ev("bi_started", 100), ev("bi_stopped", 300)], 900), null);
+  assert.deepEqual(h.runningSince([ev("bi_stopped", 100), ev("bi_started", 100)], 900),
+    { since: 100, seconds: 800 }); // a restart logs both in the same second
+  assert.equal(h.runningSince([], 900), null);
+  assert.equal(h.runningSince(undefined, 900), null);
+});

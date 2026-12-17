@@ -82,3 +82,25 @@ def test_real_system_memory():
     finally:
         p.close()
     assert 0 < load <= 100 and 0 < free <= ram <= limit and 0 <= commit_free <= limit
+
+
+def test_the_pc_uptime_is_recorded_in_hours():
+    class WithUptime(Source):
+        def system_uptime(self):
+            return 90_000.0  # 25 hours
+
+    out = PerfCollector(WithUptime()).collect(1000)
+    (up,) = [r for r in out if r.series.metric == "uptime_h"]
+    assert up.series.subject_key == "system:pc" and up.series.unit == "h" and up.value == 25.0
+    assert not [r for r in PerfCollector(Source()).collect(1000) if r.series.metric == "uptime_h"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_real_system_uptime():
+    from bidoctor.monitor.winperf import WindowsPerf
+
+    p = WindowsPerf()
+    try:
+        assert 60 < p.system_uptime() < 365 * 86400
+    finally:
+        p.close()

@@ -50,6 +50,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "disk_error": ("event",),
     "low_memory": (),
     "bi_started": ("version",),
+    "bi_restarted_after_crash": ("version",),
     "bi_stopped": (),
     "camera_down": (),  # Blue Iris's error text can name hosts or addresses
     "camera_up": ("down_s", "unobserved_s"),

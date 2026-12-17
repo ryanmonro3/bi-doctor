@@ -148,7 +148,7 @@ data, so a gap is never drawn over.
 | `now`, `newest_sample` | The end of the ranges, and the newest sample in the store |
 | `names`, `connections` | Subject key to display name, and to `wifi` or `wired` |
 | `ranges` | `24h` (one point a minute), `7d` (15 minutes) and `30d` (an hour; `90d` and so on with `--days`): `label`, `from`, `to`, `step`, `points`, and `series` |
-| `ranges.*.series` | Per series: `source`, `subject`, `metric`, `unit`, `values` (mean); `min` and `max` in the 7- and 30-day ranges; `p95` for ping latency; `n` (how many) for log series such as AI check times |
+| `ranges.*.series` | Per series: `source`, `subject`, `metric`, `unit`, `values` (mean); `min` and `max` in the 7- and 30-day ranges; `p95` for ping latency; `n` (how many) for log series such as AI check times. `uptime_h` (hours since Windows started, added after 0.6.0) is on the subject `system:pc` |
 | `events` | `ts`, `kind`, `subject`, and `data` with only the fields listed for that kind (for example a crash's `signature`, `version` and `uptime_s`). Log lines, addresses and setting values are never included |
 | `notes` | `ts`, `text` |
 | `settings_changes` | `ts`, `kind`, `paths`: which settings changed, never their values |

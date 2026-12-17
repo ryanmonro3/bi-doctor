@@ -181,7 +181,7 @@ an hour.
 | Blue Iris log | every 10 seconds, new lines only | Stream losses, reconnects, restarts, AI check times and graphics processor losses, decoder and database errors, nightly compaction times, failed web logins (counted; addresses and user names are not kept) |
 | Recording files | every 6 hours | The names, sizes and times of the files in Blue Iris's storage folders (never their content), to find gaps where clips are cut and files Blue Iris no longer counts |
 | Windows events | every minute | Blue Iris crashes, hardware errors, graphics driver resets, disk errors, unexpected shutdowns |
-| Blue Iris process and PC memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM and committed memory against the commit limit |
+| Blue Iris process and PC memory | every 15 seconds | Blue Iris CPU, memory, handles and GPU use; the PC's RAM and committed memory against the commit limit; how long Windows has been running |
 | Settings | every 15 minutes (Windows: hourly) | Blue Iris and Windows settings, stored only when they change, with the differences |
 
 One-minute detail is kept for 30 days (`retention_days`, 7–365) and hourly summaries
@@ -218,8 +218,10 @@ days (`bidoctor dashboard --days 90` for longer).
 - **One time axis.** Hover over any chart and the cursor follows on all of them, so
   things that happen together line up. Drag across a chart to zoom in; **Expand**
   shows one chart large.
-- **At a glance:** crashes, stream losses, outages and open findings for the period,
-  and gauges for memory, CPU, the graphics processor and each recording drive.
+- **At a glance:** crashes, stream losses, outages and open findings for the period, how
+  long the PC and Blue Iris have been up (and since when), and gauges for memory, CPU, the
+  graphics processor and each recording drive. A chart under **This PC** shows the PC's
+  uptime, so a restart is a drop to zero.
 - **Trends** (0.6): what got better or worse in the last 7 days against the 14 before,
   for every camera, link and Blue Iris itself, with an arrow and the change. The daily
   report has the same table.
