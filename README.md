@@ -37,7 +37,7 @@ is, what it found and what to do about it.
 > never logs in to your cameras, and sends nothing anywhere.
 
 > [!NOTE]
-> **Status:** 0.6 is released: the scan, the monitor, the dashboard and the bi-doctor
+> **Status:** 0.6 is released (0.6.1 is the latest): the scan, the monitor, the dashboard and the bi-doctor
 > app, with 56 checks and trends over time. Next: a share-safe export (0.7). See the
 > [roadmap](ROADMAP.md).
 

@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.6.1] - 2026-12-16
 ### Added
 - The dashboard shows how long the PC has been up and since when ("PC uptime" in At a
   glance, and a chart under This PC where a restart is a drop to zero), and how long Blue
